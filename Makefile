@@ -108,17 +108,21 @@ SOURCE_DIR = source
 # A package counts as installed when pkg-config can describe it or, where
 # pkg-config is absent (a bare MinGW toolchain, for instance), when the
 # compiler finds its main header on its own search path.
+# The probe headers are printed with \43 (octal '#') instead of a literal
+# '#': inside $(shell ...), a '#' starts a Make comment on old GNU make
+# (macOS still ships make 3.81) and swallows the closing ')', so the whole
+# Makefile dies with "unterminated call to function `shell'".
 SDL3_FOUND := $(shell pkg-config sdl3 >/dev/null 2>&1 && echo yes)
 ifeq ($(SDL3_FOUND),)
-    SDL3_FOUND := $(shell printf '#include <SDL3/SDL.h>\n' | $(CC) -E -x c - >/dev/null 2>&1 && echo yes)
+    SDL3_FOUND := $(shell printf '\43include <SDL3/SDL.h>\n' | $(CC) -E -x c - >/dev/null 2>&1 && echo yes)
 endif
 SDL2_FOUND := $(shell pkg-config sdl2 >/dev/null 2>&1 && echo yes)
 ifeq ($(SDL2_FOUND),)
-    SDL2_FOUND := $(shell printf '#include <SDL2/SDL.h>\n' | $(CC) -E -x c - >/dev/null 2>&1 && echo yes)
+    SDL2_FOUND := $(shell printf '\43include <SDL2/SDL.h>\n' | $(CC) -E -x c - >/dev/null 2>&1 && echo yes)
 endif
 SDL1_FOUND := $(shell sdl-config --version >/dev/null 2>&1 && echo yes)
 ifeq ($(SDL1_FOUND),)
-    SDL1_FOUND := $(shell printf '#include <SDL/SDL.h>\n' | $(CC) -E -x c - >/dev/null 2>&1 && echo yes)
+    SDL1_FOUND := $(shell printf '\43include <SDL/SDL.h>\n' | $(CC) -E -x c - >/dev/null 2>&1 && echo yes)
 endif
 
 
@@ -503,7 +507,11 @@ vsc_list = $(subst @,,$(subst @$(vsc_sp),$(comma)$(vsc_sp),$(strip $(foreach i,$
 # sh syntax would create a literal file named "nul" under cmd.exe, and cmd
 # syntax would create one under sh - so pick per shell. (make picks sh.exe
 # when it is in PATH, cmd.exe otherwise.)
-ifneq ($(filter sh sh.exe bash bash.exe dash,$(notdir $(SHELL))),)
+# $(notdir) needs make 3.82; macOS still ships make 3.81, and this ifneq
+# runs at parse time, so the basename of $SHELL is derived with the
+# 3.81-safe subst/lastword idiom instead.
+VSC_SHELL_NAME := $(lastword $(subst /, ,$(subst \,/,$(SHELL))))
+ifneq ($(filter sh sh.exe bash bash.exe dash,$(VSC_SHELL_NAME)),)
     VSC_POSIX_SHELL := 1
 else
     VSC_POSIX_SHELL :=
