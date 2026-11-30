@@ -144,16 +144,31 @@ jobs:
     name: Build ${{ matrix.backend }}-${{ matrix.arch }} (${{ matrix.os_name }})
     needs: prepare
     runs-on: ${{ matrix.os }}
+    # The i686 Windows jobs compile SDL from source, the slowest step in the
+    # matrix; a hard cap keeps a wedged job from holding the release for days.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           # ---- Windows (MSYS2/MinGW, static exe, with sound) ----
+          # The 64-bit builds use UCRT64: MSYS2 deprecated MINGW64 in March
+          # 2026 and has started dropping its leaf packages in regular
+          # updates (mingw-w64-x86_64-SDL, our SDL 1.2 package, was one of
+          # them). UCRT64 is the officially recommended migration target
+          # and packages all three SDL versions.
+          # The 32-bit builds stay on MINGW32, but its SDL packages are gone
+          # from the MSYS2 repositories (32-bit environments are being
+          # phased out, "there is no direct replacement"). They therefore
+          # build the library from source in a step of their own and install
+          # it into $MINGW_PREFIX, where the Makefile's detection finds it:
+          # SDL2 and SDL3 via CMake (sdl_source_ref), SDL 1.2 via the
+          # official release tarball (sdl_source_tarball).
           - os: windows-latest
             os_name: Windows
             kind: msys2
-            msystem: MINGW64
-            packages: mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2
+            msystem: UCRT64
+            packages: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-SDL2
             cc: gcc
             make_args: ""
             backend: SDL2
@@ -162,22 +177,18 @@ jobs:
           - os: windows-latest
             os_name: Windows
             kind: msys2
-            msystem: MINGW64
-            packages: mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL
+            msystem: UCRT64
+            packages: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-SDL
             cc: gcc
             make_args: SDL=1
             backend: SDL1
             arch: x64
             ext: exe
-          # ---- Windows SDL3 ----
-          # MSYS2 ships SDL3 for MINGW64 only: there is no mingw-w64-i686-sdl3
-          # at all, so the 32-bit build compiles the library from source in a
-          # step of its own (see sdl3_source below).
           - os: windows-latest
             os_name: Windows
             kind: msys2
-            msystem: MINGW64
-            packages: mingw-w64-x86_64-gcc mingw-w64-x86_64-sdl3
+            msystem: UCRT64
+            packages: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-sdl3
             cc: gcc
             make_args: SDL=3
             backend: SDL3
@@ -193,29 +204,37 @@ jobs:
             backend: SDL3
             arch: i686
             ext: exe
-            sdl3_source: release-3.2.20
+            sdl_source_ref: release-3.4.20
           - os: windows-latest
             os_name: Windows
             kind: msys2
             msystem: MINGW32
-            packages: mingw-w64-i686-gcc mingw-w64-i686-SDL2
+            packages: mingw-w64-i686-gcc mingw-w64-i686-cmake
             cc: gcc
             make_args: ""
             backend: SDL2
             arch: i686
             ext: exe
+            sdl_source_ref: release-2.32.10
           - os: windows-latest
             os_name: Windows
             kind: msys2
             msystem: MINGW32
-            packages: mingw-w64-i686-gcc mingw-w64-i686-SDL
+            packages: mingw-w64-i686-gcc
             cc: gcc
             make_args: SDL=1
             backend: SDL1
             arch: i686
             ext: exe
+            sdl_source_tarball: SDL-devel-1.2.15-mingw32.tar.gz
           # ---- Linux (framebuffer builds: fbcon for SDL1, KMSDRM for SDL2) ----
-          - os: ubuntu-latest
+          # Pinned to 24.04 on purpose: in November 2026 the ubuntu-latest
+          # label moved to 26.04, where SDL2 is the sdl2-compat shim (an
+          # SDL3 wrapper) and the default compiler is gcc 15 - the 32-bit
+          # sysroot build broke under that combination. 24.04 is the last
+          # image that ships classic SDL2, and it is the environment these
+          # jobs are verified green in.
+          - os: ubuntu-24.04
             os_name: Linux
             kind: apt
             apt: libsdl2-dev
@@ -224,7 +243,7 @@ jobs:
             backend: SDL2
             arch: x64
             ext: elf
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             os_name: Linux
             kind: apt
             apt: libsdl1.2-dev
@@ -233,7 +252,7 @@ jobs:
             backend: SDL1
             arch: x64
             ext: elf
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             os_name: Linux
             kind: sysroot
             debs: libsdl2-dev libsdl2-2.0-0
@@ -266,7 +285,8 @@ jobs:
             backend: SDL3
             arch: i686
             ext: elf
-          - os: ubuntu-latest
+          # Pinned to 24.04 like the other SDL1/SDL2 Linux jobs (see above).
+          - os: ubuntu-24.04
             os_name: Linux
             kind: sysroot
             debs: libsdl1.2-dev libsdl1.2debian libsdl2-2.0-0
@@ -277,8 +297,9 @@ jobs:
             ext: elf
           # ---- macOS (Homebrew SDL3, app bundle) ----
           # macOS has no apt; Homebrew provides pkg-config (pkgconf) and SDL3.
-          # Only SDL3 is tested here: Homebrew does not package SDL 1.2, and
-          # the three-version matrix is already covered on Linux and Windows.
+          # Only SDL3 is tested here: SDL 1.2 is only available as the
+          # sdl12-compat shim (an SDL3 wrapper), and the three-version matrix
+          # is already covered on Linux and Windows.
           # macos-latest is Apple Silicon (arm64), so arch is arm64.
           - os: macos-latest
             os_name: macOS
@@ -297,29 +318,48 @@ jobs:
         with:
           msystem: ${{ matrix.msystem }}
           update: true
-          # git is listed here, not in matrix.packages, because the i686 job
-          # clones SDL3 from source inside the msys2 shell and the minimal
-          # MSYS2 base image does not ship git.
+          # git and curl are listed here, not in matrix.packages, because the
+          # i686 jobs fetch SDL from source inside the msys2 shell (git clone
+          # for SDL2/SDL3, the release tarball for SDL 1.2) and the minimal
+          # MSYS2 base image ships neither.
           install: >-
             make
             git
+            curl
             ${{ matrix.packages }}
 
-      # MSYS2 has no 32-bit SDL3 package, so the i686 build compiles the
-      # library itself. SDL3 is a CMake project with no mandatory external
-      # dependencies for the video and audio backends Minicraft uses.
-      - name: Build SDL3 from source (MSYS2 i686)
-        if: matrix.sdl3_source != ''
+      # MSYS2 no longer packages SDL 2 or 3 for MINGW32 (the 32-bit
+      # environments are being phased out), so the 32-bit jobs build the
+      # library themselves and install it into $MINGW_PREFIX, where the
+      # Makefile's detection finds it. SDL2 and SDL3 are CMake projects with
+      # no mandatory external dependencies for the backends Minicraft uses.
+      - name: Build SDL from source (MSYS2 i686)
+        if: matrix.sdl_source_ref != ''
         shell: msys2 {0}
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch "${{ matrix.sdl3_source }}" https://github.com/libsdl-org/SDL.git sdl3
-          cmake -S sdl3 -B sdl3/build \
+          git clone --depth 1 --branch "${{ matrix.sdl_source_ref }}" https://github.com/libsdl-org/SDL.git sdl
+          cmake -S sdl -B sdl/build \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$MINGW_PREFIX" \
             -DSDL_SHARED=ON -DSDL_STATIC=ON -DSDL_TESTS=OFF
-          cmake --build sdl3/build --parallel "$(nproc)"
-          cmake --install sdl3/build
+          cmake --build sdl/build --parallel "$(nproc)"
+          cmake --install sdl/build
+
+      # SDL 1.2 has no CMake build and is not in the GitHub mirror (it lives
+      # in SVN), so it comes from the official release tarball, which ships
+      # a pre-generated configure - no autotools needed, just gcc and make.
+      - name: Build SDL 1.2 from source (MSYS2 i686)
+        if: matrix.sdl_source_tarball != ''
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          curl -fL -o sdl12.tar.gz "https://www.libsdl.org/release/${{ matrix.sdl_source_tarball }}"
+          tar xzf sdl12.tar.gz
+          cd SDL-1.2.*
+          ./configure --prefix="$MINGW_PREFIX"
+          make -j"$(nproc)"
+          make install
 
       - name: Install dependencies (Linux)
         if: matrix.kind == 'apt'
