@@ -343,7 +343,19 @@ WARNINGS ?= \
     -Wunused-macros \
     -Wformat=2 \
     -Wno-alloc-size-larger-than
-CFLAGS += $(WARNINGS)
+
+# Portable across compilers: GCC and clang disagree about which of the
+# above exist (clang 19 does not know -Wjump-misses-init, and it rejects
+# even the -Wno- suppression of -Walloc-size-larger-than), and with
+# -Werror on, a flag the compiler does not know is a build failure. Each
+# flag is therefore probed against the compiler actually in use and kept
+# only when the compiler accepts it.
+# A probe passes when the compiler is completely silent about an empty
+# translation unit compiled with the flag: any diagnostic at all -
+# including the "unknown warning option" warning that -Werror would
+# promote to an error - drops the flag.
+WARNINGS_PROBE = $(shell $(CC) $1 -fsyntax-only -x c /dev/null 2>&1)
+CFLAGS += $(strip $(foreach f,$(WARNINGS),$(if $(call WARNINGS_PROBE,$(f)),,$(f))))
 
 # The zero-warnings rule: -Werror on by default.
 # make WERROR=0 turns it off for exotic toolchains / very old GCC.

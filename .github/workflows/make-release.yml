@@ -154,16 +154,15 @@ jobs:
           # ---- Windows (MSYS2/MinGW, static exe, with sound) ----
           # The 64-bit builds use UCRT64: MSYS2 deprecated MINGW64 in March
           # 2026 and has started dropping its leaf packages in regular
-          # updates (mingw-w64-x86_64-SDL, our SDL 1.2 package, was one of
-          # them). UCRT64 is the officially recommended migration target
-          # and packages all three SDL versions.
-          # The 32-bit builds stay on MINGW32, but its SDL packages are gone
-          # from the MSYS2 repositories (32-bit environments are being
-          # phased out, "there is no direct replacement"). They therefore
-          # build the library from source in a step of their own and install
-          # it into $MINGW_PREFIX, where the Makefile's detection finds it:
-          # SDL2 and SDL3 via CMake (sdl_source_ref), SDL 1.2 via the
-          # official release tarball (sdl_source_tarball).
+          # updates. UCRT64 is the officially recommended migration target
+          # and still packages SDL2 and SDL3, so those two use it.
+          # SDL 1.2 is built from the official source tarball in both
+          # environments (sdl_source_tarball): the 32-bit SDL packages are
+          # gone from the repositories (32-bit environments are being phased
+          # out), and the remaining 1.2 binaries predate the current
+          # toolchain. The step installs the result into $MINGW_PREFIX, where
+          # the Makefile's detection finds it; SDL2 and SDL3 on MINGW32
+          # likewise build from source via CMake (sdl_source_ref).
           - os: windows-latest
             os_name: Windows
             kind: msys2
@@ -178,12 +177,13 @@ jobs:
             os_name: Windows
             kind: msys2
             msystem: UCRT64
-            packages: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-SDL
+            packages: mingw-w64-ucrt-x86_64-gcc
             cc: gcc
             make_args: SDL=1
             backend: SDL1
             arch: x64
             ext: exe
+            sdl_source_tarball: SDL-1.2.15.tar.gz
           - os: windows-latest
             os_name: Windows
             kind: msys2
@@ -226,7 +226,7 @@ jobs:
             backend: SDL1
             arch: i686
             ext: exe
-            sdl_source_tarball: SDL-devel-1.2.15-mingw32.tar.gz
+            sdl_source_tarball: SDL-1.2.15.tar.gz
           # ---- Linux (framebuffer builds: fbcon for SDL1, KMSDRM for SDL2) ----
           # Pinned to 24.04 on purpose: in November 2026 the ubuntu-latest
           # label moved to 26.04, where SDL2 is the sdl2-compat shim (an
@@ -319,9 +319,9 @@ jobs:
           msystem: ${{ matrix.msystem }}
           update: true
           # git and curl are listed here, not in matrix.packages, because the
-          # i686 jobs fetch SDL from source inside the msys2 shell (git clone
-          # for SDL2/SDL3, the release tarball for SDL 1.2) and the minimal
-          # MSYS2 base image ships neither.
+          # msys2 jobs fetch SDL from source where needed (git clone for
+          # SDL2/SDL3 on MINGW32, the source tarball for SDL 1.2 in both
+          # environments) and the minimal MSYS2 base image ships neither.
           install: >-
             make
             git
@@ -329,11 +329,11 @@ jobs:
             ${{ matrix.packages }}
 
       # MSYS2 no longer packages SDL 2 or 3 for MINGW32 (the 32-bit
-      # environments are being phased out), so the 32-bit jobs build the
-      # library themselves and install it into $MINGW_PREFIX, where the
-      # Makefile's detection finds it. SDL2 and SDL3 are CMake projects with
-      # no mandatory external dependencies for the backends Minicraft uses.
-      - name: Build SDL from source (MSYS2 i686)
+      # environments are being phased out), so those jobs build the library
+      # themselves and install it into $MINGW_PREFIX, where the Makefile's
+      # detection finds it. SDL2 and SDL3 are CMake projects with no
+      # mandatory external dependencies for the backends Minicraft uses.
+      - name: Build SDL from source (MSYS2)
         if: matrix.sdl_source_ref != ''
         shell: msys2 {0}
         run: |
@@ -347,9 +347,11 @@ jobs:
           cmake --install sdl/build
 
       # SDL 1.2 has no CMake build and is not in the GitHub mirror (it lives
-      # in SVN), so it comes from the official release tarball, which ships
-      # a pre-generated configure - no autotools needed, just gcc and make.
-      - name: Build SDL 1.2 from source (MSYS2 i686)
+      # in SVN), so it comes from the official source tarball, which ships a
+      # pre-generated configure - no autotools needed, just gcc and make.
+      # Note: the "-mingw32" tarball on the same page is prebuilt binaries
+      # for a fixed cross-toolchain layout, not source - do not use it.
+      - name: Build SDL 1.2 from source (MSYS2)
         if: matrix.sdl_source_tarball != ''
         shell: msys2 {0}
         run: |
