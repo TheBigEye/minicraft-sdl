@@ -86,14 +86,13 @@ struct Tile {
         struct { struct Resource* toDrop; int color; } ore;
     } add;
 
-    /* Blends its edges with neighbouring grass. */
-    boolean connects_to_grass : 1;
-    /* Blends its edges with neighbouring sand. */
-    boolean connects_to_sand  : 1;
-    /* Has a liquid edge: lava. */
-    boolean connects_to_lava  : 1;
-    /* Has a liquid edge: water. */
-    boolean connects_to_water : 1;
+    /* Edge-blending flags, one bit each. Declared unsigned (not boolean)
+     * on purpose: a signed 1-bit field only holds -1/0, so storing `true`
+     * (1) in it truncates, which clang rejects under -Werror. */
+    unsigned int connects_to_grass : 1;
+    unsigned int connects_to_sand  : 1;
+    unsigned int connects_to_lava  : 1;
+    unsigned int connects_to_water : 1;
 };
 
 /*
