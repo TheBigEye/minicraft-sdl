@@ -63,10 +63,12 @@
 /* ---- Primitive types --------------------------------------------------- */
 
 /**
- * Java's `boolean`. Plain `char`, which is what the port already used for
- * every predicate, so this is a drop-in rename and not a behaviour change.
+ * Java's `boolean`. The port originally used plain `char` for every
+ * predicate; the type is `int` now so boolean fields align to 4 bytes
+ * like their Java counterparts. Values are still 0/1, so this is a
+ * drop-in change with no behaviour difference.
  */
-typedef char boolean;
+typedef int boolean;
 
 #ifndef true
 #define true   1
