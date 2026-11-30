@@ -1,0 +1,317 @@
+# ---------------------------------------------------------------------------
+# Build variant
+# ---------------------------------------------------------------------------
+# The complete pipeline for one matrix row: checkout, toolchain, SDL (from
+# package or cached source build), the game build, artifact packaging and
+# upload. Shared by make-release.yml and make-snapshot.yml so the two
+# workflows cannot drift apart.
+#
+# Reuse across runs (this is what makes re-triggers fast):
+#   * msys2/setup-msys2 caches the whole MSYS2 environment itself
+#     (msystem + package list as key) - gcc and co. are restored, not
+#     reinstalled, whenever a previous run used the same combination.
+#   * The SDL source builds are cached here as fully compiled trees:
+#       path  sdl   (SDL2/SDL3 clone + CMake build, MINGW32 jobs)
+#       path  sdl12 (SDL 1.2 tarball + configure build, both Windows)
+#     The keys are msystem + SDL version only - deliberately without the
+#     run's tag - so every run reuses the previous run's build. On a hit
+#     the step below the cache is a no-op compile check and a ~2 second
+#     `install` into the fresh $MINGW_PREFIX; on a miss the full build
+#     happens once and is stored.
+#   * apt and brew keep their own caches; the debs for the i386 sysroot
+#     are too small and too volatile to be worth an extra key.
+# ---------------------------------------------------------------------------
+name: Build variant
+description: Checkout, toolchain, SDL, game build and artifact upload for one matrix row.
+
+inputs:
+  kind:
+    description: Toolchain kind - msys2, apt, sysroot or brew.
+    required: true
+  msystem:
+    description: MSYS2 subsystem (UCRT64, MINGW32, ...). Empty for non-MSYS2 rows.
+    required: false
+    default: ""
+  packages:
+    description: Pacman packages for the MSYS2 row (space separated).
+    required: false
+    default: ""
+  apt:
+    description: apt packages for the Linux apt row.
+    required: false
+    default: ""
+  debs:
+    description: i386 .debs extracted into a local sysroot for the Linux i686 rows.
+    required: false
+    default: ""
+  cc:
+    description: CC= value for make.
+    required: true
+  make_args:
+    description: Extra make variables (SDL=1, FB=1, ...).
+    required: false
+    default: ""
+  backend:
+    description: SDL backend label (SDL1, SDL2, SDL3) for the artifact name.
+    required: true
+  arch:
+    description: Architecture label (x64, i686, arm64) for the artifact name.
+    required: true
+  ext:
+    description: Artifact extension (exe, elf, zip).
+    required: true
+  sdl_source_ref:
+    description: SDL git tag to build from source (SDL2/SDL3 on MINGW32).
+    required: false
+    default: ""
+  sdl_source_tarball:
+    description: Official SDL 1.2 source tarball file name from libsdl.org/release.
+    required: false
+    default: ""
+  file_version:
+    description: Version without the leading v (from the prepare job).
+    required: true
+
+runs:
+  steps:
+    - uses: actions/checkout@v4
+
+    # ======================================================================
+    # Toolchain
+    # ======================================================================
+    - name: Install toolchain (MSYS2)
+      if: inputs.kind == 'msys2'
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: ${{ inputs.msystem }}
+        update: true
+        # The action caches the MSYS2 environment itself (keyed by msystem
+        # and package list), so a warm re-trigger skips the whole pacman
+        # install. git and curl are listed here, not in the row's package
+        # list, because the SDL-from-source steps need them and the minimal
+        # MSYS2 base image ships neither.
+        install: >-
+          make
+          git
+          curl
+          ${{ inputs.packages }}
+
+    - name: Install dependencies (Linux)
+      if: inputs.kind == 'apt'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y ${{ inputs.apt }}
+
+    # i386 SDL dev packages cannot be installed with apt on the runners:
+    # their glib dependency chain has no i386 build on ubuntu-24.04. The
+    # .debs are downloaded and extracted into a local sysroot instead;
+    # gcc-multilib provides the 32-bit C runtime and headers.
+    - name: Install dependencies (Linux i686)
+      if: inputs.kind == 'sysroot'
+      run: |
+        set -euo pipefail
+        sudo dpkg --add-architecture i386
+        sudo apt-get update
+        sudo apt-get install -y gcc-multilib
+        mkdir -p sysroot
+        for p in ${{ inputs.debs }}; do
+          apt-get download "$p:i386"
+        done
+        for d in *.deb; do
+          dpkg -x "$d" sysroot
+        done
+
+    # brew supplies pkg-config (as pkgconf) for the Makefile's detection
+    # and the SDL3 library itself; cc is the Apple clang on the runners
+    # (there is no gcc binary, so the matrix pins CC explicitly).
+    - name: Install dependencies (macOS)
+      if: inputs.kind == 'brew'
+      run: |
+        set -euo pipefail
+        brew install pkgconf sdl3
+
+    # ======================================================================
+    # SDL from source - cached across runs (see the header of this action)
+    # ======================================================================
+    # MSYS2 no longer packages SDL 2 or 3 for MINGW32 (the 32-bit
+    # environments are being phased out), so those rows build the library
+    # themselves and install it into $MINGW_PREFIX, where the Makefile's
+    # detection finds it. SDL2 and SDL3 are CMake projects with no
+    # mandatory external dependencies for the backends Minicraft uses.
+    # SDL_STATIC=ON is not optional: the game links with -static (Windows
+    # block in the Makefile), and MinGW's ld refuses an import library
+    # under -static, so the static archive has to be built and installed
+    # too.
+    - name: Restore SDL build cache
+      id: sdl-cache
+      if: inputs.sdl_source_ref != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: sdl
+        key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}
+
+    - name: Build SDL from source (MSYS2)
+      if: inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
+      shell: msys2 {0}
+      run: |
+        set -euo pipefail
+        git clone --depth 1 --branch "${{ inputs.sdl_source_ref }}" https://github.com/libsdl-org/SDL.git sdl
+        cmake -S sdl -B sdl/build \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX="$MINGW_PREFIX" \
+          -DSDL_SHARED=ON -DSDL_STATIC=ON -DSDL_TESTS=OFF
+        cmake --build sdl/build --parallel "$(nproc)"
+
+    # Runs on every hit and miss: when the cached tree is fresh this is a
+    # no-op compile check plus a ~2 second install; if a runner image ever
+    # moves $MINGW_PREFIX, CMake reconfigures and repairs the tree on the
+    # fly, so a stale cache degrades to a rebuild instead of a failure.
+    - name: Install SDL into the prefix (MSYS2)
+      if: inputs.sdl_source_ref != ''
+      shell: msys2 {0}
+      run: |
+        set -euo pipefail
+        cmake --build sdl/build --parallel "$(nproc)"
+        cmake --install sdl/build
+
+    - name: Save SDL build cache
+      if: inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: sdl
+        key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}
+
+    # SDL 1.2 has no CMake build and is not in the GitHub mirror (it lives
+    # in SVN), so it comes from the official source tarball, which ships a
+    # pre-generated configure - no autotools needed, just gcc and make.
+    # Note: the "-mingw32" tarball on the same page is prebuilt binaries
+    # for a fixed cross-toolchain layout, not source - do not use it.
+    - name: Restore SDL 1.2 build cache
+      id: sdl12-cache
+      if: inputs.sdl_source_tarball != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: sdl12
+        key: sdl12-src-${{ inputs.msystem }}-${{ inputs.sdl_source_tarball }}
+
+    - name: Build SDL 1.2 from source (MSYS2)
+      if: inputs.sdl_source_tarball != '' && steps.sdl12-cache.outputs.cache-hit != 'true'
+      shell: msys2 {0}
+      run: |
+        set -euo pipefail
+        mkdir -p sdl12
+        curl -fL -o sdl12/download.tar.gz "https://www.libsdl.org/release/${{ inputs.sdl_source_tarball }}"
+        tar xzf sdl12/download.tar.gz -C sdl12
+        cd sdl12/SDL-1.2.*
+        ./configure --prefix="$MINGW_PREFIX"
+        make -j"$(nproc)"
+
+    - name: Install SDL 1.2 into the prefix (MSYS2)
+      if: inputs.sdl_source_tarball != ''
+      shell: msys2 {0}
+      run: |
+        set -euo pipefail
+        cd sdl12/SDL-1.2.*
+        # No-op when the cached tree is fresh; rebuilds if it is stale.
+        make -j"$(nproc)"
+        make install
+
+    - name: Save SDL 1.2 build cache
+      if: inputs.sdl_source_tarball != '' && steps.sdl12-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: sdl12
+        key: sdl12-src-${{ inputs.msystem }}-${{ inputs.sdl_source_tarball }}
+
+    # ======================================================================
+    # The game
+    # ======================================================================
+    - name: Build (Linux)
+      if: inputs.kind == 'apt'
+      run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
+
+    # --allow-shlib-undefined: the i386 SDL2 .so references X11, Wayland,
+    # PulseAudio, etc., which are not in the sysroot and make the ubuntu
+    # linker report SDL2's own unresolved references as errors. They are
+    # satisfied at runtime by the SDL2 package dependencies; symbols used
+    # by the game itself are still checked.
+    - name: Build (Linux i686)
+      if: inputs.kind == 'sysroot'
+      env:
+        C_INCLUDE_PATH: ${{ github.workspace }}/sysroot/usr/include:${{ github.workspace }}/sysroot/usr/include/i386-linux-gnu
+        LIBRARY_PATH: ${{ github.workspace }}/sysroot/usr/lib/i386-linux-gnu
+        LDFLAGS: -Wl,--allow-shlib-undefined
+      run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
+
+    - name: Build (MSYS2)
+      if: inputs.kind == 'msys2'
+      shell: msys2 {0}
+      run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
+
+    # -j takes sysctl, not nproc, on macOS. SDL=3 is pinned by the matrix:
+    # if the brew install failed, the Makefile errors out instead of
+    # shipping a binary labelled SDL3 that was really built against
+    # another library.
+    - name: Build (macOS)
+      if: inputs.kind == 'brew'
+      run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(sysctl -n hw.ncpu)"
+
+    # Wrap the bare Mach-O in a minimal .app bundle: Finder treats a
+    # bundle as an application, and NSPrincipalClass makes the process a
+    # foreground GUI app so the SDL window receives focus. The executable
+    # already carries the ad-hoc signature the linker adds (required for
+    # any arm64 binary); the bundle itself is unsigned on purpose, since
+    # the runners have no signing identity. Users open it via
+    # right-click > Open, or clear the quarantine flag with
+    # xattr -d com.apple.quarantine Minicraft.app.
+    - name: Package app bundle (macOS)
+      if: inputs.kind == 'brew'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p Minicraft.app/Contents/MacOS
+        cp game Minicraft.app/Contents/MacOS/game
+        cat > Minicraft.app/Contents/Info.plist <<'PLIST'
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>CFBundleName</key>
+            <string>Minicraft</string>
+            <key>CFBundleDisplayName</key>
+            <string>Minicraft</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.thebigeye.minicraft</string>
+            <key>CFBundleExecutable</key>
+            <string>game</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${{ inputs.file_version }}</string>
+            <key>CFBundleVersion</key>
+            <string>1</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>10.14</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+            <key>NSPrincipalClass</key>
+            <string>NSApplication</string>
+        </dict>
+        </plist>
+        PLIST
+        plutil -lint Minicraft.app/Contents/Info.plist
+        zip -r -X "minicraft_${{ inputs.file_version }}_${{ inputs.backend }}-${{ inputs.arch }}.${{ inputs.ext }}" Minicraft.app
+
+    # Skipped on macOS: that row ships a .app bundle, not a renamed binary.
+    - name: Rename binary
+      if: inputs.kind != 'brew'
+      shell: bash
+      run: |
+        src="game"
+        if [ "${{ inputs.ext }}" = "exe" ]; then src="game.exe"; fi
+        mv "$src" "minicraft_${{ inputs.file_version }}_${{ inputs.backend }}-${{ inputs.arch }}.${{ inputs.ext }}"
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: minicraft_${{ inputs.file_version }}_${{ inputs.backend }}-${{ inputs.arch }}.${{ inputs.ext }}
+        path: minicraft_*

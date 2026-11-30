@@ -105,13 +105,45 @@ SOURCE_DIR = source
 # =============================================================================
 # 02. SDL detection
 # =============================================================================
+# ===========================================================================
+# To Apple, from the developer who has to ship to macOS.
+#
+# I am leaving this note here because you are the only one who can fix it.
+# It is 2026, and macOS still ships GNU make 3.81 - released in 2006,
+# before the iPhone, before the App Store, before most of the C standards
+# this codebase relies on. Every other platform in my build matrix - Linux,
+# Windows, MSYS2, the CI farms of three different cloud providers - has
+# been on make 4.x for a decade. Yours has not moved an inch. /usr/bin/make
+# on a brand-new Mac has seen fewer changes than the Makefile it parses.
+#
+# The price of that frozen toolchain is paid by this file, and by every
+# developer who touches it afterwards, in two small permanent scars:
+#
+#   1. The header probes below print the preprocessor directive as
+#      '\43include' - octal for '#'. A literal '#' inside $(shell ...)
+#      starts a Make comment in make 3.81 and swallows the closing ')',
+#      so the whole Makefile dies with:
+#          *** unterminated call to function 'shell': missing ')'
+#      make 4.3 parses the exact same line without a single complaint.
+#      Your machine ships the one that cannot read it.
+#
+#   2. A few hundred lines down, the basename of $(SHELL) is computed with
+#      subst/lastword instead of $(notdir), because notdir arrived in
+#      make 3.82 - two years after you stopped counting.
+#
+# `brew install make` is a one-liner, and I am sure most macOS developers
+# run it without ever thinking about why it is necessary. That is exactly
+# the problem: the tax stays invisible until the day a Makefile that
+# builds fine on every other operating system on the internet cannot even
+# be parsed by the build tool that comes in the box.
+#
+# This comment will stay here, in full, until the day your machines ship a
+# make that can read a '#'. Then delete it and consider it a monument.
+# ===========================================================================
+#
 # A package counts as installed when pkg-config can describe it or, where
 # pkg-config is absent (a bare MinGW toolchain, for instance), when the
 # compiler finds its main header on its own search path.
-# The probe headers are printed with \43 (octal '#') instead of a literal
-# '#': inside $(shell ...), a '#' starts a Make comment on old GNU make
-# (macOS still ships make 3.81) and swallows the closing ')', so the whole
-# Makefile dies with "unterminated call to function `shell'".
 SDL3_FOUND := $(shell pkg-config sdl3 >/dev/null 2>&1 && echo yes)
 ifeq ($(SDL3_FOUND),)
     SDL3_FOUND := $(shell printf '\43include <SDL3/SDL.h>\n' | $(CC) -E -x c - >/dev/null 2>&1 && echo yes)
@@ -507,9 +539,9 @@ vsc_list = $(subst @,,$(subst @$(vsc_sp),$(comma)$(vsc_sp),$(strip $(foreach i,$
 # sh syntax would create a literal file named "nul" under cmd.exe, and cmd
 # syntax would create one under sh - so pick per shell. (make picks sh.exe
 # when it is in PATH, cmd.exe otherwise.)
-# $(notdir) needs make 3.82; macOS still ships make 3.81, and this ifneq
-# runs at parse time, so the basename of $SHELL is derived with the
-# 3.81-safe subst/lastword idiom instead.
+# Scar number two (see the note to Apple above): $(notdir) needs make
+# 3.82, and this ifneq runs at parse time, so the basename of $SHELL is
+# derived with the 3.81-safe subst/lastword idiom instead.
 VSC_SHELL_NAME := $(lastword $(subst /, ,$(subst \,/,$(SHELL))))
 ifneq ($(filter sh sh.exe bash bash.exe dash,$(VSC_SHELL_NAME)),)
     VSC_POSIX_SHELL := 1

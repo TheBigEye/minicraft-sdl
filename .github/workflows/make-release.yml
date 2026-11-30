@@ -1,11 +1,33 @@
-# Builds a stable release.
+# ============================================================================
+#  Make release
+# ============================================================================
+#  Builds every release artifact from the current HEAD and publishes a
+#  stable GitHub release.
 #
-# Dispatch with a version like v1.0.0 (must match source/version.h).
-# The changelog is cumulative for the whole vX.Y.Z-devN series: it
-# spans every commit since the previous stable tag, so nothing is
-# duplicated or lost between the pre-releases. The 13 variants are
-# rebuilt from the current HEAD and published as a normal GitHub
-# release tagged with the given version.
+#  Usage:    "Run workflow" > Make release > version = v1.1.1
+#            (must match source/version.h - the prepare job enforces it)
+#
+#  Pipeline:
+#    prepare  validate the tag, generate the cumulative changelog
+#    build    the 13 variants in parallel - one job per platform/arch/backend
+#    publish  collect the artifacts and publish the tagged release
+#
+#  Artifacts (13):
+#    Windows   SDL1/2/3 x x64 (UCRT64)      + SDL1/2/3 x i686 (MINGW32)
+#    Linux     SDL1/2/3 x x64               + SDL1/2/3 x i686
+#    macOS     SDL3     x arm64 (Homebrew, .app bundle)
+#
+#  Speed and reuse across runs (details in .github/actions/build-variant):
+#    * the MSYS2 environments and the SDL source builds are cached, so a
+#      re-trigger reuses the previous run's toolchain and compiled SDL
+#      instead of paying the 5-10 minute build again;
+#    * re-dispatching the same version cancels the in-flight run of that
+#      version (concurrency group below) while the two publishing
+#      workflows keep their shared mutex.
+#
+#  The per-variant pipeline itself lives in .github/actions/build-variant,
+#  shared with make-snapshot.yml so the two workflows cannot drift apart.
+# ============================================================================
 name: Make release
 
 on:
@@ -19,15 +41,20 @@ on:
 permissions:
   contents: write
 
-# Only one publishing workflow at a time (group shared with make-snapshot.yml).
 concurrency:
-  group: publish-release
-  cancel-in-progress: false
+  # One publishing workflow at a time (group shared with make-snapshot.yml).
+  - group: publish-release
+    cancel-in-progress: false
+  # Re-dispatching the same version cancels the in-flight run of that
+  # version - its publish would race the new one for the same tag anyway.
+  - group: make-release-${{ inputs.version }}
+    cancel-in-progress: true
 
 jobs:
   prepare:
     name: Validate version & changelog
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       file_version: ${{ steps.meta.outputs.file_version }}
     steps:
@@ -145,13 +172,14 @@ jobs:
     needs: prepare
     runs-on: ${{ matrix.os }}
     # The i686 Windows jobs compile SDL from source, the slowest step in the
-    # matrix; a hard cap keeps a wedged job from holding the release for days.
+    # matrix (a no-op once the build cache is warm); a hard cap keeps a
+    # wedged job from holding the release for days.
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          # ---- Windows (MSYS2/MinGW, static exe, with sound) ----
+          # ---- Windows (MSYS2/MinGW, static exe, with sound) ----------------
           # The 64-bit builds use UCRT64: MSYS2 deprecated MINGW64 in March
           # 2026 and has started dropping its leaf packages in regular
           # updates. UCRT64 is the officially recommended migration target
@@ -227,7 +255,7 @@ jobs:
             arch: i686
             ext: exe
             sdl_source_tarball: SDL-1.2.15.tar.gz
-          # ---- Linux (framebuffer builds: fbcon for SDL1, KMSDRM for SDL2) ----
+          # ---- Linux (framebuffer builds: fbcon for SDL1, KMSDRM for SDL2) --
           # Pinned to 24.04 on purpose: in November 2026 the ubuntu-latest
           # label moved to 26.04, where SDL2 is the sdl2-compat shim (an
           # SDL3 wrapper) and the default compiler is gcc 15 - the 32-bit
@@ -261,7 +289,7 @@ jobs:
             backend: SDL2
             arch: i686
             ext: elf
-          # ---- Linux SDL3 ----
+          # ---- Linux SDL3 ----------------------------------------------------
           # Ubuntu only packages libsdl3-dev from 25.10 (questing) onwards, so
           # these two run on a newer image than the SDL1/SDL2 jobs. The build
           # is pinned with SDL=3 on purpose: the Makefile stops with an error
@@ -295,7 +323,7 @@ jobs:
             backend: SDL1
             arch: i686
             ext: elf
-          # ---- macOS (Homebrew SDL3, app bundle) ----
+          # ---- macOS (Homebrew SDL3, app bundle) -----------------------------
           # macOS has no apt; Homebrew provides pkg-config (pkgconf) and SDL3.
           # Only SDL3 is tested here: SDL 1.2 is only available as the
           # sdl12-compat shim (an SDL3 wrapper), and the three-version matrix
@@ -310,186 +338,28 @@ jobs:
             arch: arm64
             ext: zip
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install toolchain (MSYS2)
-        if: matrix.kind == 'msys2'
-        uses: msys2/setup-msys2@v2
+      - name: Build variant
+        uses: ./.github/actions/build-variant
         with:
+          kind: ${{ matrix.kind }}
           msystem: ${{ matrix.msystem }}
-          update: true
-          # git and curl are listed here, not in matrix.packages, because the
-          # msys2 jobs fetch SDL from source where needed (git clone for
-          # SDL2/SDL3 on MINGW32, the source tarball for SDL 1.2 in both
-          # environments) and the minimal MSYS2 base image ships neither.
-          install: >-
-            make
-            git
-            curl
-            ${{ matrix.packages }}
-
-      # MSYS2 no longer packages SDL 2 or 3 for MINGW32 (the 32-bit
-      # environments are being phased out), so those jobs build the library
-      # themselves and install it into $MINGW_PREFIX, where the Makefile's
-      # detection finds it. SDL2 and SDL3 are CMake projects with no
-      # mandatory external dependencies for the backends Minicraft uses.
-      - name: Build SDL from source (MSYS2)
-        if: matrix.sdl_source_ref != ''
-        shell: msys2 {0}
-        run: |
-          set -euo pipefail
-          git clone --depth 1 --branch "${{ matrix.sdl_source_ref }}" https://github.com/libsdl-org/SDL.git sdl
-          cmake -S sdl -B sdl/build \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$MINGW_PREFIX" \
-            -DSDL_SHARED=ON -DSDL_STATIC=ON -DSDL_TESTS=OFF
-          cmake --build sdl/build --parallel "$(nproc)"
-          cmake --install sdl/build
-
-      # SDL 1.2 has no CMake build and is not in the GitHub mirror (it lives
-      # in SVN), so it comes from the official source tarball, which ships a
-      # pre-generated configure - no autotools needed, just gcc and make.
-      # Note: the "-mingw32" tarball on the same page is prebuilt binaries
-      # for a fixed cross-toolchain layout, not source - do not use it.
-      - name: Build SDL 1.2 from source (MSYS2)
-        if: matrix.sdl_source_tarball != ''
-        shell: msys2 {0}
-        run: |
-          set -euo pipefail
-          curl -fL -o sdl12.tar.gz "https://www.libsdl.org/release/${{ matrix.sdl_source_tarball }}"
-          tar xzf sdl12.tar.gz
-          cd SDL-1.2.*
-          ./configure --prefix="$MINGW_PREFIX"
-          make -j"$(nproc)"
-          make install
-
-      - name: Install dependencies (Linux)
-        if: matrix.kind == 'apt'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ${{ matrix.apt }}
-
-      - name: Build
-        if: matrix.kind == 'apt'
-        run: make CC="${{ matrix.cc }}" ${{ matrix.make_args }} -j"$(nproc)"
-
-      # i386 SDL dev packages cannot be installed with apt on the runners:
-      # their glib dependency chain has no i386 build on ubuntu-24.04. The
-      # .debs are downloaded and extracted into a local sysroot instead;
-      # gcc-multilib provides the 32-bit C runtime and headers.
-      - name: Install dependencies (Linux i686)
-        if: matrix.kind == 'sysroot'
-        run: |
-          set -euo pipefail
-          sudo dpkg --add-architecture i386
-          sudo apt-get update
-          sudo apt-get install -y gcc-multilib
-          mkdir -p sysroot
-          for p in ${{ matrix.debs }}; do
-            apt-get download "$p:i386"
-          done
-          for d in *.deb; do
-            dpkg -x "$d" sysroot
-          done
-
-      # --allow-shlib-undefined: the i386 SDL2 .so references X11, Wayland,
-      # PulseAudio, etc., which are not in the sysroot and make the ubuntu
-      # linker report SDL2's own unresolved references as errors. They are
-      # satisfied at runtime by the SDL2 package dependencies; symbols used
-      # by the game itself are still checked.
-      - name: Build (Linux i686)
-        if: matrix.kind == 'sysroot'
-        env:
-          C_INCLUDE_PATH: ${{ github.workspace }}/sysroot/usr/include:${{ github.workspace }}/sysroot/usr/include/i386-linux-gnu
-          LIBRARY_PATH: ${{ github.workspace }}/sysroot/usr/lib/i386-linux-gnu
-          LDFLAGS: -Wl,--allow-shlib-undefined
-        run: make CC="${{ matrix.cc }}" ${{ matrix.make_args }} -j"$(nproc)"
-
-      - name: Build (MSYS2)
-        if: matrix.kind == 'msys2'
-        shell: msys2 {0}
-        run: make CC="${{ matrix.cc }}" ${{ matrix.make_args }} -j"$(nproc)"
-
-      # brew supplies pkg-config (as pkgconf) for the Makefile's detection
-      # and the SDL3 library itself; cc is the Apple clang on the runners
-      # (there is no gcc binary, so the matrix pins CC explicitly).
-      - name: Install dependencies (macOS)
-        if: matrix.kind == 'brew'
-        run: |
-          set -euo pipefail
-          brew install pkgconf sdl3
-
-      # -j takes sysctl, not nproc, on macOS. SDL=3 is pinned: if the brew
-      # install failed, the Makefile errors out instead of shipping a binary
-      # labelled SDL3 that was really built against another library.
-      - name: Build (macOS)
-        if: matrix.kind == 'brew'
-        run: make CC="${{ matrix.cc }}" ${{ matrix.make_args }} -j"$(sysctl -n hw.ncpu)"
-
-      # Wrap the bare Mach-O in a minimal .app bundle: Finder treats a
-      # bundle as an application, and NSPrincipalClass makes the process a
-      # foreground GUI app so the SDL window receives focus. The executable
-      # already carries the ad-hoc signature the linker adds (required for
-      # any arm64 binary); the bundle itself is unsigned on purpose, since
-      # the runners have no signing identity. Users open it via
-      # right-click > Open, or clear the quarantine flag with
-      # xattr -d com.apple.quarantine Minicraft.app.
-      - name: Package app bundle (macOS)
-        if: matrix.kind == 'brew'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p Minicraft.app/Contents/MacOS
-          cp game Minicraft.app/Contents/MacOS/game
-          cat > Minicraft.app/Contents/Info.plist <<'PLIST'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-              <key>CFBundleName</key>
-              <string>Minicraft</string>
-              <key>CFBundleDisplayName</key>
-              <string>Minicraft</string>
-              <key>CFBundleIdentifier</key>
-              <string>com.thebigeye.minicraft</string>
-              <key>CFBundleExecutable</key>
-              <string>game</string>
-              <key>CFBundlePackageType</key>
-              <string>APPL</string>
-              <key>CFBundleShortVersionString</key>
-              <string>${{ needs.prepare.outputs.file_version }}</string>
-              <key>CFBundleVersion</key>
-              <string>1</string>
-              <key>LSMinimumSystemVersion</key>
-              <string>10.14</string>
-              <key>NSHighResolutionCapable</key>
-              <true/>
-              <key>NSPrincipalClass</key>
-              <string>NSApplication</string>
-          </dict>
-          </plist>
-          PLIST
-          plutil -lint Minicraft.app/Contents/Info.plist
-          zip -r -X "minicraft_${{ needs.prepare.outputs.file_version }}_${{ matrix.backend }}-${{ matrix.arch }}.${{ matrix.ext }}" Minicraft.app
-
-      # Skipped on macOS: that job ships a .app bundle, not a renamed binary.
-      - name: Rename binary
-        if: matrix.kind != 'brew'
-        shell: bash
-        run: |
-          src="game"
-          if [ "${{ matrix.ext }}" = "exe" ]; then src="game.exe"; fi
-          mv "$src" "minicraft_${{ needs.prepare.outputs.file_version }}_${{ matrix.backend }}-${{ matrix.arch }}.${{ matrix.ext }}"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: minicraft_${{ needs.prepare.outputs.file_version }}_${{ matrix.backend }}-${{ matrix.arch }}.${{ matrix.ext }}
-          path: minicraft_*
+          packages: ${{ matrix.packages }}
+          apt: ${{ matrix.apt }}
+          debs: ${{ matrix.debs }}
+          cc: ${{ matrix.cc }}
+          make_args: ${{ matrix.make_args }}
+          backend: ${{ matrix.backend }}
+          arch: ${{ matrix.arch }}
+          ext: ${{ matrix.ext }}
+          sdl_source_ref: ${{ matrix.sdl_source_ref }}
+          sdl_source_tarball: ${{ matrix.sdl_source_tarball }}
+          file_version: ${{ needs.prepare.outputs.file_version }}
 
   publish:
     name: Publish release
     needs: [prepare, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v4
         with:
