@@ -21,10 +21,10 @@ typedef struct res_plantable res_plantable;
 struct res_plantable {
     /* Number of tiles this may be planted on. */
     int sourceTilesSize;
-    /* Tiles this may be planted on. Java: `private List<Tile> sourceTiles` */
-    TileID* sourceTiles;
     /* Tile the source becomes when planted. Java: `private Tile targetTile` */
     TileID targetTile;
+    /* Tiles this may be planted on. Java: `private List<Tile> sourceTiles` */
+    TileID* sourceTiles;
 };
 
 /*

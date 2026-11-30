@@ -65,8 +65,10 @@
 /**
  * Java's `boolean`. Plain `char`, which is what the port already used for
  * every predicate, so this is a drop-in rename and not a behaviour change.
+ *
+ * But we use `int` for booleans in structs, so that the compiler can align them to 4
  */
-typedef char boolean;
+typedef int boolean;
 
 #ifndef true
 #define true   1
