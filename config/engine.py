@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tarfile
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -125,19 +126,49 @@ class Host:
 # downloads into ./local
 # -----------------------------------------------------------------------------
 
-def download(url, dest):
+def download(url, dest, retries=3):
+    """Download `url` to `dest` (cached). Transient network failures are
+    retried with backoff - a single hiccup on the runner's egress must not
+    re-run a whole multi-hour matrix. HTTP errors (404, 403, ...) are
+    permanent and fail at once with the status code in the message."""
     if os.path.exists(dest) and os.path.getsize(dest) > 0:
         info("have " + os.path.basename(dest) + " (cached in local/)")
         return
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    info("download " + url)
-    req = urllib.request.Request(url, headers={"User-Agent": "minicraft-build"})
     tmp = dest + ".part"
-    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
-        shutil.copyfileobj(r, f)
-    os.replace(tmp, dest)
-    if os.path.getsize(dest) == 0:
-        die("downloaded file is empty: " + url)
+    last_err = ""
+    for attempt in range(1, retries + 1):
+        if attempt == 1:
+            info("download " + url)
+        else:
+            info("download %s (retry %d/%d)"
+                 % (url, attempt - 1, retries - 1))
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "minicraft-build"})
+            with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+                shutil.copyfileobj(r, f)
+            os.replace(tmp, dest)
+            if os.path.getsize(dest) == 0:
+                raise OSError("downloaded file is empty: " + url)
+            return
+        except urllib.error.HTTPError as e:
+            die("download failed (HTTP %s, permanent - not retrying): %s"
+                % (e.code, url))
+        except (OSError, ValueError) as e:
+            # URLError, socket.timeout, content errors, ...: retryable.
+            last_err = "%s: %s" % (type(e).__name__, e)
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            except OSError:
+                pass
+            if attempt < retries:
+                wait = 5 * attempt
+                warn("download failed (%s); retrying in %ds ..."
+                     % (last_err, wait))
+                time.sleep(wait)
+    die("download failed after %d attempts: %s (last error: %s)"
+        % (retries, url, last_err))
 
 
 def extract(tarball, into, member=None):

@@ -558,4 +558,15 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    try:
+        main(sys.argv[1:])
+    except SystemExit:
+        raise
+    except Exception:
+        # Any failure that is not the deliberate die() above becomes a loud,
+        # greppable [minicraft] ERROR line (with the traceback just above it)
+        # instead of a bare Python traceback at the end of a CI log.
+        import traceback
+        traceback.print_exc()
+        die("unexpected error (traceback above). Re-run the build; if it "
+            "persists, the lines above this message identify the cause.")
