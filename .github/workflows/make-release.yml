@@ -47,13 +47,13 @@ permissions:
   contents: write
 
 concurrency:
-  # One publishing workflow at a time (group shared with make-snapshot.yml).
-  - group: publish-release
-    cancel-in-progress: false
-  # Re-dispatching the same version cancels the in-flight run of that
-  # version - its publish would race the new one for the same tag anyway.
-  - group: make-release-${{ inputs.version }}
-    cancel-in-progress: true
+  # One run per version at a time: re-dispatching the same version cancels the
+  # in-flight run (its publish would otherwise race the new one for the same
+  # tag). Workflow-level concurrency takes a SINGLE group - a string or a
+  # {group, cancel-in-progress} object, not a list - so this replaces the
+  # earlier two-group array.
+  group: make-release-${{ inputs.version }}
+  cancel-in-progress: true
 
 jobs:
   prepare:
