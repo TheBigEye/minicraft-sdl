@@ -27,8 +27,7 @@
 #      re-trigger reuses the previous run's toolchain and compiled SDL
 #      instead of paying the 5-10 minute build again;
 #    * re-dispatching the same version cancels the in-flight run of that
-#      version (concurrency group below) while the two publishing
-#      workflows keep their shared mutex.
+#      version (concurrency group below).
 #
 #  The per-variant pipeline itself lives in .github/actions/build-variant,
 #  shared with make-snapshot.yml so the two workflows cannot drift apart.
@@ -361,6 +360,12 @@ jobs:
             arch: linux
             ext: iso
     steps:
+      # The composite action below is resolved from the workspace, so the
+      # source must be checked out in THIS job: every job starts on an empty
+      # runner and prepare's checkout does not carry over to it.
+      - name: Check out repository
+        uses: actions/checkout@v4
+
       - name: Build variant
         uses: ./.github/actions/build-variant
         with:
