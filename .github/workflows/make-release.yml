@@ -9,13 +9,18 @@
 #
 #  Pipeline:
 #    prepare  validate the tag, generate the cumulative changelog
-#    build    the 13 variants in parallel - one job per platform/arch/backend
+#    build    the 14 variants in parallel - one job per platform/arch/backend
 #    publish  collect the artifacts and publish the tagged release
 #
-#  Artifacts (13):
+#  Artifacts (14):
 #    Windows   SDL1/2/3 x x64 (UCRT64)      + SDL1/2/3 x i686 (MINGW32)
 #    Linux     SDL1/2/3 x x64               + SDL1/2/3 x i686
 #    macOS     SDL3     x arm64 (Homebrew, .app bundle)
+#    Bare/ISO  native UEFI .efi + hybrid Linux ISO (Limine, BIOS + UEFI)
+#
+#  The publish job groups those into four release zips (one per format):
+#    minicraft_<v>_exe.zip  minicraft_<v>_elf.zip
+#    minicraft_<v>_app.zip  minicraft_<v>_iso.zip
 #
 #  Speed and reuse across runs (details in .github/actions/build-variant):
 #    * the MSYS2 environments and the SDL source builds are cached, so a
@@ -337,6 +342,24 @@ jobs:
             backend: SDL3
             arch: arm64
             ext: zip
+          # ---- Bare / ISO (native UEFI .efi + hybrid Linux ISO) -------------
+          # config/bare/build.py --iso builds the game as a native UEFI app and
+          # a hybrid Limine ISO (BIOS + UEFI) that runs the game under a minimal
+          # Linux kernel (simpledrm framebuffer + HDA/ALSA) from a static
+          # initramfs. It self-provisions Limine (prebuilt release asset), the
+          # kernel source, a static SDL2 (verified to carry the KMSDRM + ALSA
+          # backends) and a static ALSA; the apt line adds the host build deps
+          # (PE/COFF linker, KMSDRM/ALSA dev headers, kernel tooling, xorriso).
+          # The kernel build makes this the slowest job in the matrix.
+          - os: ubuntu-24.04
+            os_name: Linux
+            kind: bare
+            apt: gcc g++ make clang lld pkg-config xorriso libdrm-dev libudev-dev libasound2-dev flex bison libelf-dev bc
+            cc: gcc
+            make_args: ""
+            backend: iso
+            arch: linux
+            ext: iso
     steps:
       - name: Build variant
         uses: ./.github/actions/build-variant
@@ -372,11 +395,40 @@ jobs:
           name: changelog
           path: meta
 
+      # The per-variant artifacts arrive as loose binaries (.exe/.elf), the
+      # macOS .app (already a .zip) and the bare .efi/.iso. Group them into the
+      # four release zips the plan defines - one per format - so the release's
+      # asset list stays a stable four zips instead of growing with every
+      # matrix row. Empty groups (e.g. a partial run) are skipped, not shipped
+      # as empty zips.
+      - name: Group artifacts into per-format zips
+        shell: bash
+        run: |
+          set -euo pipefail
+          V="${{ needs.prepare.outputs.file_version }}"
+          cd dist
+          mkdir -p grouped
+          if compgen -G '*.exe' >/dev/null; then
+            zip -q "grouped/minicraft_${V}_exe.zip" *.exe
+          fi
+          if compgen -G '*.elf' >/dev/null; then
+            zip -q "grouped/minicraft_${V}_elf.zip" *.elf
+          fi
+          # The macOS row ships Minicraft.app as a .zip - that is the app zip.
+          if compgen -G '*.zip' >/dev/null; then
+            cp *.zip "grouped/minicraft_${V}_app.zip"
+          fi
+          # The bare row ships the native .efi + the hybrid Linux ISO.
+          iso_files="$(ls *.iso *.efi 2>/dev/null || true)"
+          if [ -n "$iso_files" ]; then
+            zip -q "grouped/minicraft_${V}_iso.zip" $iso_files
+          fi
+          echo "release zips:"; ls -1 grouped/
+
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.version }}
           name: ${{ inputs.version }}
           body_path: meta/changelog.md
-          prerelease: false
           fail_on_unmatched_files: true
-          files: dist/*
+          files: dist/grouped/*

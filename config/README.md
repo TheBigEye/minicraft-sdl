@@ -1,0 +1,55 @@
+# config/ -- per-platform build orchestration
+
+Each platform lives in its own folder, wired to the top-level Makefile:
+
+```
+make            classic single-variant build (this machine, mk/minicraft.mk)
+make run        build for THIS machine (provisioning what is missing) and run
+make linux      every Linux variant    -> dist/minicraft_<v>_elf.zip
+make win        every Windows variant  -> dist/minicraft_<v>_exe.zip
+make mac        every macOS variant    -> dist/minicraft_<v>_app.zip
+make bare       UEFI app + Limine ISO  -> dist/minicraft_<v>_iso.zip
+make clean      wipe build/ dist/ local/ and stray objects
+```
+
+Engine options pass through in `EXTRA`:
+
+```
+make linux EXTRA=--variants=glibc-sdl2
+make bare  EXTRA=--run --keep-local
+```
+
+## How a build flows
+
+1. **`config/<platform>/build.py`** (thin, one per platform) names its
+   variants — the same set as the release matrix — and hands off to
+   **`config/engine.py`** (shared, standard library only, so it runs on a
+   bare MSYS2 or macOS python too).
+2. The engine **checks the host**: family/arch, make, the platform's
+   toolchain (MSYS2 shell or mingw-w64 cross compilers, gcc/-m32 multilib,
+   Apple clang...), and per-variant features. What the host cannot build is
+   skipped with the exact missing piece named.
+3. **SDL is resolved per variant**: system install first; otherwise the
+   source (same pins as the CI: SDL 1.2.15, SDL2 2.32.10, SDL3 3.4.20) is
+   downloaded into **`local/`**, built for that variant's compiler
+   (`--host` taken from the compiler itself, so cross builds are correct;
+   CMake for SDL3 is fetched the same way when missing) and stamped.
+4. Everything resolved is written to **`local/env-<platform>.mk`** and the
+   platform **`Makefile`** compiles the variants through the root engine
+   (`mk/minicraft.mk`), each with its own object tree
+   (`build/<platform>/<variant>/`) and binary (`dist/<platform>/<variant>/`).
+5. `config/mkzip.py` packs `dist/<platform>/` (binaries + `BUILD_INFO.txt`)
+   into **`dist/minicraft_<v>_<tag>.zip`**.
+6. **`local/` is deleted** afterwards, so the tree ends up exactly as
+   clean as it started (`--keep-local` keeps the SDL builds for the next
+   run).
+
+## Files
+
+| file                  | role                                             |
+|-----------------------|--------------------------------------------------|
+| `engine.py`           | shared engine: host check, local/ provisioning, env mk, handoff, cleanup |
+| `build.py`            | `make run` dispatcher (picks the platform from the host) |
+| `platform.mk`         | skeleton shared by the platform Makefiles        |
+| `mkzip.py`            | deterministic stdlib zipping                     |
+| `win/ linux/ mac/ bare/` | one folder per platform: `build.py` + `Makefile` + `README.md` |

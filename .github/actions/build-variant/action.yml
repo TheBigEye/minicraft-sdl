@@ -26,7 +26,7 @@ description: Checkout, toolchain, SDL, game build and artifact upload for one ma
 
 inputs:
   kind:
-    description: Toolchain kind - msys2, apt, sysroot or brew.
+    description: Toolchain kind - msys2, apt, sysroot, brew or bare (UEFI + ISO).
     required: true
   msystem:
     description: MSYS2 subsystem (UCRT64, MINGW32, ...). Empty for non-MSYS2 rows.
@@ -129,6 +129,19 @@ runs:
       run: |
         set -euo pipefail
         brew install pkgconf sdl3
+
+    # The bare platform (UEFI .efi + Linux/ISO) has its own self-provisioning
+    # build (config/bare/build.py): it downloads + builds a static SDL2 and
+    # ALSA, Limine's prebuilt boot images and a minimal kernel, then links the
+    # .efi and assembles the hybrid ISO. The apt line installs the extra build
+    # deps it needs on top of those: clang/lld for the PE/COFF link, the
+    # KMSDRM/ALSA dev headers for the static SDL2, flex/bison/libelf for the
+    # kernel, and xorriso for the ISO.
+    - name: Install dependencies (bare / ISO)
+      if: inputs.kind == 'bare'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y ${{ inputs.apt }}
 
     # ======================================================================
     # SDL from source - cached across runs (see the header of this action)
@@ -256,6 +269,16 @@ runs:
       if: inputs.kind == 'brew'
       run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(sysctl -n hw.ncpu)"
 
+    # The bare build drives config/bare/build.py --iso: it resolves the
+    # PE/COFF linker, provisions Limine (prebuilt) + the kernel source + a
+    # static SDL2 (verified to include the KMSDRM + ALSA backends) + a static
+    # ALSA, then links the .efi and assembles the hybrid ISO. --no-zip: this
+    # action packages the raw .efi and .iso itself (below) rather than
+    # build.py's release zip.
+    - name: Build (bare - UEFI app + Linux ISO)
+      if: inputs.kind == 'bare'
+      run: python3 config/bare/build.py --iso --no-zip
+
     # Wrap the bare Mach-O in a minimal .app bundle: Finder treats a
     # bundle as an application, and NSPrincipalClass makes the process a
     # foreground GUI app so the SDL window receives focus. The executable
@@ -302,9 +325,22 @@ runs:
         plutil -lint Minicraft.app/Contents/Info.plist
         zip -r -X "minicraft_${{ inputs.file_version }}_${{ inputs.backend }}-${{ inputs.arch }}.${{ inputs.ext }}" Minicraft.app
 
-    # Skipped on macOS: that row ships a .app bundle, not a renamed binary.
+    # The bare build outputs a .efi and an .iso (both under dist/bare/). Copy
+    # them to the workspace root with minicraft_* names so the shared upload
+    # step below (and the publish job's download pattern) pick both up.
+    - name: Package (bare)
+      if: inputs.kind == 'bare'
+      shell: bash
+      run: |
+        set -euo pipefail
+        cp dist/bare/minicraft-uefi-x64.efi \
+           "minicraft_${{ inputs.file_version }}_uefi-x64.efi"
+        cp "dist/bare/minicraft-${{ inputs.file_version }}-linux-uefi.iso" \
+           "minicraft_${{ inputs.file_version }}_linux-uefi.iso"
+
+    # Skipped on macOS (ships a .app bundle) and on bare (ships .efi + .iso).
     - name: Rename binary
-      if: inputs.kind != 'brew'
+      if: inputs.kind != 'brew' && inputs.kind != 'bare'
       shell: bash
       run: |
         src="game"

@@ -28,9 +28,33 @@ The build needs **one** of SDL 1.2, SDL2 or SDL3. Which one is picked is describ
 
 ### Build & run
 
+There are two ways to build, both documented in full under [Build options](#build-options) and [`config/README.md`](config/README.md).
+
+**Build the game** for this machine (classic single-variant build,
+`mk/minicraft.mk`):
+
 ```sh
-make          # build the game
-make run      # build and launch
+make          # build the game (auto-detects SDL 3 -> 2 -> 1)
+```
+
+**Build for this machine and run** — the `config/` orchestrator picks the
+platform from the host and provisions anything missing into `local/`:
+
+```sh
+make run
+```
+
+**Per-platform release builds** (`config/` orchestration): each target builds
+*every* variant for that platform and packs the release zip. The orchestrator
+(`config/<platform>/build.py`) checks the host, **downloads anything missing
+(SDL, Limine, the kernel, CMake, ...) into `local/`, then deletes it again**,
+so a bare machine with just a compiler can still produce the release:
+
+```sh
+make linux    # every Linux variant     -> dist/minicraft_<v>_elf.zip
+make win      # every Windows variant   -> dist/minicraft_<v>_exe.zip
+make mac      # every macOS variant     -> dist/minicraft_<v>_app.zip
+make bare     # UEFI app + bootable ISO -> dist/minicraft_<v>_iso.zip
 ```
 
 On Windows (MSYS2 shell): `mingw32-make` (or `make`) produces `game.exe`.
@@ -59,15 +83,43 @@ first one it finds; when none is installed it stops and tells you what to
 install. Naming a version pins it: the build then uses that one or fails, it
 never quietly substitutes a different library.
 
+### Bare-metal (UEFI app + bootable ISO)
+
+`make bare` (see [`config/bare/README.md`](config/bare/README.md)) produces the
+"run it with no OS and no window manager" artifacts:
+
+- **`minicraft-uefi-x64.efi`** — the game compiled straight against the UEFI
+  services (Graphics Output for the framebuffer, Simple Text Input for the
+  keyboard, `GetTime` for the clock). No SDL, no kernel, no audio. Runs from
+  the UEFI Shell, off a FAT32 stick as `EFI/BOOT/BOOTX64.EFI`, or as an ISO
+  menu entry.
+- **`minicraft-<v>-linux-uefi.iso`** — a hybrid **Limine** ISO (BIOS + UEFI)
+  that boots the game under a minimal Linux kernel: the EFI framebuffer
+  exposed as a DRM/KMS device (`simpledrm`, what `SDL_VIDEODRIVER=KMSDRM`
+  needs), USB/PS-2 input, and HDA/ALSA audio. The game is linked **statically**
+  (SDL2 + ALSA) and launched from a self-contained initramfs. Its menu offers
+  both the native `.efi` (UEFI only) and the Linux+audio path.
+
+```sh
+make bare       # .efi + ISO + dist/minicraft_<v>_iso.zip
+make bare-run   # same, then boot the ISO in QEMU (OVMF, or BIOS=1 for SeaBIOS)
+```
+
 ### Make targets
 
 | Target | Description |
 |---|---|
-| `make` / `make all` | Build the `game` binary |
-| `make run` | Build and run |
-| `make clean` | Remove objects and the binary |
+| `make` / `make all` | Classic single-variant build of the `game` binary |
+| `make run` | Build for this machine (provisioning what is missing) and run |
+| `make linux` / `win` / `mac` | Every variant for that platform -> the release zip (self-provisioning) |
+| `make bare` | UEFI `.efi` + Limine ISO -> `dist/minicraft_<v>_iso.zip` |
+| `make bare-run` | `make bare`, then boot the ISO in QEMU |
+| `make clean` | Remove `build/`, `dist/`, `local/` and stray objects |
 | `make assets` | Force re-packing of `assets/*.png`/`*.wav` into C arrays (needs `python3`) |
 | `make vsconfig` | Generate `.vscode/` configuration for this machine |
+
+Platform targets take engine options through `EXTRA`, e.g.
+`make linux EXTRA=--variants=glibc-sdl2` or `make bare EXTRA=--run --keep-local`.
 
 ---
 
@@ -85,9 +137,14 @@ The in-game menu also shows hints: *(ARROW KEYS, X AND C)*.
 ## Code layout
 
 ```
-assets/        original game resources (PNG spritesheet, WAV sounds)
-scripts/       Python 3 asset packers (stdlib only)
-docs/          screenshots and documentation
+Makefile         thin top level: platform targets (linux/win/mac/bare) + classic build
+mk/              shared build engine (minicraft.mk) used by every variant
+config/          per-platform build orchestration (see config/README.md)
+  engine.py        shared engine: host check, local/ provisioning, env, cleanup
+  win/ linux/ mac/ bare/   one folder per platform: build.py + Makefile + README.md
+assets/          original game resources (PNG spritesheet, WAV sounds)
+scripts/         Python 3 asset packers (stdlib only)
+docs/            screenshots and documentation
 source/
   game.*           main loop, window creation, game state, win/death logic
   sdlcompat.h      absorbs the SDL 1.2 / SDL2 / SDL3 differences
@@ -100,6 +157,10 @@ source/
   screen/          menus (title, inventory, crafting, containers, ...)
   sound/           SDL audio-callback mixer
   extern/          packed assets (icons_data.*, sound_data.c)
+  uefi/            freestanding UEFI shim: own crt + an SDL 2 surface on the
+                   UEFI protocols (no SDL, no libc) -> the .efi
+  iso/             initramfs init: mounts /dev, sets KMSDRM/ALSA env, execs the
+                   static game (for the Linux ISO boot path)
 ```
 
 ---
@@ -134,6 +195,30 @@ t->stepped_on(t, level, x, y, entity);              /* Java: t.steppedOn(level, 
 int n = this->random.next_int(&this->random, 4);    /* Java: random.nextInt(4)   */
 if (current_menu) current_menu->tick(current_menu); /* Java: if (menu != null) menu.tick(); */
 ```
+---
+
+## Releases & CI
+
+Two GitHub Actions workflows build every variant from `HEAD` and publish a
+release:
+
+- **`make-release`** — a stable tagged release (`workflow_dispatch` with the
+  `vX.Y.Z` version; it must match `source/version.h`).
+- **`make-snapshot`** — a pre-release for the `-dev` series.
+
+Each builds a **14-variant matrix** in parallel (Windows SDL1/2/3 × x64/i686,
+Linux SDL1/2/3 × x64/i686, macOS SDL3 arm64, and the bare UEFI `.efi` + ISO),
+sharing one pipeline (`.github/actions/build-variant`) so the two workflows
+can't drift. The **publish** job groups the per-variant artifacts into four
+release zips, one per format:
+
+```
+minicraft_<v>_exe.zip   the Windows .exe
+minicraft_<v>_elf.zip   the Linux .elf
+minicraft_<v>_app.zip   the macOS .app
+minicraft_<v>_iso.zip   the UEFI .efi + bootable ISO
+```
+
 ---
 
 ## Status & contributing
