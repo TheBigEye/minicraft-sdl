@@ -73,6 +73,7 @@ inputs:
     required: true
 
 runs:
+  using: composite
   steps:
     - uses: actions/checkout@v4
 
@@ -98,6 +99,7 @@ runs:
 
     - name: Install dependencies (Linux)
       if: inputs.kind == 'apt'
+      shell: bash
       run: |
         sudo apt-get update
         sudo apt-get install -y ${{ inputs.apt }}
@@ -108,6 +110,7 @@ runs:
     # gcc-multilib provides the 32-bit C runtime and headers.
     - name: Install dependencies (Linux i686)
       if: inputs.kind == 'sysroot'
+      shell: bash
       run: |
         set -euo pipefail
         sudo dpkg --add-architecture i386
@@ -126,6 +129,7 @@ runs:
     # (there is no gcc binary, so the matrix pins CC explicitly).
     - name: Install dependencies (macOS)
       if: inputs.kind == 'brew'
+      shell: bash
       run: |
         set -euo pipefail
         brew install pkgconf sdl3
@@ -139,6 +143,7 @@ runs:
     # kernel, and xorriso for the ISO.
     - name: Install dependencies (bare / ISO)
       if: inputs.kind == 'bare'
+      shell: bash
       run: |
         sudo apt-get update
         sudo apt-get install -y ${{ inputs.apt }}
@@ -241,6 +246,7 @@ runs:
     # ======================================================================
     - name: Build (Linux)
       if: inputs.kind == 'apt'
+      shell: bash
       run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
 
     # --allow-shlib-undefined: the i386 SDL2 .so references X11, Wayland,
@@ -250,6 +256,7 @@ runs:
     # by the game itself are still checked.
     - name: Build (Linux i686)
       if: inputs.kind == 'sysroot'
+      shell: bash
       env:
         C_INCLUDE_PATH: ${{ github.workspace }}/sysroot/usr/include:${{ github.workspace }}/sysroot/usr/include/i386-linux-gnu
         LIBRARY_PATH: ${{ github.workspace }}/sysroot/usr/lib/i386-linux-gnu
@@ -267,6 +274,7 @@ runs:
     # another library.
     - name: Build (macOS)
       if: inputs.kind == 'brew'
+      shell: bash
       run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(sysctl -n hw.ncpu)"
 
     # The bare build drives config/bare/build.py --iso: it resolves the
@@ -277,6 +285,7 @@ runs:
     # build.py's release zip.
     - name: Build (bare - UEFI app + Linux ISO)
       if: inputs.kind == 'bare'
+      shell: bash
       run: python3 config/bare/build.py --iso --no-zip
 
     # Wrap the bare Mach-O in a minimal .app bundle: Finder treats a
