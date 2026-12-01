@@ -448,16 +448,20 @@ CFLAGS += -DLOG_LEVEL=$(LOG)
 # 07. Sources & objects
 # =============================================================================
 # Every .c / .h under source/ at depth 1-3 is part of the build, so adding
-# a directory needs no Makefile change. source/uefi/ is excluded here: it is
-# the freestanding UEFI shim (its own crt + SDL-over-GOP) and is only linked
-# into the bare-metal .efi, never into a libc-backed ELF/EXE.
+# a directory needs no Makefile change. Two trees are excluded: source/uefi/
+# is the freestanding UEFI shim (its own crt + SDL-over-GOP), only linked
+# into the bare-metal .efi and never into a libc-backed ELF/EXE, and
+# source/iso/ is the initramfs init for the Linux ISO boot option - it
+# carries its own main() (a second main() would break the link) and is
+# built separately by config/bare/Makefile, not by this SDL engine.
 UEFI_DIR := $(SOURCE_DIR)/uefi
-SOURCES = $(filter-out $(UEFI_DIR)/%, $(wildcard \
+ISO_DIR  := $(SOURCE_DIR)/iso
+SOURCES = $(filter-out $(UEFI_DIR)/% $(ISO_DIR)/%, $(wildcard \
     $(SOURCE_DIR)/*.c \
     $(SOURCE_DIR)/*/*.c \
     $(SOURCE_DIR)/*/*/*.c \
 ))
-HEADERS = $(filter-out $(UEFI_DIR)/%, $(wildcard \
+HEADERS = $(filter-out $(UEFI_DIR)/% $(ISO_DIR)/%, $(wildcard \
     $(SOURCE_DIR)/*.h \
     $(SOURCE_DIR)/*/*.h \
     $(SOURCE_DIR)/*/*/*.h \

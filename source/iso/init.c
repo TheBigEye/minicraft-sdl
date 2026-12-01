@@ -16,7 +16,9 @@
  * Built with -static so the initramfs is just this binary plus the game -
  * no shared libraries to carry. MINICRAFT_BIN is set at build time.
  */
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,11 +34,18 @@
 #define MINICRAFT_BIN "/usr/bin/minicraft"
 #endif
 
+/* write(2) is declared with warn_unused_result, and -Werror turns an
+ * ignored return value into a build failure. There is no sensible recovery
+ * when the console fd is broken, so the value is consumed explicitly. */
+static void xwrite(int fd, const char *s, size_t n) {
+    if (write(fd, s, n) < 0) {
+        /* The only alternative output would be the same broken fd. */
+    }
+}
+
 static void say(const char *s) {
-    size_t n = strlen(s);
-    ssize_t w = write(STDOUT_FILENO, s, n);
-    (void) w;
-    write(STDOUT_FILENO, "\n", 1);
+    xwrite(STDOUT_FILENO, s, strlen(s));
+    xwrite(STDOUT_FILENO, "\n", 1);
 }
 
 /* Make sure /dev is a populated devtmpfs; ignore EBUSY (the kernel already
@@ -94,7 +103,9 @@ int main(int argc, char **argv) {
         int len = snprintf(msg, sizeof msg,
                            "error: exec " MINICRAFT_BIN " failed: %s\n",
                            strerror(errno));
-        write(STDERR_FILENO, msg, (size_t) len);
+        if (len > 0) {
+            xwrite(STDERR_FILENO, msg, (size_t) len);
+        }
     }
     say("halting");
     sync();
