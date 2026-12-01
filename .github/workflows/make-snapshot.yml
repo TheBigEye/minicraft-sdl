@@ -342,7 +342,7 @@ jobs:
           - os: ubuntu-24.04
             os_name: Linux
             kind: bare
-            apt: gcc g++ make clang lld pkg-config xorriso libdrm-dev libudev-dev libasound2-dev flex bison libelf-dev bc
+            apt: gcc g++ make clang lld pkg-config xorriso libdrm-dev libgbm-dev libegl1-mesa-dev libudev-dev libasound2-dev flex bison libelf-dev bc
             cc: gcc
             make_args: ""
             backend: iso

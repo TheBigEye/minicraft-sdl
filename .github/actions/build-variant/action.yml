@@ -139,8 +139,9 @@ runs:
     # ALSA, Limine's prebuilt boot images and a minimal kernel, then links the
     # .efi and assembles the hybrid ISO. The apt line installs the extra build
     # deps it needs on top of those: clang/lld for the PE/COFF link, the
-    # KMSDRM/ALSA dev headers for the static SDL2, flex/bison/libelf for the
-    # kernel, and xorriso for the ISO.
+    # KMSDRM/EGL/GBM/ALSA dev headers for the static SDL2 (SDL2's configure
+    # gates KMSDRM on EGL, so the EGL headers are mandatory too),
+    # flex/bison/libelf for the kernel, and xorriso for the ISO.
     - name: Install dependencies (bare / ISO)
       if: inputs.kind == 'bare'
       shell: bash

@@ -348,12 +348,14 @@ jobs:
           # initramfs. It self-provisions Limine (prebuilt release asset), the
           # kernel source, a static SDL2 (verified to carry the KMSDRM + ALSA
           # backends) and a static ALSA; the apt line adds the host build deps
-          # (PE/COFF linker, KMSDRM/ALSA dev headers, kernel tooling, xorriso).
+          # (PE/COFF linker, KMSDRM/EGL/GBM/ALSA dev headers, kernel tooling,
+          # xorriso). SDL2's configure gates KMSDRM on finding EGL first, so
+          # libegl1-mesa-dev is mandatory even though the game never uses EGL.
           # The kernel build makes this the slowest job in the matrix.
           - os: ubuntu-24.04
             os_name: Linux
             kind: bare
-            apt: gcc g++ make clang lld pkg-config xorriso libdrm-dev libudev-dev libasound2-dev flex bison libelf-dev bc
+            apt: gcc g++ make clang lld pkg-config xorriso libdrm-dev libgbm-dev libegl1-mesa-dev libudev-dev libasound2-dev flex bison libelf-dev bc
             cc: gcc
             make_args: ""
             backend: iso

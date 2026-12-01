@@ -39,6 +39,7 @@
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -202,6 +203,44 @@ def provision_kernel():
     return _dl_extract(KERNEL_URL, d)
 
 
+def verify_sdl2_backends(prefix):
+    """Fail loudly unless the built static SDL2 actually carries the two
+    backends the ISO's game needs (KMSDRM video + ALSA audio).
+
+    Two layers: the installed SDL_config.h (written by configure from the
+    detection results) must define both drivers, and the static archive must
+    actually contain the driver objects. (SDL2's sdl2-config has no
+    --video-drivers/--audio-drivers options - those are SDL 1.2's - so the
+    config header and the archive are the authoritative records.)
+    """
+    cfg_h = os.path.join(prefix, "include", "SDL2", "SDL_config.h")
+    try:
+        with open(cfg_h) as f:
+            text = f.read()
+    except OSError:
+        die("static SDL2 install is missing %s (broken make install?)"
+            % cfg_h)
+    missing = [name for name in ("SDL_VIDEO_DRIVER_KMSDRM",
+                                 "SDL_AUDIO_DRIVER_ALSA")
+               if not re.search(r"^#define %s 1" % name, text, re.M)]
+    if missing:
+        die("built SDL2 is missing the backends the ISO needs: %s. "
+            "SDL2 enables KMSDRM only when it finds EGL first "
+            "(libegl1-mesa-dev) plus libdrm and gbm (libdrm-dev, "
+            "libgbm-dev), and ALSA with libasound2-dev. Install the dev "
+            "packages and re-run." % ", ".join(missing))
+    lib = os.path.join(prefix, "lib", "libSDL2.a")
+    symbols = _capture(["nm", lib])
+    for marker, hint in (("KMSDRM_VideoInit", "the KMSDRM video driver"),
+                         ("ALSA_bootstrap", "the ALSA audio driver")):
+        if marker not in symbols:
+            die("built static SDL2 (%s) does not contain %s - the archive "
+                "is incomplete or was built without the backend."
+                % (lib, hint))
+    info("static SDL2 carries both ISO backends (kmsdrm + alsa in %s)"
+         % os.path.relpath(lib, ROOT))
+
+
 def build_sdl2_static(prefix):
     """Download + build a STATIC SDL2 into `prefix` with the KMSDRM video and
     ALSA audio backends (the drivers the ISO's game uses). Returns the prefix.
@@ -216,30 +255,28 @@ def build_sdl2_static(prefix):
     os.makedirs(build, exist_ok=True)
     cfg = ["/bin/sh", os.path.join(src, "configure")] + spec["config"] + [
         "--disable-shared", "--enable-static",
+        # Both backends default to dlopen()ing their driver libraries at
+        # runtime (kmsdrm -> libdrm/libgbm, alsa -> libasound). The ISO's
+        # initramfs is just /init + the game - no shared libraries - so link
+        # them into libSDL2.a instead; the deps then ride along in the
+        # installed sdl2.pc and end up on the static game link.
+        "--disable-kmsdrm-shared", "--disable-alsa-shared",
         "--prefix=" + prefix,
     ]
     info("building a static SDL2 (KMSDRM + ALSA) into %s ..."
          % os.path.relpath(prefix, ROOT))
     if not run_ok(cfg, cwd=build):
         die("static SDL2 configure failed. The KMSDRM/ALSA backends need the "
-            "libdrm, libudev and ALSA dev headers (Debian/Ubuntu: "
-            "libdrm-dev, libudev-dev, libasound2-dev).")
+            "EGL, libdrm, libudev, gbm and ALSA dev headers (Debian/Ubuntu: "
+            "libegl1-mesa-dev, libdrm-dev, libudev-dev, libgbm-dev, "
+            "libasound2-dev).")
     if not run_ok(["make", "-j%d" % ncpu()], cwd=build):
         die("static SDL2 build failed")
     if not run_ok(["make", "install"], cwd=build):
         die("static SDL2 install failed")
     # Verify the two backends the game actually needs are in the built lib,
     # and fail loudly with the exact missing dependency otherwise.
-    sdl2cfg = os.path.join(prefix, "bin", "sdl2-config")
-    video = _capture([sdl2cfg, "--video-drivers"])
-    audio = _capture([sdl2cfg, "--audio-drivers"])
-    if "kmsdrm" not in video:
-        die("built SDL2 has no KMSDRM video driver (video-drivers: %s). "
-            "Install libdrm-dev + libudev-dev and re-run." % (video or "none"))
-    if "alsa" not in audio:
-        die("built SDL2 has no ALSA audio driver (audio-drivers: %s). "
-            "Install the ALSA dev package (libasound2-dev) and re-run."
-            % (audio or "none"))
+    verify_sdl2_backends(prefix)
     with open(stamp, "w") as f:
         f.write("ok\n")
     return prefix
