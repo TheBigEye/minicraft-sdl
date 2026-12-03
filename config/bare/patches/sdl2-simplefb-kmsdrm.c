@@ -58,6 +58,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
@@ -81,12 +82,15 @@
 struct SimpleFB_Fb
 {
     int fd;
-    void *map;
+    void *map;          /* the real framebuffer (mmap of /dev/fb0)         */
     size_t map_len;
-    int w;             /* visible width in pixels           */
-    int h;             /* visible height in pixels          */
-    int pitch;         /* bytes per line (line_length)      */
-    SDL_Surface *surface;  /* wraps `map`; the blit target  */
+    int w;              /* visible width in pixels                         */
+    int h;              /* visible height in pixels                        */
+    int pitch;          /* bytes per line (line_length)                    */
+    void *backbuf;      /* double buffer: draw here, then push to `map`    */
+    SDL_Surface *surface;  /* wraps `backbuf`; the blit target             */
+    int rot;            /* 0 = standard XRGB8888 (as-is); 1 = QEMU 10.0.13 */
+                        /* LFB channel swap (bytes written as R,B,G,0)     */
 };
 
 static struct SimpleFB_Fb fb;
@@ -208,13 +212,31 @@ static int SimpleFB_VideoInit(_THIS)
     fb.h = (int)vinfo.yres;
     fb.pitch = (int)finfo.line_length;
 
-    /* Standard XRGB8888 surface over the firmware framebuffer. The per-pixel
-     * channel rotation the display needs is applied in
-     * SimpleFB_UpdateWindowFramebuffer (see SimpleFB_RotateFramebuffer), not
-     * here: SDL cannot build a surface for the rotated byte order, so the
-     * surface stays XRGB8888 and we rotate the pixels ourselves right before
-     * the blit reaches the display. */
-    fb.surface = SDL_CreateRGBSurfaceFrom(fb.map, fb.w, fb.h, 32, fb.pitch,
+    /* Channel-order mode. QEMU's std-VGA 32-bit LFB byte order differs
+     * between builds/versions: most recent QEMU expose a standard
+     * little-endian XRGB8888 LFB (write the pixel as-is), while the
+     * 10.0.13 build used to ship with this ISO had a one-step channel
+     * rotation quirk. Default to the standard order; set
+     * SIMPLEFB_ROTATION=1 to restore the QEMU-10.0.13 R,B,G,0 write. */
+    {
+        const char *r = getenv("SIMPLEFB_ROTATION");
+        fb.rot = (r && (r[0] == '1' || r[0] == 'q')) ? 1 : 0;
+    }
+
+    /* Double buffer: the scaled frame is drawn into a private RAM buffer,
+     * then pushed to the real framebuffer in one shot at the vblank (see
+     * SimpleFB_UpdateWindowFramebuffer). Drawing straight into the memory the
+     * display is scanning out is what caused the visible black sweep. */
+    fb.backbuf = SDL_malloc((size_t) fb.h * (size_t) fb.pitch);
+    if (!fb.backbuf) {
+        SDL_OutOfMemory();
+        goto done;
+    }
+
+    /* The blit target is the back buffer (NOT the live framebuffer). The
+     * per-pixel channel rotation (mode 1 only) is applied inside
+     * SimpleFB_Present; the surface stays a plain XRGB8888. */
+    fb.surface = SDL_CreateRGBSurfaceFrom(fb.backbuf, fb.w, fb.h, 32, fb.pitch,
                                           0x00FF0000, 0x0000FF00,
                                           0x000000FF, 0);
     if (!fb.surface) {
@@ -247,6 +269,10 @@ done:
             SDL_FreeSurface(fb.surface);
             fb.surface = NULL;
         }
+        if (fb.backbuf) {
+            SDL_free(fb.backbuf);
+            fb.backbuf = NULL;
+        }
         if (fb.map) {
             munmap(fb.map, fb.map_len);
             fb.map = NULL;
@@ -267,6 +293,10 @@ static void SimpleFB_VideoQuit(_THIS)
     if (fb.surface) {
         SDL_FreeSurface(fb.surface);
         fb.surface = NULL;
+    }
+    if (fb.backbuf) {
+        SDL_free(fb.backbuf);
+        fb.backbuf = NULL;
     }
     if (fb.map) {
         munmap(fb.map, fb.map_len);
@@ -316,12 +346,14 @@ static int SimpleFB_CreateWindowFramebuffer(_THIS, SDL_Window *window,
  *     the screen, and nearest-neighbour keeps those chunky pixels crisp
  *     (a bilinear scale would smear the sprites).
  *
- *  2) QEMU's std-VGA 32-bit LFB (as the kernel's bochs driver sets it up:
- *     XRGB8888 + the "little-endian" QEXT word) displays a pixel's four
- *     bytes (b0,b1,b2,b3) as RGB (b0,b2,b1) -- a one-step channel rotation
- *     (confirmed on the hardware with a 12-colour grid). So each sampled
- *     XRGB8888 pixel 0x00RRGGBB is written as R | (B<<8) | (G<<16), i.e.
- *     LFB bytes (R,B,G,0), which the display reads back as (R,G,B).
+ *  2) Optional per-pixel channel rotation (fb.rot == 1 only). Some QEMU
+ *     std-VGA LFB builds (notably the 10.0.13 this ISO was first verified
+ *     on) display a pixel's bytes (b0,b1,b2,b3) as RGB (b0,b2,b1) -- a
+ *     one-step channel rotation (confirmed with a 12-colour grid) -- so an
+ *     XRGB8888 pixel 0x00RRGGBB must be written as R | (B<<8) | (G<<16)
+ *     (LFB bytes R,B,G,0). Modern/standard QEMU expose a plain little-endian
+ *     XRGB8888 LFB, so fb.rot is 0 and the pixel is written as-is. The mode
+ *     is selected by the SIMPLEFB_ROTATION environment variable.
  */
 static void SimpleFB_Present(const SDL_Surface *src, SDL_Surface *dst) {
     int sw = src->w, sh = src->h;
@@ -360,8 +392,11 @@ static void SimpleFB_Present(const SDL_Surface *src, SDL_Surface *dst) {
             ((Uint8 *) dst->pixels + (size_t) (dy + y) * dst->pitch) + dx;
         for (x = 0; x < dw; ++x) {
             Uint32 v = srow[x * sw / dw];
-            drow[x] = ((v >> 16) & 0xffu) | ((v & 0xffu) << 8)
-                    | (((v >> 8) & 0xffu) << 16);
+            if (fb.rot == 1) {
+                v = ((v >> 16) & 0xffu) | ((v & 0xffu) << 8)
+                  | (((v >> 8) & 0xffu) << 16);
+            }
+            drow[x] = v;
         }
     }
 }
@@ -376,11 +411,24 @@ static int SimpleFB_UpdateWindowFramebuffer(_THIS, SDL_Window *window,
     (void) rects;      /* the whole window is re-presented each frame */
     (void) numrects;
 
-    if (!surface || !fb.surface) {
+    if (!surface || !fb.surface || !fb.map) {
         return SDL_SetError("simple-framebuffer not initialized");
     }
 
+    /* Render the frame into the back buffer (not the live framebuffer). */
     SimpleFB_Present(surface, fb.surface);
+
+    /* Push it to the real framebuffer in one shot, timed to the vertical
+     * retrace. FBIO_WAITFORVSYNC is best-effort (some fbdevs don't implement
+     * it); even when it fails the single fast memcpy is far less likely to
+     * tear than drawing directly into the memory being scanned out. */
+    {
+        struct fb_var_screeninfo vsync;
+
+        memset(&vsync, 0, sizeof vsync);
+        (void) ioctl(fb.fd, FBIO_WAITFORVSYNC, &vsync);
+        memcpy(fb.map, fb.backbuf, (size_t) fb.h * (size_t) fb.pitch);
+    }
     return 0;
 }
 

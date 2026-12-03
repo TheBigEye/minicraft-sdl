@@ -70,6 +70,21 @@ static void ensure_dev(void) {
     }
 }
 
+/* Mount /proc (procfs). The initramfs root is not a block root, so the
+ * kernel never mounts the pseudo filesystems for us. We need /proc for
+ * reading the kernel command line (/proc/cmdline), which is how the
+ * simplefb_rot=N video option is selected. Ignore EBUSY (already mounted)
+ * and EEXIST from mkdir. */
+static void ensure_proc(void) {
+    if (access("/proc/cmdline", F_OK) == 0) {
+        return;   /* already there */
+    }
+    mkdir("/proc", 0555);
+    if (mount("proc", "/proc", "proc", 0, NULL) != 0 && errno != EBUSY) {
+        say("warn: could not mount proc on /proc (simplefb_rot unavailable)");
+    }
+}
+
 /* The ISO kernel and the static SDL2 are both built without libudev, so
  * SDL's evdev layer (src/core/linux/SDL_evdev.c) takes its "no udev" branch:
  * the ONLY way it learns about input devices is the SDL_EVDEV_DEVICES
@@ -187,9 +202,44 @@ int main(int argc, char **argv) {
         }
     }
 
+    /* The console wiring in this initramfs is unreliable (the kernel warns
+     * "unable to open an initial console"), so /dev/console above can be a
+     * dead end and the game's stderr would vanish entirely. Belt-and-braces:
+     * also point stdout+stderr straight at the serial (ttyS0) -- the kernel's
+     * own printk proves that is a live console. This guarantees we can read
+     * the game's "error: SDL_Init failed: ..." if it exits early. */
+    {
+        int ser = open("/dev/ttyS0", O_RDWR);
+        if (ser >= 0) {
+            dup2(ser, STDOUT_FILENO);
+            dup2(ser, STDERR_FILENO);
+            if (ser > STDERR_FILENO) {
+                close(ser);
+            }
+        } else {
+            say("warn: could not open /dev/ttyS0 (serial diagnostics unavailable)");
+        }
+    }
+
     say("minicraft iso: linux boot option - starting game");
     say("  video: SDL2 KMSDRM on the EFI framebuffer (simpledrm)");
     say("  audio: ALSA (HDA) if a device is present");
+
+    /* Diagnostic: the KMSDRM video backend needs a DRM device. Report it
+     * before exec so we can tell a missing-device failure from a modeset
+     * failure even if the game's own stderr is lost. */
+    {
+        int c = open("/dev/dri/card0", O_RDWR);
+        if (c >= 0) {
+            say("  diag: /dev/dri/card0 present (KMSDRM device OK)");
+            close(c);
+        } else {
+            say("  diag: WARNING - /dev/dri/card0 MISSING (KMSDRM will fail)");
+        }
+        say(access("/dev/fb0", F_OK) == 0
+                ? "  diag: /dev/fb0 present"
+                : "  diag: /dev/fb0 missing");
+    }
 
     /* No libudev anywhere in this image: advertise the evdev devices to SDL
      * explicitly, or its input layer would never open them. */
@@ -203,6 +253,35 @@ int main(int argc, char **argv) {
         say("warn: no /dev/input event devices found; the game will have no input");
     }
 
+    /* The std-VGA 32-bit LFB channel order differs between QEMU builds (see
+     * config/bare/patches/sdl2-simplefb-kmsdrm.c): most QEMU expose a
+     * standard little-endian XRGB8888 LFB (SIMPLEFB_ROTATION=0, the driver
+     * default), while the 10.0.13 build used to first verify this ISO needs
+     * the one-step channel rotation (=1). Select the mode with the
+     * simplefb_rot=N kernel command-line option (limine.conf); when the
+     * option is absent the driver's standard-order default applies. The
+     * option is read from /proc/cmdline, so /proc must be mounted first. */
+    ensure_proc();
+    char rot_env[32] = {0};
+    {
+        char cmdline[1024];
+        int cf = open("/proc/cmdline", O_RDONLY);
+        if (cf >= 0) {
+            ssize_t n = read(cf, cmdline, sizeof cmdline - 1);
+            close(cf);
+            if (n > 0) {
+                const char *p;
+                cmdline[n] = '\0';
+                p = strstr(cmdline, "simplefb_rot=");
+                if (p && p[13]) {
+                    snprintf(rot_env, sizeof rot_env,
+                             "SIMPLEFB_ROTATION=%c", p[13]);
+                    say(rot_env);
+                }
+            }
+        }
+    }
+
     const char *envp[] = {
         "HOME=/",
         "USER=root",
@@ -211,6 +290,7 @@ int main(int argc, char **argv) {
         "SDL_VIDEODRIVER=KMSDRM",
         "SDL_AUDIODRIVER=alsa",
         evdevs ? devdevs_env : (const char *) 0,
+        rot_env[0] ? rot_env : (const char *) 0,
         0
     };
 

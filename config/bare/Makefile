@@ -110,6 +110,11 @@ XORRISO      ?= $(shell command -v xorriso 2>/dev/null)
 GL_SRC   := $(BUILDDIR)/game-linux
 GAME_BIN := $(GL_SRC)/minicraft
 INIT_BIN := $(GL_SRC)/init
+# Static libSDL2.a the game links against. Listed as a prerequisite of
+# $(GAME_BIN) so the game is re-linked whenever SDL2 is rebuilt; without it
+# `make iso` would silently ship a game linked against a stale libSDL2.a
+# (driver changes would never reach the ISO).
+SDL2_LIB_A := $(ROOT)/local/sdl2/lib/libSDL2.a
 IR_ROOT  := $(BUILDDIR)/initramfs-root
 IR       := $(BUILDDIR)/initramfs.cpio.gz
 VMLINUZ  := $(BUILDDIR)/kernel/vmlinuz
@@ -205,7 +210,7 @@ $(INIT_BIN): $(HERE)/iso/init.c
 	$(CC) -O2 -std=gnu11 -static -DMINICRAFT_BIN='"/usr/bin/minicraft"' $< -o $@
 	@echo "  LD  $(INIT_BIN)"
 
-$(GAME_BIN): $(GL_OBJS)
+$(GAME_BIN): $(GL_OBJS) $(SDL2_LIB_A)
 	@mkdir -p $(dir $@)
 	$(CC) -static $(GL_OBJS) $(SDL2_LIBS) $(ALSA_LIBS) -lm -lpthread -ldl -o $@
 	@echo "  LD  $(GAME_BIN)"
