@@ -335,18 +335,26 @@ runs:
         plutil -lint Minicraft.app/Contents/Info.plist
         zip -r -X "minicraft_${{ inputs.file_version }}_${{ inputs.backend }}-${{ inputs.arch }}.${{ inputs.ext }}" Minicraft.app
 
-    # The bare build outputs a .efi and an .iso (both under dist/bare/). Copy
-    # them to the workspace root with minicraft_* names so the shared upload
-    # step below (and the publish job's download pattern) pick both up.
+    # The bare build always outputs the hybrid ISO (dist/bare/). It also
+    # outputs the standalone .efi, but only when a PE/COFF linker resolves and
+    # the freestanding UEFI build succeeds. Copy them to the workspace root
+    # with minicraft_* names so the shared upload step below (and the publish
+    # job's download pattern) pick them up. The ISO is the required deliverable
+    # and is copied unconditionally; the .efi is a bonus artifact, so a missing
+    # .efi warns rather than failing the job.
     - name: Package (bare)
       if: inputs.kind == 'bare'
       shell: bash
       run: |
         set -euo pipefail
-        cp dist/bare/minicraft-uefi-x64.efi \
-           "minicraft_${{ inputs.file_version }}_uefi-x64.efi"
         cp "dist/bare/minicraft-${{ inputs.file_version }}-linux-uefi.iso" \
            "minicraft_${{ inputs.file_version }}_linux-uefi.iso"
+        if [ -f dist/bare/minicraft-uefi-x64.efi ]; then
+          cp dist/bare/minicraft-uefi-x64.efi \
+             "minicraft_${{ inputs.file_version }}_uefi-x64.efi"
+        else
+          echo "::warning::bare .efi absent (no PE/COFF linker, or the freestanding UEFI build failed) -- shipping the ISO only."
+        fi
 
     # Skipped on macOS (ships a .app bundle) and on bare (ships .efi + .iso).
     - name: Rename binary
