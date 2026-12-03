@@ -2,7 +2,7 @@
 # config/platform.mk -- shared skeleton for the config/<platform>/Makefile
 # files. A platform Makefile defines PLAT, ZTAG and one explicit rule per
 # variant, then includes this file. The per-variant builds are driven
-# through the root engine (mk/minicraft.mk); everything toolchain/SDL
+# through the root engine (scripts/minicraft.mk); everything toolchain/SDL
 # related arrives in local/env-<platform>.mk, written by build.py.
 # =============================================================================
 

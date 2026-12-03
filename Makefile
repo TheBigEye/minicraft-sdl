@@ -19,7 +19,7 @@
 #
 #  The platform targets hand off to config/<platform>/build.py, which checks
 #  the host (compiler, MSYS2, SDL, qemu, ...), downloads anything missing
-#  into ./local, drives the per-variant builds through mk/minicraft.mk and
+#  into ./local, drives the per-variant builds through scripts/minicraft.mk and
 #  packs the zip, then deletes ./local again. Options pass through in EXTRA:
 #
 #      make linux EXTRA=--variants=glibc-sdl2
@@ -27,7 +27,7 @@
 #
 #  Everything below the include is the classic single-variant build (make,
 #  make SDL=1, make SDL=1 FB=1 DEBUG=1, CC=... cross builds, CI): the
-#  machinery lives in mk/minicraft.mk and behaves exactly as before.
+#  machinery lives in scripts/minicraft.mk and behaves exactly as before.
 # =============================================================================
 
 PYTHON ?= python3
@@ -68,4 +68,4 @@ clean-extra:
 # The compile machinery (single-variant engine). Its "run" target is
 # suppressed: this file provides the provisioning-aware one above.
 MINICRAFT_RUN_OVERRIDE = 1
-include mk/minicraft.mk
+include scripts/minicraft.mk

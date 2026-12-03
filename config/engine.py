@@ -10,7 +10,7 @@
 #      that variant's compiler and kept there for the run,
 #   4. writes ./local/env-<platform>.mk with everything resolved,
 #   5. hands off to config/<platform>/Makefile (which compiles every variant
-#      through ../.. /mk/minicraft.mk and packs the release zip),
+#      through ../.. /scripts/minicraft.mk and packs the release zip),
 #   6. deletes ./local again unless --keep-local was given.
 #
 # Standard library only, so it runs on a bare MSYS2 or macOS python as well.

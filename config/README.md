@@ -3,7 +3,7 @@
 Each platform lives in its own folder, wired to the top-level Makefile:
 
 ```
-make            classic single-variant build (this machine, mk/minicraft.mk)
+make            classic single-variant build (this machine, scripts/minicraft.mk)
 make run        build for THIS machine (provisioning what is missing) and run
 make linux      every Linux variant    -> dist/minicraft_<v>_elf.zip
 make win        every Windows variant  -> dist/minicraft_<v>_exe.zip
@@ -36,7 +36,7 @@ make bare  EXTRA=--run --keep-local
    CMake for SDL3 is fetched the same way when missing) and stamped.
 4. Everything resolved is written to **`local/env-<platform>.mk`** and the
    platform **`Makefile`** compiles the variants through the root engine
-   (`mk/minicraft.mk`), each with its own object tree
+   (`scripts/minicraft.mk`), each with its own object tree
    (`build/<platform>/<variant>/`) and binary (`dist/<platform>/<variant>/`).
 5. `config/mkzip.py` packs `dist/<platform>/` (binaries + `BUILD_INFO.txt`)
    into **`dist/minicraft_<v>_<tag>.zip`**.

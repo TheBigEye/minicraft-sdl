@@ -2,7 +2,7 @@
  * sys/time.h - freestanding subset for the UEFI build.
  *
  * get_time_us() in utils.c is the game's only clock; on the firmware build
- * it lands on the UEFI runtime time service (source/uefi/crt.c).
+ * it lands on the UEFI runtime time service (config/bare/uefi/crt.c).
  */
 #ifndef SHIM_SYS_TIME_H_
 #define SHIM_SYS_TIME_H_ 1

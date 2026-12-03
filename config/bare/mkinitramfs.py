@@ -11,10 +11,13 @@
 #   mkinitramfs.py check   ARCHIVE.cpio.gz       read back + verify sizes/bytes
 #
 # cpio newc layout (per the cpio(5) "new ASCII" format):
-#   "070701" magic, then per entry an 104-byte header of 13 8-hex-digit
-#   fields (namesize incl. NUL, inode, mode, uid, gid, nlink, mtime,
-#   filesize, devmajor, devminor, rdevmajor, rdevminor, check), then the name
-#   padded to a 4-byte boundary, then the data padded to a 4-byte boundary.
+#   "070701" magic, then per entry a 104-byte header of 13 8-hex-digit
+#   fields in the EXACT order the kernel's lib/earlycpio.c expects:
+#   ino, mode, uid, gid, nlink, mtime, filesize, devmajor, devminor,
+#   rdevmajor, rdevminor, namesize (incl. NUL), check. Then the name padded
+#   to a 4-byte boundary, then the data padded to a 4-byte boundary.
+#   (Getting this order wrong makes the kernel read namesize=0 and panic
+#   in do_populate_rootfs - it MUST match enum cpio_fields.)
 #   A final entry named "TRAILER!!!" with all-zero fields terminates it.
 # =============================================================================
 
@@ -68,7 +71,7 @@ def build(root, out_path):
             entries.append((rel, dirpath))
     entries.sort(key=lambda e: e[0])
 
-    buf = bytearray(MAGIC)
+    buf = bytearray()
     ino = 1
     for rel, full in entries:
         st = os.lstat(full)
@@ -95,15 +98,24 @@ def build(root, out_path):
         # The header is a fixed 104 bytes and is NEVER padded; only the name
         # and the data are padded to a 4-byte boundary. Padding the header
         # would shift every subsequent name and break the archive.
-        buf.extend(_header(namesize, ino, mode, 0, 0, nlink, 0, fsize,
-                           dmaj, dmin, rmaj, rmin, 0))
+        # newc field order MUST match the kernel's lib/earlycpio.c
+        # enum cpio_fields: C_INO, C_MODE, C_UID, C_GID, C_NLINK, C_MTIME,
+        # C_FILESIZE, C_MAJ, C_MIN, C_RMAJ, C_RMIN, C_NAMESIZE, C_CHKSUM.
+        # (namesize is near the END, not first.)
+        # Every entry carries its own "070701" magic: newc is a stream of
+        # self-describing records and the kernel's lib/earlycpio.c reads the
+        # magic before EACH header, so it must appear once per entry.
+        buf.extend(MAGIC)
+        buf.extend(_header(ino, mode, 0, 0, nlink, 0, fsize,
+                           dmaj, dmin, rmaj, rmin, namesize, 0))
         _pad4(buf, name + b"\0")
         if fsize:
             _pad4(buf, data)
         ino += 1
 
-    # Terminator.
-    buf.extend(_header(len(TRAILER), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    # Terminator: all-zero fields except C_NAMESIZE (slot 11) = len(TRAILER).
+    buf.extend(MAGIC)
+    buf.extend(_header(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, len(TRAILER), 0))
     _pad4(buf, TRAILER)
 
     with gzip.open(out_path, "wb") as f:
@@ -113,18 +125,22 @@ def build(root, out_path):
 
 
 def _read_entries(raw):
-    if raw[:6] != MAGIC:
-        sys.exit("bad cpio magic: %r" % raw[:6])
-    off = 6
+    off = 0
     entries = []
     while True:
+        if raw[off:off + 6] != MAGIC:
+            sys.exit("bad cpio magic at %d: %r" % (off, raw[off:off + 6]))
+        off += 6  # skip this entry's magic (one per entry in newc)
         hdr = raw[off:off + HDR_LEN]
         if len(hdr) < HDR_LEN:
             sys.exit("truncated cpio header")
         vals = [int(hdr[i * FIELD_W:(i + 1) * FIELD_W], 16)
                 for i in range(FIELDS)]
-        namesize = vals[0]
-        fsize = vals[7]
+        # Field order per kernel lib/earlycpio.c (indices 0..12 after magic):
+        # 0 INO, 1 MODE, 2 UID, 3 GID, 4 NLINK, 5 MTIME, 6 FILESIZE,
+        # 7 MAJ, 8 MIN, 9 RMAJ, 10 RMIN, 11 NAMESIZE, 12 CHKSUM
+        namesize = vals[11]
+        fsize = vals[6]
         off += HDR_LEN
         name = raw[off:off + namesize - 1].decode("utf-8", "replace")
         off += namesize
@@ -143,8 +159,8 @@ def list_arch(arch):
     with gzip.open(arch, "rb") as f:
         raw = f.read()
     for name, vals, data in _read_entries(raw):
-        mode = vals[2]
-        fsize = vals[7]
+        mode = vals[1]
+        fsize = vals[6]
         kind = "d" if stat.S_ISDIR(mode) else \
                "l" if stat.S_ISLNK(mode) else \
                "c" if stat.S_ISCHR(mode) else \
@@ -159,11 +175,11 @@ def check(arch):
     n = 0
     for name, vals, data in entries:
         if name == "TRAILER!!!":
-            if vals[7] != 0:
+            if vals[6] != 0:
                 sys.exit("trailer has non-zero filesize")
             continue
         n += 1
-        if len(data) != vals[7]:
+        if len(data) != vals[6]:
             sys.exit("size mismatch for %s: got %d want %d"
                      % (name, len(data), vals[7]))
     print("[mkinitramfs] check ok: %d file entries, trailer present, "

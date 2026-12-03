@@ -3,7 +3,7 @@
 # config/bare/build.py -- bare-metal platform orchestrator (UEFI app + ISO)
 #
 # The bare platform has no SDL: the game is compiled freestanding against the
-# shim in source/uefi/ (its own crt + an SDL 2 surface implemented on the UEFI
+# shim in config/bare/uefi/ (its own crt + an SDL 2 surface implemented on the UEFI
 # Graphics Output / SimpleTextIn / GetTime / ConOut protocols). This script
 # resolves the toolchain and hands off to config/bare/Makefile, which builds
 # the objects and links the PE/COFF .efi.
@@ -49,6 +49,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import engine  # noqa: E402
 from engine import (Host, die, info, warn, has, run_ok, ncpu, read_version,  # noqa: E402
                     download, extract, single_dir, LOCAL, ROOT, DIST)
+
+# Directory holding source patches applied to the downloaded dependencies
+# before they are built (e.g. the simple-framebuffer KMSDRM driver).
+_PATCHES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "patches")
 
 
 # -----------------------------------------------------------------------------
@@ -231,7 +235,10 @@ def verify_sdl2_backends(prefix):
             "packages and re-run." % ", ".join(missing))
     lib = os.path.join(prefix, "lib", "libSDL2.a")
     symbols = _capture(["nm", lib])
-    for marker, hint in (("KMSDRM_VideoInit", "the KMSDRM video driver"),
+    # KMSDRM_bootstrap is the driver entry-point symbol exported by both the
+    # stock KMSDRM driver and the simple-framebuffer replacement, so it is the
+    # reliable marker for "a KMSDRM-named video driver is present".
+    for marker, hint in (("KMSDRM_bootstrap", "the KMSDRM video driver"),
                          ("ALSA_bootstrap", "the ALSA audio driver")):
         if marker not in symbols:
             die("built static SDL2 (%s) does not contain %s - the archive "
@@ -239,6 +246,77 @@ def verify_sdl2_backends(prefix):
                 % (lib, hint))
     info("static SDL2 carries both ISO backends (kmsdrm + alsa in %s)"
          % os.path.relpath(lib, ROOT))
+
+
+def _prepare_simplefb_sdl2(src):
+    """Apply the simple-framebuffer KMSDRM replacement to the unpacked SDL2
+    source, just before configure.
+
+    SDL2's stock KMSDRM driver needs an EGL context plus libdrm/libgbm, which
+    do not exist in the ISO's initramfs (there is no GPU, only the kernel's
+    simple-framebuffer driver exposing /dev/fb0). This swaps the KMSDRM video
+    driver for a self-contained simple-framebuffer implementation (it mmaps
+    /dev/fb0 directly and pulls keyboard/mouse from SDL's evdev layer) and
+    makes configure enable it without EGL/libdrm/gbm. Every step is idempotent
+    (a no-op when already applied), so re-running the build is safe.
+    """
+    kmsdrm_dir = os.path.join(src, "src", "video", "kmsdrm")
+
+    # 1) Replace the KMSDRM video driver with the simple-framebuffer one.
+    with open(os.path.join(_PATCHES_DIR, "sdl2-simplefb-kmsdrm.c"), "r") as f:
+        driver_src = f.read()
+    with open(os.path.join(kmsdrm_dir, "SDL_kmsdrmvideo.c"), "w") as f:
+        f.write(driver_src)
+    info("replaced the KMSDRM driver with the simple-framebuffer "
+         "implementation (patches/sdl2-simplefb-kmsdrm.c)")
+
+    # 2) Drop the stock KMSDRM helpers that need EGL/libdrm/gbm/vulkan; the
+    #    simple-framebuffer driver is self-contained and does not use them.
+    for extra in ("SDL_kmsdrmdyn.c", "SDL_kmsdrmevents.c", "SDL_kmsdrmmouse.c",
+                  "SDL_kmsdrmopengles.c", "SDL_kmsdrmvulkan.c"):
+        p = os.path.join(kmsdrm_dir, extra)
+        if os.path.exists(p):
+            os.remove(p)
+
+    # 3) SDL2 2.32.10 declares the snd_pcm_info_free trampoline as returning
+    #    int, but alsa-lib >= 1.2.10 changed it to return void; GCC >= 14
+    #    rejects the assignment. Match the header so the type is correct.
+    alsa_c = os.path.join(src, "src", "audio", "alsa", "SDL_alsa_audio.c")
+    with open(alsa_c, "r") as f:
+        alsa_src = f.read()
+    alsa_new = alsa_src.replace(
+        "static int (*ALSA_snd_pcm_info_free)(snd_pcm_info_t *);",
+        "static void (*ALSA_snd_pcm_info_free)(snd_pcm_info_t *);")
+    if alsa_new != alsa_src:
+        with open(alsa_c, "w") as f:
+            f.write(alsa_new)
+        info("patched SDL_alsa_audio.c for the alsa-lib "
+             "snd_pcm_info_free void-return change")
+
+    # 4) Make configure enable KMSDRM without requiring EGL/libdrm/gbm (the
+    #    simple-framebuffer driver needs none of them).
+    cfg_path = os.path.join(src, "configure")
+    with open(cfg_path, "r") as f:
+        cfg = f.read()
+    old = ("    if  test x$enable_video = xyes && \\\n"
+           "        test x$enable_video_kmsdrm = xyes && \\\n"
+           "        test x$video_opengl_egl = xyes; then\n"
+           "\n"
+           "        video_kmsdrm=no")
+    new = ("    if  test x$enable_video = xyes && \\\n"
+           "        test x$enable_video_kmsdrm = xyes; then\n"
+           "\n"
+           "        video_kmsdrm=yes")
+    if old in cfg:
+        with open(cfg_path, "w") as f:
+            f.write(cfg.replace(old, new, 1))
+        info("patched configure to enable the simple-framebuffer KMSDRM "
+             "driver without EGL/libdrm/gbm")
+    elif new in cfg:
+        pass  # already patched on a previous run
+    else:
+        die("could not locate the KMSDRM probe block in SDL2's configure "
+            "(the pinned SDL2 version may have changed)")
 
 
 def build_sdl2_static(prefix):
@@ -251,6 +329,7 @@ def build_sdl2_static(prefix):
         return prefix
     spec = engine.SDL[2]
     src = _dl_extract(spec["url"], os.path.join(LOCAL, "sdl2-src"))
+    _prepare_simplefb_sdl2(src)
     build = os.path.join(src, "build-iso")
     os.makedirs(build, exist_ok=True)
     cfg = ["/bin/sh", os.path.join(src, "configure")] + spec["config"] + [
@@ -290,6 +369,13 @@ def build_alsa_static(prefix):
         info("static ALSA ready (%s)" % prefix)
         return prefix
     src = _dl_extract(ALSA_URL, os.path.join(LOCAL, "alsa-src"))
+    # The GitHub tag tarball is a git snapshot and does not carry the generated
+    # `configure` script (only configure.ac/Makefile.am); regenerate it.
+    if not os.path.exists(os.path.join(src, "configure")):
+        if not run_ok(["autoreconf", "-fi"], cwd=src):
+            die("autoreconf failed on the alsa-lib source (the tarball has no "
+                "generated configure). Install autoconf, automake and libtool.")
+        info("generated the alsa-lib configure script with autoreconf")
     build = os.path.join(src, "build-iso")
     os.makedirs(build, exist_ok=True)
     cfg = ["/bin/sh", os.path.join(src, "configure"),
@@ -332,6 +418,21 @@ def resolve_sdl2():
         prefix = build_sdl2_static(os.path.join(LOCAL, "sdl2"))
     inc = os.path.join(prefix, "include")
     libs = _pkg_static(prefix, "sdl2")
+    # The ISO builds a static SDL2 whose KMSDRM-named video driver is the
+    # self-contained simple-framebuffer replacement: it mmaps /dev/fb0 and reads
+    # input via SDL's evdev layer, so it references no libdrm/libgbm/libudev/
+    # EGL/vulkan symbols. SDL2's configure still records those in sdl2.pc (it
+    # enabled the KMSDRM backend), but they are unused and their static archives
+    # (notably libgbm.a) are often absent, so drop them from the game link.
+    dropped = ("-ldrm", "-lgbm", "-ludev", "-lEGL", "-lvulkan", "-lGLESv2",
+               "-lwayland-client", "-lwayland-egl")
+    tokens = libs.split()
+    kept = [t for t in tokens if t not in dropped]
+    present = [t for t in dropped if t in tokens]
+    if present:
+        info("dropped unused KMSDRM deps from the static SDL2 link: %s"
+             % ", ".join(present))
+        libs = " ".join(kept)
     if "-lSDL2" not in libs:
         libs = (libs + " -lSDL2").strip()
     return inc, libs
@@ -549,7 +650,13 @@ def main(argv):
     # linker was resolved. The zip is packed only when the .efi exists.
     efi = os.path.join(DIST, "bare", "minicraft-uefi-x64.efi")
     if not run_ok(["make", "-C", os.path.join(ROOT, "config", "bare"), "uefi"]):
-        die("make uefi failed")
+        if args.iso:
+            info("make uefi failed -- the bare .efi could not be built with "
+                 "this toolchain (the UEFI target is broken here). The ISO "
+                 "boots the Linux kernel + initramfs and does not need the "
+                 ".efi, so continuing.")
+        else:
+            die("make uefi failed")
 
     if not os.path.exists(efi) and args.check:
         # Verification build: the C compiles; the PE link is absent/unneeded.
@@ -560,11 +667,13 @@ def main(argv):
         return
 
     if not os.path.exists(efi):
-        die("the .efi was not produced: no PE/COFF linker on this host. "
-            "Install clang (provides ld.lld) or gnu-efi, then re-run. "
-            "(The C compiled cleanly; only the PE link is missing.)")
-
-    info("linked " + os.path.relpath(efi, ROOT))
+        if not args.iso:
+            die("the .efi was not produced: no PE/COFF linker on this host. "
+                "Install clang (provides ld.lld) or gnu-efi, then re-run. "
+                "(The C compiled cleanly; only the PE link is missing.)")
+        info("the bare .efi is absent -- not required for the ISO build")
+    else:
+        info("linked " + os.path.relpath(efi, ROOT))
 
     # Phase 3: assemble the ISO (kernel + initramfs + Limine + the .efi).
     iso = ""

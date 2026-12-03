@@ -12,7 +12,8 @@
 # lands in the same file as the `iso` / `kernel` / `initramfs` targets.
 #
 # This file is self-contained on purpose: the bare platform has no SDL
-# variant (the game is shimmed onto the UEFI protocols in source/uefi/), so
+# variant (the game is shimmed onto the UEFI protocols in the uefi/ tree
+# here), so
 # it does not drive the root SDL engine. The only shared bits are the
 # version/zip naming and the "run build.py first" contract, mirrored below.
 # Run config/bare/build.py first: it resolves the C compiler, the PE/COFF
@@ -35,8 +36,9 @@ DISTDIR  := $(ROOT)/dist/bare
 PLATDIR  := $(DISTDIR)
 ZIPNAME  := minicraft_$(VERSION)_$(ZTAG).zip
 
-SRC := $(ROOT)/source
-SHIM := $(SRC)/uefi
+SRC   := $(ROOT)/source
+HERE  := $(ROOT)/config/bare
+SHIM  := $(HERE)/uefi
 
 # The orchestrator (build.py) must have run first.
 ifeq ($(wildcard $(ROOT)/local/env-bare.mk),)
@@ -45,16 +47,16 @@ endif
 include $(ROOT)/local/env-bare.mk
 
 # --- sources -----------------------------------------------------------------
-# Every .c under source/ at depth 1-3 EXCEPT the freestanding trees, plus the
-# shim (its own crt + SDL-over-GOP + entry). source/uefi/ is the UEFI shim;
-# source/iso/init.c is the initramfs init and carries its own main(), so it is
-# excluded here too -- it would otherwise be linked into the game and the .efi
-# as a second main(). Excluding it keeps the game at exactly 72 sources.
-GAME_SRCS := $(shell find $(SRC) -name '*.c' \
-                   ! -path '$(SRC)/uefi/*' ! -path '$(SRC)/iso/*' | sort)
+# Every .c under source/ plus the freestanding shim (its own crt +
+# SDL-over-GOP + entry). The shim (uefi/) and the initramfs init (iso/) live
+# next to this Makefile -- outside source/ on purpose: both carry their own
+# main(), and keeping them out of source/ keeps the SDL game at exactly 72
+# sources with no exclusions needed.
+GAME_SRCS := $(shell find $(SRC) -name '*.c' | sort)
 SHIM_SRCS := $(SHIM)/crt.c $(SHIM)/math.c $(SHIM)/sdl_shim.c $(SHIM)/uefi_main.c
 SRCS := $(GAME_SRCS) $(SHIM_SRCS)
-OBJS := $(SRCS:$(SRC)/%.c=$(BUILDDIR)/%.o)
+OBJS := $(GAME_SRCS:$(SRC)/%.c=$(BUILDDIR)/%.o) \
+        $(SHIM_SRCS:$(SHIM)/%.c=$(BUILDDIR)/uefi/%.o)
 
 # --- compile flags -----------------------------------------------------------
 # Freestanding: no libc/libm (the shim provides them in crt.c / math.c),
@@ -125,8 +127,15 @@ GL_OBJS   := $(GAME_SRCS:$(SRC)/%.c=$(GL_SRC)/%.o)
 .PHONY: all uefi game-linux initramfs kernel iso zip run run-efi clean
 all: uefi
 
-# Object build: one rule, out-of-tree, mirroring source/ under build/bare/.
+# Object build: out-of-tree, mirroring source/ under build/bare/.
 $(BUILDDIR)/%.o: $(SRC)/%.c
+	@mkdir -p $(dir $@)
+	@$(UEFI_CC) $(UEFI_CFLAGS) -c $< -o $@
+	@echo "  CC  $*"
+
+# The shim lives outside source/ (config/bare/uefi/): mirror it under
+# build/bare/uefi/ so the .efi objects never mix with the game's.
+$(BUILDDIR)/uefi/%.o: $(SHIM)/%.c
 	@mkdir -p $(dir $@)
 	@$(UEFI_CC) $(UEFI_CFLAGS) -c $< -o $@
 	@echo "  CC  $*"
@@ -191,7 +200,7 @@ $(GL_SRC)/%.o: $(SRC)/%.c
 	@echo "  CC  $*"
 
 # The initramfs init (static) and the static game binary.
-$(INIT_BIN): $(SRC)/iso/init.c
+$(INIT_BIN): $(HERE)/iso/init.c
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -std=gnu11 -static -DMINICRAFT_BIN='"/usr/bin/minicraft"' $< -o $@
 	@echo "  LD  $(INIT_BIN)"
@@ -208,17 +217,28 @@ game-linux: $(GAME_BIN)
 # stdlib cpio tool (no `cpio` binary needed).
 $(IR): $(GAME_BIN) $(INIT_BIN)
 	@rm -rf $(IR_ROOT)
-	@mkdir -p $(IR_ROOT)/usr/bin
+	# /dev MUST exist in the initramfs: the initramfs root is not a block root,
+	# so the kernel skips prepare_namespace() and never mounts devtmpfs for us;
+	# the init mounts it on /dev, which needs /dev to exist as a mount point.
+	@mkdir -p $(IR_ROOT)/usr/bin $(IR_ROOT)/dev
 	@cp $(INIT_BIN) $(IR_ROOT)/init
 	@cp $(GAME_BIN) $(IR_ROOT)/usr/bin/minicraft
 	@chmod +x $(IR_ROOT)/init $(IR_ROOT)/usr/bin/minicraft
 	$(PYTHON) $(ROOT)/config/bare/mkinitramfs.py build $(IR_ROOT) $(IR)
 	$(PYTHON) $(ROOT)/config/bare/mkinitramfs.py check $(IR)
+	# The kernel embeds a PLAIN cpio (CONFIG_INITRAMFS_SOURCE); mkinitramfs.py
+	# only writes the gzipped one used by the ISO. Generate the plain archive
+	# from the same tree so the embedded initramfs matches (and has /dev).
+	@cd $(IR_ROOT) && find . -print0 | LC_ALL=C cpio -o -H newc --null --quiet > $(abspath $(BUILDDIR)/initramfs.cpio)
 
 initramfs: $(IR)
 
 # --- phase 3: minimal kernel -------------------------------------------------
-$(VMLINUZ):
+# The kernel embeds the initramfs (CONFIG_INITRAMFS_SOURCE), so it MUST be
+# built after the initramfs cpio exists. Depend on $(IR) to force that order;
+# without it a clean build embeds a stale/empty cpio and the kernel panics with
+# "VFS: Unable to mount root fs" (no /init).
+$(VMLINUZ): $(IR)
 	@if [ -z "$(KERNEL_SRC)" ] || [ ! -d "$(KERNEL_SRC)" ]; then \
 	    echo "[bare] kernel source not provisioned (KERNEL_SRC empty/missing)."; \
 	    echo "[bare] run config/bare/build.py (it downloads + unpacks the kernel)."; \
@@ -257,6 +277,7 @@ iso: kernel initramfs
 	    -b boot/limine/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 \
 	    -boot-info-table \
 	    --efi-boot boot/limine/limine-uefi-cd.bin -efi-boot-part --efi-boot-image \
+	    --protective-msdos-label \
 	    -V MINICRAFT -o $(ISO) $(BUILDDIR)/iso
 	@echo "[bare] ISO ready: $(ISO)"
 

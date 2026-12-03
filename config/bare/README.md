@@ -12,12 +12,13 @@ The "run it with no OS and no window manager" direction, in two artifacts:
 
 2. **`minicraft-<v>-linux-uefi.iso`** — a hybrid ISO (BIOS **and** UEFI) built
    around **Limine v12.11.3** as the universal bootloader:
-   - a minimal Linux kernel (allnoconfig base) with the EFI framebuffer
-     exposed as a DRM/KMS device (`simpledrm` — what `SDL_VIDEODRIVER=KMSDRM`
-     needs), PS/2 + USB input through evdev, and HDA/ALSA audio;
+   - a minimal Linux kernel (allnoconfig base) with the QEMU VGA framebuffer
+     exposed as a DRM/KMS device (`bochs` DRM + fbdev emulation — what
+     `SDL_VIDEODRIVER=KMSDRM` needs), PS/2 + USB input through evdev, and
+     HDA/ALSA audio;
    - the game built **statically** against SDL2 (KMSDRM + ALSA), launched from
      a self-contained initramfs by a small C `init` that mounts `/dev` and
-     execs it (see `source/iso/init.c`);
+     execs it (see `iso/init.c`);
    - a Limine boot menu: **Minicraft (UEFI native, no audio)** (chainloads the
      `.efi`; hidden on BIOS via `if_fw_type`) and **Minicraft (Linux + audio)**.
 
@@ -61,5 +62,5 @@ python3 config/bare/build.py --run --keep-local
 | `kernel.sh`          | allnoconfig + curated config -> `vmlinuz` (with a re-check)  |
 | `mkinitramfs.py`     | stdlib cpio-newc packer for the initramfs                   |
 | `limine.conf`        | the two-entry boot menu                                      |
-| `../source/uefi/`    | the freestanding UEFI shim (crt, SDL-over-GOP, entry)        |
-| `../source/iso/`     | the initramfs `init`                                         |
+| `uefi/`              | the freestanding UEFI shim (crt, SDL-over-GOP, entry)        |
+| `iso/`               | the initramfs `init`                                         |

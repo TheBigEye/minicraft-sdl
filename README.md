@@ -31,7 +31,7 @@ The build needs **one** of SDL 1.2, SDL2 or SDL3. Which one is picked is describ
 There are two ways to build, both documented in full under [Build options](#build-options) and [`config/README.md`](config/README.md).
 
 **Build the game** for this machine (classic single-variant build,
-`mk/minicraft.mk`):
+`scripts/minicraft.mk`):
 
 ```sh
 make          # build the game (auto-detects SDL 3 -> 2 -> 1)
@@ -138,12 +138,16 @@ The in-game menu also shows hints: *(ARROW KEYS, X AND C)*.
 
 ```
 Makefile         thin top level: platform targets (linux/win/mac/bare) + classic build
-mk/              shared build engine (minicraft.mk) used by every variant
 config/          per-platform build orchestration (see config/README.md)
   engine.py        shared engine: host check, local/ provisioning, env, cleanup
   win/ linux/ mac/ bare/   one folder per platform: build.py + Makefile + README.md
+  bare/uefi/       freestanding UEFI shim: own crt + an SDL 2 surface on the
+                   UEFI protocols (no SDL, no libc) -> the .efi
+  bare/iso/        initramfs init: mounts /dev, sets KMSDRM/ALSA env, execs the
+                   static game (for the Linux ISO boot path)
 assets/          original game resources (PNG spritesheet, WAV sounds)
-scripts/         Python 3 asset packers (stdlib only)
+scripts/         Python 3 asset packers (stdlib only) + the shared build engine
+                 (minicraft.mk) used by every variant
 docs/            screenshots and documentation
 source/
   game.*           main loop, window creation, game state, win/death logic
@@ -157,10 +161,6 @@ source/
   screen/          menus (title, inventory, crafting, containers, ...)
   sound/           SDL audio-callback mixer
   extern/          packed assets (icons_data.*, sound_data.c)
-  uefi/            freestanding UEFI shim: own crt + an SDL 2 surface on the
-                   UEFI protocols (no SDL, no libc) -> the .efi
-  iso/             initramfs init: mounts /dev, sets KMSDRM/ALSA env, execs the
-                   static game (for the Linux ISO boot path)
 ```
 
 ---

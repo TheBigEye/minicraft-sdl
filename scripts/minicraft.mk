@@ -448,24 +448,20 @@ CFLAGS += -DLOG_LEVEL=$(LOG)
 # 07. Sources & objects
 # =============================================================================
 # Every .c / .h under source/ at depth 1-3 is part of the build, so adding
-# a directory needs no Makefile change. Two trees are excluded: source/uefi/
-# is the freestanding UEFI shim (its own crt + SDL-over-GOP), only linked
-# into the bare-metal .efi and never into a libc-backed ELF/EXE, and
-# source/iso/ is the initramfs init for the Linux ISO boot option - it
-# carries its own main() (a second main() would break the link) and is
-# built separately by config/bare/Makefile, not by this SDL engine.
-UEFI_DIR := $(SOURCE_DIR)/uefi
-ISO_DIR  := $(SOURCE_DIR)/iso
-SOURCES = $(filter-out $(UEFI_DIR)/% $(ISO_DIR)/%, $(wildcard \
+# a directory needs no Makefile change. The two freestanding trees that used
+# to live here (the UEFI shim and the ISO initramfs init, both carrying their
+# own main()) now live under config/bare/ (uefi/ and iso/) and are built
+# separately by config/bare/Makefile, so they no longer need excluding.
+SOURCES = $(wildcard \
     $(SOURCE_DIR)/*.c \
     $(SOURCE_DIR)/*/*.c \
     $(SOURCE_DIR)/*/*/*.c \
-))
-HEADERS = $(filter-out $(UEFI_DIR)/% $(ISO_DIR)/%, $(wildcard \
+)
+HEADERS = $(wildcard \
     $(SOURCE_DIR)/*.h \
     $(SOURCE_DIR)/*/*.h \
     $(SOURCE_DIR)/*/*/*.h \
-))
+)
 
 # Convert all .c files into .o files, under BUILD_DIR mirroring source/
 # (out-of-tree objects, see section 01). With BUILD_DIR empty the legacy
@@ -544,7 +540,7 @@ all: $(OUT)
 
 # Run the game. The top-level Makefile defines its own "run" (provision
 # dependencies first, then run the dist/ binary), so this classic target
-# only exists when this file is used directly (make -f mk/minicraft.mk run).
+# only exists when this file is used directly (make -f scripts/minicraft.mk run).
 ifndef MINICRAFT_RUN_OVERRIDE
 ifeq ($(SDL_VER),)
 run:
