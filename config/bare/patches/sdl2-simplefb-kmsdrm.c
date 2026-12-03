@@ -208,6 +208,12 @@ static int SimpleFB_VideoInit(_THIS)
     fb.h = (int)vinfo.yres;
     fb.pitch = (int)finfo.line_length;
 
+    /* Standard XRGB8888 surface over the firmware framebuffer. The per-pixel
+     * channel rotation the display needs is applied in
+     * SimpleFB_UpdateWindowFramebuffer (see SimpleFB_RotateFramebuffer), not
+     * here: SDL cannot build a surface for the rotated byte order, so the
+     * surface stays XRGB8888 and we rotate the pixels ourselves right before
+     * the blit reaches the display. */
     fb.surface = SDL_CreateRGBSurfaceFrom(fb.map, fb.w, fb.h, 32, fb.pitch,
                                           0x00FF0000, 0x0000FF00,
                                           0x000000FF, 0);
@@ -299,65 +305,83 @@ static int SimpleFB_CreateWindowFramebuffer(_THIS, SDL_Window *window,
     return 0;
 }
 
+/*
+ * Present the game's XRGB8888 window on the display. Two things happen in a
+ * single per-pixel pass:
+ *
+ *  1) The window is scaled to FIT the framebuffer -- letterboxed and
+ *     centered, aspect ratio preserved (no stretching) -- with
+ *     NEAREST-neighbour sampling. The game renders a 288x192 world at 3x
+ *     (an 864x576 window); scaling to fit (not a 1:1 copy) makes it fill
+ *     the screen, and nearest-neighbour keeps those chunky pixels crisp
+ *     (a bilinear scale would smear the sprites).
+ *
+ *  2) QEMU's std-VGA 32-bit LFB (as the kernel's bochs driver sets it up:
+ *     XRGB8888 + the "little-endian" QEXT word) displays a pixel's four
+ *     bytes (b0,b1,b2,b3) as RGB (b0,b2,b1) -- a one-step channel rotation
+ *     (confirmed on the hardware with a 12-colour grid). So each sampled
+ *     XRGB8888 pixel 0x00RRGGBB is written as R | (B<<8) | (G<<16), i.e.
+ *     LFB bytes (R,B,G,0), which the display reads back as (R,G,B).
+ */
+static void SimpleFB_Present(const SDL_Surface *src, SDL_Surface *dst) {
+    int sw = src->w, sh = src->h;
+    int dw, dh, dx, dy, x, y;
+    double scale;
+
+    /* Fit the source into the framebuffer, preserving its aspect ratio. */
+    scale = (double) dst->w / (double) sw;
+    {
+        const double sy = (double) dst->h / (double) sh;
+        if (sy < scale) {
+            scale = sy;
+        }
+    }
+    dw = (int) (sw * scale + 0.5);
+    dh = (int) (sh * scale + 0.5);
+    if (dw < 1) {
+        dw = 1;
+    }
+    if (dh < 1) {
+        dh = 1;
+    }
+    dx = (dst->w - dw) / 2;
+    dy = (dst->h - dh) / 2;
+
+    /* Clear the whole frame first: the game only covers the dw x dh region,
+     * so the letterbox margins keep whatever was on the framebuffer (e.g.
+     * the kernel's boot console text). Blacking the frame each presentation
+     * keeps the margins clean. */
+    memset(dst->pixels, 0, (size_t) dst->h * dst->pitch);
+
+    for (y = 0; y < dh; ++y) {
+        const Uint32 *srow = (const Uint32 *)
+            ((const Uint8 *) src->pixels + (size_t) (y * sh / dh) * src->pitch);
+        Uint32 *drow = (Uint32 *)
+            ((Uint8 *) dst->pixels + (size_t) (dy + y) * dst->pitch) + dx;
+        for (x = 0; x < dw; ++x) {
+            Uint32 v = srow[x * sw / dw];
+            drow[x] = ((v >> 16) & 0xffu) | ((v & 0xffu) << 8)
+                    | (((v >> 8) & 0xffu) << 16);
+        }
+    }
+}
+
 static int SimpleFB_UpdateWindowFramebuffer(_THIS, SDL_Window *window,
                                             const SDL_Rect *rects,
                                             int numrects)
 {
     SDL_Surface *surface = window->surface;
-    int ww, wh, i;
 
-    (void)_this;
+    (void) _this;
+    (void) rects;      /* the whole window is re-presented each frame */
+    (void) numrects;
 
     if (!surface || !fb.surface) {
         return SDL_SetError("simple-framebuffer not initialized");
     }
 
-    SDL_GetWindowSizeInPixels(window, &ww, &wh);
-
-    if (ww <= fb.w && wh <= fb.h) {
-        /* 1:1 copy, centered on the firmware framebuffer. SDL_BlitSurface
-         * clips each destination rect to the fb surface. */
-        const int dx = (fb.w - ww) / 2;
-        const int dy = (fb.h - wh) / 2;
-        if (numrects <= 0) {
-            SDL_Rect full = { 0, 0, ww, wh };
-            full.x += dx;
-            full.y += dy;
-            return SDL_BlitSurface(surface, NULL, fb.surface, &full);
-        }
-        for (i = 0; i < numrects; ++i) {
-            SDL_Rect r = *rects++;
-            r.x += dx;
-            r.y += dy;
-            if (SDL_BlitSurface(surface, &r, fb.surface, &r) < 0) {
-                return -1;
-            }
-        }
-        return 0;
-    }
-
-    /* The window is larger than the firmware mode (e.g. an 800x600 VBE
-     * mode under BIOS): scale it down to fit, letterboxed. */
-    {
-        double scale = (double)fb.w / ww;
-        const double sy = (double)fb.h / wh;
-        SDL_Rect dst;
-
-        if (sy < scale) {
-            scale = sy;
-        }
-        dst.w = (int)(ww * scale);
-        dst.h = (int)(wh * scale);
-        if (dst.w < 1) {
-            dst.w = 1;
-        }
-        if (dst.h < 1) {
-            dst.h = 1;
-        }
-        dst.x = (fb.w - dst.w) / 2;
-        dst.y = (fb.h - dst.h) / 2;
-        return SDL_BlitScaled(surface, NULL, fb.surface, &dst);
-    }
+    SimpleFB_Present(surface, fb.surface);
+    return 0;
 }
 
 static void SimpleFB_DestroyWindowFramebuffer(_THIS, SDL_Window *window)
