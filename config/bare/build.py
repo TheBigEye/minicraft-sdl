@@ -334,6 +334,14 @@ def build_sdl2_static(prefix):
     os.makedirs(build, exist_ok=True)
     cfg = ["/bin/sh", os.path.join(src, "configure")] + spec["config"] + [
         "--disable-shared", "--enable-static",
+        # The ISO's initramfs only ever runs the KMSDRM (simple-framebuffer)
+        # video + ALSA audio backends. SDL2 enables the X11 and Wayland video
+        # backends by default and its configure treats a missing X11 dev
+        # header (e.g. X11/extensions/Xext.h from libxext-dev) as a hard error;
+        # the CI image does not install the X11 toolchain, so explicitly
+        # disable the two display backends we never use. This also keeps the
+        # SDL2 build from depending on libx11/libxext/... at all.
+        "--disable-video-x11", "--disable-video-wayland",
         # Both backends default to dlopen()ing their driver libraries at
         # runtime (kmsdrm -> libdrm/libgbm, alsa -> libasound). The ISO's
         # initramfs is just /init + the game - no shared libraries - so link
