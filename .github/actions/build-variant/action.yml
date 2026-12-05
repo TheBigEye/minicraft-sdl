@@ -617,6 +617,14 @@ runs:
         cache-after-prepare: true
         prepare: |
           set -eu
+          # vmactions' minimal NetBSD image omits the X11R7 base sets required
+          # by pkgsrc's SDL3 / libxkbcommon packages (/usr/X11R7/lib/*).
+          SETS_URL="https://cdn.netbsd.org/pub/NetBSD/NetBSD-$(uname -r)/$(uname -m)/binary/sets"
+          for s in xbase xcomp; do
+            ftp -o "/tmp/${s}.tar.xz" "${SETS_URL}/${s}.tar.xz"
+            tar -xpf "/tmp/${s}.tar.xz" -C /
+            rm -f "/tmp/${s}.tar.xz"
+          done
           /usr/sbin/pkg_add -uu gmake pkgconf SDL3
         run: |
           set -eu
