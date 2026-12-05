@@ -20,7 +20,8 @@
 #    Windows   minicraft_<v>_win-x64.zip     (UCRT64, SDL3)
 #              minicraft_<v>_win-x86.zip     (MINGW32, SDL3)
 #              minicraft_<v>_win-arm64.zip   (CLANGARM64, SDL3)
-#    macOS     minicraft_<v>_mac-arm64.zip   (Apple Silicon, SDL3 .app)
+#    macOS     minicraft_<v>_mac-arm64.zip   (Apple Silicon, static SDL3 .app)
+#              minicraft_<v>_mac-intel.zip   (Intel x86_64,  static SDL3 .app)
 #    Linux     minicraft_<v>_linux-x64.zip   (x86_64, SDL3, framebuffer)
 #              minicraft_<v>_linux-x86.zip   (i686,   SDL3, framebuffer)
 #    Bare/ISO  minicraft_<v>_iso-any.zip     (Limine BIOS+UEFI, i686+x86_64)
@@ -223,15 +224,29 @@ jobs:
             cc: clang
             make_args: SDL=3
 
-          # ---- macOS (SDL3 only, .app bundle) -------------------------------
-          # macos-latest is Apple Silicon (arm64); Homebrew provides pkgconf
-          # and SDL3.
+          # ---- macOS (SDL3 only, static SDL3 built from source, .app) -------
+          # Both Apple Silicon (arm64) and Intel (x86_64) are built on the
+          # Apple Silicon runner (macos-latest) by compiling SDL3 statically
+          # for each architecture (cached across runs). The resulting
+          # Minicraft.app bundles carry zero Homebrew dylib dependencies.
           - os: macos-latest
             os_name: macOS
-            kind: brew
+            kind: macos
             pkg_tag: mac-arm64
-            cc: cc
+            mac_arch: arm64
+            mac_min_ver: "11.0"
+            cc: cc -arch arm64 -mmacosx-version-min=11.0
             make_args: SDL=3
+            sdl_source_ref: release-3.4.20
+          - os: macos-latest
+            os_name: macOS
+            kind: macos
+            pkg_tag: mac-intel
+            mac_arch: x86_64
+            mac_min_ver: "10.14"
+            cc: cc -arch x86_64 -mmacosx-version-min=10.14
+            make_args: SDL=3
+            sdl_source_ref: release-3.4.20
 
           # ---- Linux (SDL3 only, framebuffer builds) ------------------------
           # Ubuntu packages libsdl3-dev from 25.10 onwards, so these run on
@@ -279,6 +294,8 @@ jobs:
           packages: ${{ matrix.packages }}
           apt: ${{ matrix.apt }}
           debs: ${{ matrix.debs }}
+          mac_arch: ${{ matrix.mac_arch }}
+          mac_min_ver: ${{ matrix.mac_min_ver }}
           cc: ${{ matrix.cc }}
           make_args: ${{ matrix.make_args }}
           sdl_source_ref: ${{ matrix.sdl_source_ref }}

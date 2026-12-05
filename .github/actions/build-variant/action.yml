@@ -16,29 +16,24 @@
 #   * msys2/setup-msys2 caches the whole MSYS2 environment itself
 #     (msystem + package list as key) - gcc and co. are restored, not
 #     reinstalled, whenever a previous run used the same combination.
-#   * The SDL source builds are cached here as fully compiled trees:
-#       path  sdl   (SDL2/SDL3 clone + CMake build, MINGW32 jobs)
-#       path  sdl12 (SDL 1.2 tarball + configure build)
-#     The keys are msystem + SDL version only - deliberately without the
-#     run's tag - so every run reuses the previous run's build. On a hit
-#     the step below the cache is a no-op compile check and a ~2 second
-#     `install` into the fresh $MINGW_PREFIX; on a miss the full build
-#     happens once and is stored.
-#   * apt and brew keep their own caches; the debs for the i386 sysroot
-#     are too small and too volatile to be worth an extra key.
+#   * The SDL source builds are cached here:
+#       path  sdl          (SDL3 clone + CMake build, MSYS2 MINGW32)
+#       path  sdl12        (SDL 1.2 tarball + configure build, MSYS2)
+#       path  sdl-install  (static libSDL3.a + headers + sdl3.pc, macOS)
+#     Keys omit the release tag so every run reuses the previous SDL build.
 # ---------------------------------------------------------------------------
 name: Build variant
 description: Checkout, toolchain, SDL, game build, per-target zip packaging and artifact upload.
 
 inputs:
   kind:
-    description: Toolchain kind - msys2, apt, sysroot, brew or bare (bootable Linux ISO).
+    description: Toolchain kind - msys2, apt, sysroot, macos or bare (bootable Linux ISO).
     required: true
   pkg_tag:
-    description: Release zip target tag (e.g. win-x64, win-x86, mac-arm64, linux-x64, linux-x86, iso-any).
+    description: Release zip target tag (e.g. win-x64, win-x86, win-arm64, mac-arm64, mac-intel, linux-x64, linux-x86, iso-any).
     required: true
   msystem:
-    description: MSYS2 subsystem (UCRT64, MINGW32, ...). Empty for non-MSYS2 rows.
+    description: MSYS2 subsystem (UCRT64, MINGW32, CLANGARM64, ...). Empty for non-MSYS2 rows.
     required: false
     default: ""
   packages:
@@ -53,6 +48,14 @@ inputs:
     description: i386 .debs extracted into a local sysroot for the Linux i686 row.
     required: false
     default: ""
+  mac_arch:
+    description: Target macOS architecture for kind=macos (arm64 or x86_64).
+    required: false
+    default: ""
+  mac_min_ver:
+    description: Minimum macOS deployment target for kind=macos (e.g. 11.0 or 10.14).
+    required: false
+    default: "11.0"
   cc:
     description: CC= value for make.
     required: true
@@ -61,7 +64,7 @@ inputs:
     required: false
     default: ""
   sdl_source_ref:
-    description: SDL git tag to build from source (e.g. SDL3 on MINGW32).
+    description: SDL git tag to build from source (e.g. release-3.4.20 for MINGW32 or macOS).
     required: false
     default: ""
   sdl_source_tarball:
@@ -124,25 +127,24 @@ runs:
           dpkg -x "$d" sysroot
         done
 
-    # brew supplies pkg-config (as pkgconf) for the Makefile's detection
-    # and the SDL3 library itself; cc is the Apple clang on the runners
-    # (there is no gcc binary, so the matrix pins CC explicitly).
+    # macOS compiles SDL3 statically from source (both arm64 and x86_64 on
+    # Apple Silicon runners) so Minicraft.app is completely self-contained
+    # with zero Homebrew dylib dependencies. Only cmake and pkg-config are
+    # needed on the host.
     - name: Install dependencies (macOS)
-      if: inputs.kind == 'brew'
+      if: inputs.kind == 'macos'
       shell: bash
       run: |
         set -euo pipefail
-        brew install pkgconf sdl3
+        command -v cmake >/dev/null 2>&1 || brew install cmake
+        command -v pkg-config >/dev/null 2>&1 || brew install pkgconf
 
     # The bare platform (bootable multi-arch Linux ISO) has its own
     # self-provisioning build (config/bare/build.py): it downloads + builds
-    # static ALSA and static SDL2 (Linux framebuffer + ALSA) for both x86_64
-    # and i686, Limine's prebuilt boot images (BIOS + UEFI x64 + UEFI IA-32)
+    # static ALSA and static SDL2 (framebuffer + ALSA) for both x86_64 and
+    # i686, Limine's prebuilt boot images (BIOS + UEFI x64 + UEFI IA-32)
     # and two minimal Linux kernels, then packs a single shared initramfs
-    # (32-bit /init + both game binaries) and assembles the hybrid ISO. The
-    # apt line installs the host build deps: gcc-multilib for 32-bit static
-    # compilation, autotools for alsa-lib, flex/bison/libelf/bc for the
-    # kernels, and xorriso for the ISO.
+    # (32-bit /init + both game binaries) and assembles the hybrid ISO.
     - name: Install dependencies (bare / ISO)
       if: inputs.kind == 'bare'
       shell: bash
@@ -151,26 +153,22 @@ runs:
         sudo apt-get install -y ${{ inputs.apt }}
 
     # ======================================================================
-    # SDL from source - cached across runs (see the header of this action)
+    # SDL from source - MSYS2 (cached across runs)
     # ======================================================================
     # MSYS2 no longer packages SDL3 for MINGW32 (the 32-bit environments
     # are being phased out), so that row builds the library itself and
     # installs it into $MINGW_PREFIX, where the Makefile's detection finds
-    # it. SDL3 is a CMake project with no mandatory external dependencies
-    # for the backends Minicraft uses. SDL_STATIC=ON is not optional: the
-    # game links with -static (Windows block in the Makefile), and MinGW's
-    # ld refuses an import library under -static, so the static archive has
-    # to be built and installed too.
-    - name: Restore SDL build cache
+    # it. SDL_STATIC=ON is mandatory because Windows links with -static.
+    - name: Restore SDL build cache (MSYS2)
       id: sdl-cache
-      if: inputs.sdl_source_ref != ''
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != ''
       uses: actions/cache/restore@v4
       with:
         path: sdl
         key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}
 
     - name: Build SDL from source (MSYS2)
-      if: inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
       shell: msys2 {0}
       run: |
         set -euo pipefail
@@ -181,36 +179,32 @@ runs:
           -DSDL_SHARED=ON -DSDL_STATIC=ON -DSDL_TESTS=OFF
         cmake --build sdl/build --parallel "$(nproc)"
 
-    # Runs on every hit and miss: when the cached tree is fresh this is a
-    # no-op compile check plus a ~2 second install; if a runner image ever
-    # moves $MINGW_PREFIX, CMake reconfigures and repairs the tree on the
-    # fly, so a stale cache degrades to a rebuild instead of a failure.
     - name: Install SDL into the prefix (MSYS2)
-      if: inputs.sdl_source_ref != ''
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != ''
       shell: msys2 {0}
       run: |
         set -euo pipefail
         cmake --build sdl/build --parallel "$(nproc)"
         cmake --install sdl/build
 
-    - name: Save SDL build cache
-      if: inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
+    - name: Save SDL build cache (MSYS2)
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:
         path: sdl
         key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}
 
     # SDL 1.2 from official source tarball (retained for future targets).
-    - name: Restore SDL 1.2 build cache
+    - name: Restore SDL 1.2 build cache (MSYS2)
       id: sdl12-cache
-      if: inputs.sdl_source_tarball != ''
+      if: inputs.kind == 'msys2' && inputs.sdl_source_tarball != ''
       uses: actions/cache/restore@v4
       with:
         path: sdl12
         key: sdl12-src-${{ inputs.msystem }}-${{ inputs.sdl_source_tarball }}
 
     - name: Build SDL 1.2 from source (MSYS2)
-      if: inputs.sdl_source_tarball != '' && steps.sdl12-cache.outputs.cache-hit != 'true'
+      if: inputs.kind == 'msys2' && inputs.sdl_source_tarball != '' && steps.sdl12-cache.outputs.cache-hit != 'true'
       shell: msys2 {0}
       run: |
         set -euo pipefail
@@ -222,7 +216,7 @@ runs:
         make -j"$(nproc)"
 
     - name: Install SDL 1.2 into the prefix (MSYS2)
-      if: inputs.sdl_source_tarball != ''
+      if: inputs.kind == 'msys2' && inputs.sdl_source_tarball != ''
       shell: msys2 {0}
       run: |
         set -euo pipefail
@@ -230,12 +224,59 @@ runs:
         make -j"$(nproc)"
         make install
 
-    - name: Save SDL 1.2 build cache
-      if: inputs.sdl_source_tarball != '' && steps.sdl12-cache.outputs.cache-hit != 'true'
+    - name: Save SDL 1.2 build cache (MSYS2)
+      if: inputs.kind == 'msys2' && inputs.sdl_source_tarball != '' && steps.sdl12-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:
         path: sdl12
         key: sdl12-src-${{ inputs.msystem }}-${{ inputs.sdl_source_tarball }}
+
+    # ======================================================================
+    # SDL3 static from source - macOS (cached across runs)
+    # ======================================================================
+    # Building SDL3 with -DSDL_SHARED=OFF -DSDL_STATIC=ON emits an sdl3.pc
+    # whose Libs: line directly includes every required macOS system
+    # framework (-Wl,-framework,Cocoa ...), so scripts/minicraft.mk links
+    # libSDL3.a statically into Minicraft.app with zero Homebrew dylibs.
+    - name: Restore SDL3 static cache (macOS)
+      id: macos-sdl-cache
+      if: inputs.kind == 'macos'
+      uses: actions/cache/restore@v4
+      with:
+        path: sdl-install
+        key: sdl-macos-${{ inputs.mac_arch }}-${{ inputs.mac_min_ver }}-${{ inputs.sdl_source_ref }}-v1
+
+    - name: Build SDL3 static from source (macOS)
+      if: inputs.kind == 'macos' && steps.macos-sdl-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        MAC_ARCH: ${{ inputs.mac_arch }}
+        MAC_MIN_VER: ${{ inputs.mac_min_ver }}
+        SDL_REF: ${{ inputs.sdl_source_ref }}
+      run: |
+        set -euo pipefail
+        SDL_PREFIX="${GITHUB_WORKSPACE}/sdl-install"
+        git clone --depth 1 --branch "$SDL_REF" https://github.com/libsdl-org/SDL.git sdl
+        cmake -S sdl -B sdl/build \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX="$SDL_PREFIX" \
+          -DCMAKE_OSX_ARCHITECTURES="$MAC_ARCH" \
+          -DCMAKE_OSX_DEPLOYMENT_TARGET="$MAC_MIN_VER" \
+          -DSDL_SHARED=OFF \
+          -DSDL_STATIC=ON \
+          -DSDL_TESTS=OFF \
+          -DSDL_EXAMPLES=OFF \
+          -DSDL_DISABLE_INSTALL_DOCS=ON
+        cmake --build sdl/build --parallel "$(sysctl -n hw.ncpu)"
+        cmake --install sdl/build
+        rm -rf sdl
+
+    - name: Save SDL3 static cache (macOS)
+      if: inputs.kind == 'macos' && steps.macos-sdl-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: sdl-install
+        key: sdl-macos-${{ inputs.mac_arch }}-${{ inputs.mac_min_ver }}-${{ inputs.sdl_source_ref }}-v1
 
     # ======================================================================
     # The game
@@ -264,13 +305,19 @@ runs:
       shell: msys2 {0}
       run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
 
-    # -j takes sysctl, not nproc, on macOS. SDL=3 is pinned by the matrix:
-    # if the brew install failed, the Makefile errors out instead of
-    # shipping a binary built against another library.
+    # PKG_CONFIG_LIBDIR isolates pkg-config to our statically built SDL3
+    # prefix so Homebrew packages can never leak into the build.
     - name: Build (macOS)
-      if: inputs.kind == 'brew'
+      if: inputs.kind == 'macos'
       shell: bash
-      run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(sysctl -n hw.ncpu)"
+      run: |
+        set -euo pipefail
+        SDL_PREFIX="${GITHUB_WORKSPACE}/sdl-install"
+        sed -i '' "s|^prefix=.*|prefix=${SDL_PREFIX}|" "${SDL_PREFIX}/lib/pkgconfig/sdl3.pc"
+        export PKG_CONFIG_LIBDIR="${SDL_PREFIX}/lib/pkgconfig"
+        export PKG_CONFIG_PATH="${PKG_CONFIG_LIBDIR}"
+        echo "sdl3.pc libs: $(pkg-config --libs sdl3)"
+        make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(sysctl -n hw.ncpu)"
 
     # The bare build drives config/bare/build.py: it provisions static ALSA
     # and SDL2 (framebuffer + ALSA) for both x86_64 and i686, prebuilt Limine
@@ -284,22 +331,22 @@ runs:
     # ======================================================================
     # Packaging (one zip per target: minicraft_<v>_<pkg_tag>.zip)
     # ======================================================================
-    # Wrap the bare Mach-O in a minimal .app bundle: Finder treats a
-    # bundle as an application, and NSPrincipalClass makes the process a
-    # foreground GUI app so the SDL window receives focus. The executable
-    # already carries the ad-hoc signature the linker adds (required for
-    # any arm64 binary); the bundle itself is unsigned on purpose, since
-    # the runners have no signing identity. Users open it via
-    # right-click > Open, or clear the quarantine flag with
-    # xattr -d com.apple.quarantine Minicraft.app.
+    # Wrap the bare Mach-O in a minimal .app bundle, verify its CPU slice
+    # and that it links only macOS system frameworks/libraries (no Homebrew
+    # dylibs), and apply an ad-hoc signature so it runs on Apple Silicon and
+    # Intel Macs alike.
     - name: Assemble macOS .app bundle
-      if: inputs.kind == 'brew'
+      if: inputs.kind == 'macos'
       shell: bash
+      env:
+        MAC_ARCH: ${{ inputs.mac_arch }}
+        MAC_MIN_VER: ${{ inputs.mac_min_ver }}
+        FILE_VERSION: ${{ inputs.file_version }}
       run: |
         set -euo pipefail
         mkdir -p Minicraft.app/Contents/MacOS
         cp game Minicraft.app/Contents/MacOS/game
-        cat > Minicraft.app/Contents/Info.plist <<'PLIST'
+        cat > Minicraft.app/Contents/Info.plist <<PLIST
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
         <plist version="1.0">
@@ -315,11 +362,11 @@ runs:
             <key>CFBundlePackageType</key>
             <string>APPL</string>
             <key>CFBundleShortVersionString</key>
-            <string>${{ inputs.file_version }}</string>
+            <string>${FILE_VERSION}</string>
             <key>CFBundleVersion</key>
             <string>1</string>
             <key>LSMinimumSystemVersion</key>
-            <string>10.14</string>
+            <string>${MAC_MIN_VER}</string>
             <key>NSHighResolutionCapable</key>
             <true/>
             <key>NSPrincipalClass</key>
@@ -328,6 +375,23 @@ runs:
         </plist>
         PLIST
         plutil -lint Minicraft.app/Contents/Info.plist
+
+        ACTUAL_ARCH="$(lipo -archs Minicraft.app/Contents/MacOS/game)"
+        echo "Mach-O arch: ${ACTUAL_ARCH} (expected: ${MAC_ARCH})"
+        if [ "$ACTUAL_ARCH" != "$MAC_ARCH" ]; then
+          echo "::error::Expected Mach-O architecture '${MAC_ARCH}', got '${ACTUAL_ARCH}'"
+          exit 1
+        fi
+
+        echo "Linked dynamic libraries:"
+        OTOOL_OUT="$(otool -L Minicraft.app/Contents/MacOS/game)"
+        printf '%s\n' "$OTOOL_OUT"
+        if printf '%s\n' "$OTOOL_OUT" | grep -Eq '(/opt/homebrew|/usr/local|libSDL3)'; then
+          echo "::error::macOS binary has non-system dynamic library dependency!"
+          exit 1
+        fi
+
+        codesign --force --deep --sign - Minicraft.app
 
     - name: Package release zip (Windows)
       if: runner.os == 'Windows'
@@ -352,7 +416,7 @@ runs:
         set -euo pipefail
         mkdir -p "$PKG_NAME"
         cp LICENSE "$PKG_NAME/LICENSE"
-        if [ "$KIND" = "brew" ]; then
+        if [ "$KIND" = "macos" ]; then
           mv Minicraft.app "$PKG_NAME/Minicraft.app"
           zip -r -q -X "${PKG_NAME}.zip" "$PKG_NAME"
         elif [ "$KIND" = "bare" ]; then

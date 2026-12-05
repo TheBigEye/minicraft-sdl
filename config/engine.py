@@ -355,10 +355,35 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
             "-DCMAKE_INSTALL_PREFIX=" + prefix,
             "-DSDL_SHARED=ON", "-DSDL_STATIC=OFF",
             "-DSDL_TESTS=OFF", "-DSDL_EXAMPLES=OFF",
+            "-DSDL_DISABLE_INSTALL_DOCS=ON",
             "-DSDL_WERROR=OFF",
             "-DCMAKE_C_COMPILER=" + cc_args[0],
         ]
-        if len(cc_args) > 1:
+        if host.family == "darwin" and not cross:
+            # macOS builds static SDL3 per architecture (arm64 / x86_64) via
+            # CMAKE_OSX_ARCHITECTURES + CMAKE_OSX_DEPLOYMENT_TARGET so the
+            # resulting binary carries zero Homebrew dylib dependencies.
+            cfg = [("-DSDL_SHARED=OFF" if x == "-DSDL_SHARED=ON"
+                    else "-DSDL_STATIC=ON" if x == "-DSDL_STATIC=OFF" else x)
+                   for x in cfg]
+            i = 1
+            extra = []
+            while i < len(cc_args):
+                tok = cc_args[i]
+                if tok == "-arch" and i + 1 < len(cc_args):
+                    cfg.append("-DCMAKE_OSX_ARCHITECTURES=" + cc_args[i + 1])
+                    i += 2
+                elif tok.startswith("-mmacosx-version-min="):
+                    cfg.append("-DCMAKE_OSX_DEPLOYMENT_TARGET=" + tok.split("=", 1)[1])
+                    i += 1
+                else:
+                    extra.append(tok)
+                    i += 1
+            if extra:
+                extra_flags = " ".join(extra)
+                cfg.append("-DCMAKE_C_FLAGS=" + extra_flags)
+                cfg.append("-DCMAKE_EXE_LINKER_FLAGS=" + extra_flags)
+        elif len(cc_args) > 1:
             extra_flags = " ".join(cc_args[1:])
             cfg.append("-DCMAKE_C_FLAGS=" + extra_flags)
             cfg.append("-DCMAKE_EXE_LINKER_FLAGS=" + extra_flags)
@@ -477,7 +502,7 @@ def sdl_prefix_for(prefix, ver, host):
 class Variant:
     def __init__(self, vid, desc, cc, sdl, args="", ext="elf", fb=False,
                  requires=(), skip_hint="", native=False, link_check=False,
-                 unavailable=""):
+                 force_local_sdl=False, unavailable=""):
         self.id = vid
         self.desc = desc
         self.cc = cc                # list of compiler args (may be resolved)
@@ -489,6 +514,7 @@ class Variant:
         self.skip_hint = skip_hint
         self.native = native        # can be RUN on this family of host
         self.link_check = link_check
+        self.force_local_sdl = force_local_sdl  # always compile SDL into local/
         self.unavailable = unavailable  # host cannot build it at all
         self.skip = None            # set by the engine when not buildable
         self.sdl_mode = None        # system | local
@@ -651,6 +677,7 @@ def write_env_mk(plat, variants, extra_pc, extra_bin, host_variant=""):
             f.write("V_%s_SKIP_HINT := %s\n" % (v.id, (v.skip or "").replace("$", "$$")))
             f.write("V_%s_PC := %s\n" % (v.id, os.pathsep.join(v.sdl_pc) if v.sdl_pc else ""))
             f.write("V_%s_BIN := %s\n" % (v.id, os.pathsep.join(v.sdl_bin) if v.sdl_bin else ""))
+            f.write("V_%s_LOCAL_ONLY := %s\n" % (v.id, "1" if v.force_local_sdl else ""))
             if v.sdl_mode == "local" and v.sdl_prefix:
                 f.write("V_%s_NOTE := local SDL%d\n" % (v.id, v.sdl))
             else:
@@ -718,7 +745,8 @@ def engine_main(plat, argv):
             stamp = os.path.join(sdl_local_dir(host, v.id, v.sdl), ".build-complete")
             if os.path.exists(stamp):
                 os.remove(stamp)
-        if (sdl_link_found(v.cc, v.sdl) if v.link_check else sdl_system_found(v.cc, v.sdl)):
+        if (not v.force_local_sdl) and (
+                sdl_link_found(v.cc, v.sdl) if v.link_check else sdl_system_found(v.cc, v.sdl)):
             v.sdl_mode = "system"
         else:
             prefix = build_sdl_local(v.cc, v.sdl, v.id, host)

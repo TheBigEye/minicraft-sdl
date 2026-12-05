@@ -41,6 +41,7 @@ define BUILD_VARIANT
 	    echo "[$(PLAT)] skipping $(1): $(V_$(1)_SKIP_HINT)"; \
 	else \
 	    mkdir -p $(PLATDIR)/$(1); \
+	    $(if $(filter 1,$(V_$(1)_LOCAL_ONLY)),PKG_CONFIG_LIBDIR="$(V_$(1)_PC)") \
 	    PKG_CONFIG_PATH="$(if $(V_$(1)_PC),$(V_$(1)_PC)$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH)),$(PKG_CONFIG_PATH))" \
 	    PATH="$(if $(V_$(1)_BIN),$(V_$(1)_BIN):)$(PATH)" \
 	    $(MAKE) -C $(ROOT) CC="$(V_$(1)_CC)" SDL=$(V_$(1)_SDL) $(V_$(1)_ARGS) \
