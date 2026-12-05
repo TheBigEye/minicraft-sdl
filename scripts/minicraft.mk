@@ -412,9 +412,12 @@ endif
 # levelgen maps) is that same shape. GCC 15 sharpened the analysis enough
 # to start failing the build on it.
 #
-# The dimensions are checked at the constructors anyway, which is what
-# actually stops a bogus allocation at run time; this flag only stops the
-# compiler from second-guessing a product it cannot bound.
+# Two targeted subtractions from compiler-default warnings:
+#   -Wno-alloc-size-larger-than: GCC 15+ cannot prove that validated int * int
+#     dimensions are positive before casting to size_t.
+#   -Wno-unused-but-set-global: Clang 22+ enables this under -Wall and flags
+#     g_ticks / g_frames in source/game.c on release builds (LOG < 4), where
+#     the LOG_TRACE call that reads them compiles away.
 WARNINGS ?= \
     -Wall -Wextra \
     -Wundef \
@@ -423,7 +426,8 @@ WARNINGS ?= \
     -Wjump-misses-init \
     -Wunused-macros \
     -Wformat=2 \
-    -Wno-alloc-size-larger-than
+    -Wno-alloc-size-larger-than \
+    -Wno-unused-but-set-global
 
 # Portable across compilers: GCC and clang disagree about which of the
 # above exist (clang 19 does not know -Wjump-misses-init, and it rejects
