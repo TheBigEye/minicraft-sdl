@@ -53,7 +53,7 @@ i686), prebuilt Limine and the Linux kernel source into `local/`.
 ## Usage
 
 ```sh
-make bare                                    # ISO + dist/minicraft_<v>_iso.zip
+make bare                                    # ISO + dist/minicraft_<v>_iso-any.zip
 make bare-run                                # build + boot in QEMU
 BIOS=1 make -C config/bare run               # boot x86_64 in QEMU (SeaBIOS)
 ARCH=i686 make -C config/bare run            # boot i686 32-bit in QEMU (SeaBIOS)

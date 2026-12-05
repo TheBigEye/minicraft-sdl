@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # =============================================================================
-# config/mac/build.py -- macOS platform orchestrator
+# config/mac/build.py -- macOS platform orchestrator (SDL3 only)
 #
-# One variant for now, matching the release matrix:
+# Mirrors the macOS targets of the release matrix:
 #
-#   mac-sdl3    the host's native arch, Apple clang (cc), SDL3
+#   mac-arm64   Apple Silicon (arm64), Apple clang (cc), SDL3
 #
 # SDL3 comes from Homebrew (brew install sdl3) when present; otherwise the
 # engine builds SDL3 from source into local/ (CMake is downloaded to local/
-# as well when missing). Result: dist/minicraft_<v>_app.zip
+# as well when missing). Result: dist/minicraft_<v>_mac-arm64.zip
 # =============================================================================
 
 import os
@@ -23,8 +23,8 @@ n = host.family == "darwin"
 
 variants = [
     Variant(
-        "mac-sdl3",
-        "macOS %s, Apple clang, SDL3" % (host.arch if n else "x64/arm64"),
+        "mac-arm64",
+        "macOS arm64 (Apple Silicon), Apple clang, SDL3",
         cc=["cc"], sdl=3, ext="",
         native=n,
         unavailable="" if n else "macOS required (this host is %s)" % host.family,
@@ -33,7 +33,7 @@ variants = [
 
 platform = Platform(
     name="mac",
-    zip_tag="app",
+    zip_tag="mac",
     variants=variants,
     hosts=("darwin",),
 )

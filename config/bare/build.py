@@ -18,7 +18,7 @@
 #
 # Artifacts:
 #   dist/bare/minicraft-<v>-linux.iso     hybrid multi-arch Linux ISO
-#   dist/minicraft_<v>_iso.zip            release zip
+#   dist/minicraft_<v>_iso-any.zip        release zip
 #
 # Host tools required:
 #   * make, python3, autoconf/automake/libtool, pkg-config, xorriso;
@@ -693,7 +693,7 @@ def main(argv):
         info("cleaning local/ ...")
         shutil.rmtree(LOCAL, ignore_errors=True)
 
-    info("done. artifacts in dist/bare/ (zip: dist/minicraft_%s_iso.zip)"
+    info("done. artifacts in dist/bare/ (zip: dist/minicraft_%s_iso-any.zip)"
          % read_version())
 
 

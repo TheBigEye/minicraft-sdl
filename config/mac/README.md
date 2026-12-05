@@ -1,16 +1,16 @@
 # macOS build config
 
-Builds the macOS variant of the release matrix:
+Builds the macOS SDL3 target of the release matrix:
 
-| variant  | target          | SDL  | compiler |
-|----------|-----------------|------|----------|
-| `mac-sdl3` | host arch (Apple Silicon or Intel) | SDL3 | `cc` (Apple clang) |
+| variant     | target        | SDL  | compiler |
+|-------------|---------------|------|----------|
+| `mac-arm64` | Apple Silicon | SDL3 | `cc` (Apple clang) |
 
 ## Usage
 
-```
-make mac                      # everything (on a Mac)
-python3 config/mac/build.py   # same, from here
+```sh
+make mac                      # build target + zip (on a Mac)
+python3 config/mac/build.py   # same, directly
 python3 config/mac/build.py --run
 ```
 
@@ -22,6 +22,6 @@ it).
 Output:
 
 ```
-dist/mac/mac-sdl3/minicraft
-dist/minicraft_<v>_app.zip
+dist/mac/mac-arm64/minicraft
+dist/minicraft_<v>_mac-arm64.zip
 ```

@@ -7,10 +7,10 @@
 #    make            build for this machine (classic single-variant build)
 #    make run        build for this machine, provisioning what is missing,
 #                    and run the game
-#    make linux      every Linux variant      -> dist/minicraft_<v>_elf.zip
-#    make win        every Windows variant    -> dist/minicraft_<v>_exe.zip
-#    make mac        every macOS variant      -> dist/minicraft_<v>_app.zip
-#    make bare       bootable Linux ISO       -> dist/minicraft_<v>_iso.zip
+#    make linux      every Linux target       -> dist/minicraft_<v>_linux-*.zip
+#    make win        every Windows target     -> dist/minicraft_<v>_win-*.zip
+#    make mac        every macOS target       -> dist/minicraft_<v>_mac-*.zip
+#    make bare       bootable Linux ISO       -> dist/minicraft_<v>_iso-any.zip
 #                    (see config/bare/README.md; run `make bare-run` to boot
 #                     the result in QEMU)
 #    make clean      remove build/, dist/, local/ and every stray object
@@ -20,9 +20,10 @@
 #  The platform targets hand off to config/<platform>/build.py, which checks
 #  the host (compiler, MSYS2, SDL, qemu, ...), downloads anything missing
 #  into ./local, drives the per-variant builds through scripts/minicraft.mk and
-#  packs the zip, then deletes ./local again. Options pass through in EXTRA:
+#  packs one zip per target, then deletes ./local again. Options pass through
+#  in EXTRA:
 #
-#      make linux EXTRA=--variants=glibc-sdl2
+#      make linux EXTRA=--variants=linux-x64
 #      make bare  EXTRA=--run --keep-local
 #
 #  Everything below the include is the classic single-variant build (make,

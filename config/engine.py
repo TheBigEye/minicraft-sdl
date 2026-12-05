@@ -347,7 +347,7 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
 
     if ver == 3:
         cmake = ensure_cmake(host)
-        build = os.path.join(src, "build-local")
+        build = os.path.join(src, "build-local-" + tc_tag)
         os.makedirs(build, exist_ok=True)
         cfg = [
             cmake, "-S", src, "-B", build,
@@ -358,6 +358,11 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
             "-DSDL_WERROR=OFF",
             "-DCMAKE_C_COMPILER=" + cc_args[0],
         ]
+        if len(cc_args) > 1:
+            extra_flags = " ".join(cc_args[1:])
+            cfg.append("-DCMAKE_C_FLAGS=" + extra_flags)
+            cfg.append("-DCMAKE_EXE_LINKER_FLAGS=" + extra_flags)
+            cfg.append("-DCMAKE_SHARED_LINKER_FLAGS=" + extra_flags)
         if cross:
             cfg.append("-DCMAKE_SYSTEM_NAME=Windows")
             rc = cc_args[0].replace("gcc", "windres")
@@ -397,7 +402,7 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
         if not run_ok(["make", "install"], cwd=build):
             die("SDL3 CMake install failed")
     else:
-        build = os.path.join(src, "build-local")
+        build = os.path.join(src, "build-local-" + tc_tag)
         os.makedirs(build, exist_ok=True)
         cfg = ["/bin/sh", os.path.join(src, "configure")] + spec["config"]
         cfg.append("--prefix=" + prefix)
@@ -479,6 +484,8 @@ class Variant:
         self.skip = None            # set by the engine when not buildable
         self.sdl_mode = None        # system | local
         self.sdl_prefix = None
+        self.sdl_pc = []
+        self.sdl_bin = []
 
     def cc_string(self):
         return " ".join(self.cc)
@@ -542,7 +549,8 @@ def read_version():
 
 
 def write_build_info(plat, variants, host):
-    """The README of the release zip: what was built (or skipped) and why."""
+    """Write BUILD_INFO.txt (and copy LICENSE) into each built variant dir so
+    every per-target release zip is self-contained."""
     d = os.path.join(DIST, plat.name)
     os.makedirs(d, exist_ok=True)
     try:
@@ -551,8 +559,10 @@ def write_build_info(plat, variants, host):
     except OSError:
         uname = ""
     stamp = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
+    ver = read_version()
+    lic = os.path.join(ROOT, "LICENSE")
     lines = [
-        "Minicraft %s -- %s platform build" % (read_version(), plat.name),
+        "Minicraft %s -- %s platform build" % (ver, plat.name),
         "",
         "built on : %s  (%s%s)" % (stamp, host.describe(), ", " + uname if uname else ""),
         "",
@@ -562,9 +572,21 @@ def write_build_info(plat, variants, host):
         if v.skip:
             lines.append("  %-14s SKIPPED  (%s)" % (v.id, v.skip_hint or v.skip))
         else:
-            lines.append("  %-14s %s  [cc: %s]" % (v.id,
-                                                   "local SDL%d" % v.sdl if v.sdl_mode == "local" else "system SDL%d" % v.sdl,
-                                                   v.cc_string()))
+            sdl_desc = ("local SDL%d" % v.sdl) if v.sdl_mode == "local" else ("system SDL%d" % v.sdl)
+            lines.append("  %-14s %s  [cc: %s]" % (v.id, sdl_desc, v.cc_string()))
+            vdir = os.path.join(d, v.id)
+            os.makedirs(vdir, exist_ok=True)
+            if os.path.isfile(lic):
+                shutil.copy2(lic, os.path.join(vdir, "LICENSE"))
+            with open(os.path.join(vdir, "BUILD_INFO.txt"), "w") as vf:
+                vf.write(
+                    "Minicraft %s -- %s (%s)\n"
+                    "built on : %s (%s%s)\n"
+                    "sdl      : %s\n"
+                    "cc       : %s\n"
+                    % (ver, v.id, v.desc, stamp, host.describe(),
+                       ", " + uname if uname else "", sdl_desc, v.cc_string())
+                )
     with open(os.path.join(d, "BUILD_INFO.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -618,6 +640,8 @@ def write_env_mk(plat, variants, extra_pc, extra_bin, host_variant=""):
             f.write("V_%s_EXT := %s\n" % (v.id, v.ext))
             f.write("V_%s_SKIP := %s\n" % (v.id, "1" if v.skip else ""))
             f.write("V_%s_SKIP_HINT := %s\n" % (v.id, (v.skip or "").replace("$", "$$")))
+            f.write("V_%s_PC := %s\n" % (v.id, os.pathsep.join(v.sdl_pc) if v.sdl_pc else ""))
+            f.write("V_%s_BIN := %s\n" % (v.id, os.pathsep.join(v.sdl_bin) if v.sdl_bin else ""))
             if v.sdl_mode == "local" and v.sdl_prefix:
                 f.write("V_%s_NOTE := local SDL%d\n" % (v.id, v.sdl))
             else:
@@ -682,16 +706,18 @@ def engine_main(plat, argv):
         if v.skip:
             continue
         if args.rebuild_sdl and v.sdl:
-            stamp = os.path.join(sdl_local_dir(host, plat.name, v.sdl), ".build-complete")
+            stamp = os.path.join(sdl_local_dir(host, v.id, v.sdl), ".build-complete")
             if os.path.exists(stamp):
                 os.remove(stamp)
         if (sdl_link_found(v.cc, v.sdl) if v.link_check else sdl_system_found(v.cc, v.sdl)):
             v.sdl_mode = "system"
         else:
-            prefix = build_sdl_local(v.cc, v.sdl, plat.name, host)
+            prefix = build_sdl_local(v.cc, v.sdl, v.id, host)
             v.sdl_mode = "local"
             v.sdl_prefix = prefix
             pc, bins = sdl_prefix_for(prefix, v.sdl, host)
+            v.sdl_pc = list(pc)
+            v.sdl_bin = list(bins)
             for d in pc:
                 if d not in extra_pc:
                     extra_pc.append(d)
@@ -707,12 +733,9 @@ def engine_main(plat, argv):
     write_build_info(plat, plat.variants, host)
 
     # -- build (the platform Makefile compiles + zips) -----------------------
+    # Per-variant local SDL prefixes are wired individually in platform.mk
+    # (V_<id>_PC / V_<id>_BIN) so multi-arch builds never mix pkg-config dirs.
     env = dict(os.environ)
-    if extra_pc:
-        env["PKG_CONFIG_PATH"] = os.pathsep.join(
-            extra_pc + ([env["PKG_CONFIG_PATH"]] if env.get("PKG_CONFIG_PATH") else []))
-    if extra_bin:
-        env["PATH"] = os.pathsep.join(extra_bin + [env.get("PATH", "")])
     mkenv = ["NOZIP=1"] if args.no_zip else []
     if not run_ok(["make", "-C", os.path.join(ROOT, "config", plat.name)] + mkenv,
                   env=env):

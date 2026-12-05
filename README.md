@@ -51,10 +51,10 @@ make run
 so a bare machine with just a compiler can still produce the release:
 
 ```sh
-make linux    # every Linux variant     -> dist/minicraft_<v>_elf.zip
-make win      # every Windows variant   -> dist/minicraft_<v>_exe.zip
-make mac      # every macOS variant     -> dist/minicraft_<v>_app.zip
-make bare     # bootable Linux ISO      -> dist/minicraft_<v>_iso.zip
+make linux    # every Linux target      -> dist/minicraft_<v>_linux-*.zip
+make win      # every Windows target    -> dist/minicraft_<v>_win-*.zip
+make mac      # every macOS target      -> dist/minicraft_<v>_mac-*.zip
+make bare     # bootable Linux ISO      -> dist/minicraft_<v>_iso-any.zip
 ```
 
 On Windows (MSYS2 shell): `mingw32-make` (or `make`) produces `game.exe`.
@@ -98,7 +98,7 @@ minimal Linux kernel with no OS or window manager:
   `/init` inspects `uname().machine` and launches the matching architecture.
 
 ```sh
-make bare       # ISO + dist/minicraft_<v>_iso.zip
+make bare       # ISO + dist/minicraft_<v>_iso-any.zip
 make bare-run   # same, then boot the ISO in QEMU (BIOS=1 or ARCH=i686)
 ```
 
@@ -120,15 +120,15 @@ without an operating system installed, it should be able to play Minicraft.
 |---|---|
 | `make` / `make all` | Classic single-variant build of the `game` binary |
 | `make run` | Build for this machine (provisioning what is missing) and run |
-| `make linux` / `win` / `mac` | Every variant for that platform -> the release zip (self-provisioning) |
-| `make bare` | Bootable multi-arch Linux ISO -> `dist/minicraft_<v>_iso.zip` |
+| `make linux` / `win` / `mac` | Every target for that platform -> per-target zips (self-provisioning) |
+| `make bare` | Bootable multi-arch Linux ISO -> `dist/minicraft_<v>_iso-any.zip` |
 | `make bare-run` | `make bare`, then boot the ISO in QEMU |
 | `make clean` | Remove `build/`, `dist/`, `local/` and stray objects |
 | `make assets` | Force re-packing of `assets/*.png`/`*.wav` into C arrays (needs `python3`) |
 | `make vsconfig` | Generate `.vscode/` configuration for this machine |
 
 Platform targets take engine options through `EXTRA`, e.g.
-`make linux EXTRA=--variants=glibc-sdl2` or `make bare EXTRA=--run --keep-local`.
+`make linux EXTRA=--variants=linux-x64` or `make bare EXTRA=--run --keep-local`.
 
 ---
 
@@ -207,25 +207,30 @@ if (current_menu) current_menu->tick(current_menu); /* Java: if (menu != null) m
 
 ## Releases & CI
 
-Two GitHub Actions workflows build every variant from `HEAD` and publish a
-release:
+Two GitHub Actions workflows build every release target from `HEAD` and
+publish a release (both also provide a **Test build mode** checkbox to run
+all builds and verify zip packaging without creating a GitHub Release or tag):
 
 - **`make-release`**, a stable tagged release (`workflow_dispatch` with the
-  `vX.Y.Z` version; it must match `source/version.h`).
+  `vX.Y.Z` version; must match `source/version.h`).
 - **`make-snapshot`**, a pre-release for the `-dev` series.
 
-Each builds a **14-variant matrix** in parallel (Windows SDL1/2/3 × x64/i686,
-Linux SDL1/2/3 × x64/i686, macOS SDL3 arm64, and the bootable multi-arch Linux
-ISO), sharing one pipeline (`.github/actions/build-variant`) so the two
-workflows can't drift. The **publish** job groups the per-variant artifacts
-into four release zips, one per format:
+Both workflows share the same composite pipeline
+(`.github/actions/build-variant`) so they stay in sync. Each target packages
+its own release zip (`minicraft_<v>_<target>.zip`):
 
 ```
-minicraft_<v>_exe.zip   the Windows .exe
-minicraft_<v>_elf.zip   the Linux .elf
-minicraft_<v>_app.zip   the macOS .app
-minicraft_<v>_iso.zip   the bootable multi-arch Linux ISO
+minicraft_<v>_win-x64.zip     Windows x86_64 (UCRT64, SDL3)
+minicraft_<v>_win-x86.zip     Windows i686   (MINGW32, SDL3)
+minicraft_<v>_mac-arm64.zip   macOS Apple Silicon (SDL3 .app bundle)
+minicraft_<v>_linux-x64.zip   Linux x86_64   (SDL3, framebuffer)
+minicraft_<v>_linux-x86.zip   Linux i686     (SDL3, framebuffer)
+minicraft_<v>_iso-any.zip     Bootable multi-arch Linux ISO (BIOS+UEFI, i686+x86_64)
 ```
+
+In **Test build mode**, the `publish` job verifies every `.zip` archive with
+`unzip -t` and uploads them as a workflow artifact (7-day retention) instead
+of publishing a release.
 
 ---
 

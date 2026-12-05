@@ -24,7 +24,7 @@ MINOR   := $(shell sed -n 's/^#define MINOR[[:space:]]*\([0-9]*\).*/\1/p' $(ROOT
 PATCH   := $(shell sed -n 's/^#define PATCH[[:space:]]*\([0-9]*\).*/\1/p' $(ROOT)/source/version.h)
 VERSION := $(MAJOR).$(MINOR).$(PATCH)
 
-ZTAG     := iso
+ZTAG     := iso-any
 BUILDDIR := $(ROOT)/build/bare
 DISTDIR  := $(ROOT)/dist/bare
 PLATDIR  := $(DISTDIR)
@@ -205,6 +205,7 @@ iso: kernels initramfs
 
 zip:
 	@if [ -f $(ISO) ]; then \
+	    if [ -f $(ROOT)/LICENSE ]; then cp $(ROOT)/LICENSE $(PLATDIR)/LICENSE; fi; \
 	    $(PYTHON) $(ROOT)/config/mkzip.py $(PLATDIR) $(ROOT)/dist/$(ZIPNAME) \
 	        minicraft_$(VERSION)_$(ZTAG); \
 	else \

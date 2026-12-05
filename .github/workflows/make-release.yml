@@ -1,26 +1,28 @@
 # ============================================================================
 #  Make release
 # ============================================================================
-#  Builds every release artifact from the current HEAD and publishes a
-#  stable GitHub release.
+#  Builds every release target from the current HEAD and publishes a stable
+#  GitHub release (or runs in "Test build mode" to validate builds and zip
+#  packaging without creating a tag or GitHub Release).
 #
-#  Usage:    "Run workflow" > Make release > version = v1.1.1
-#            (must match source/version.h - the prepare job enforces it)
+#  Usage:    "Run workflow" > Make release > version = v1.1.2
+#            (must match source/version.h - the prepare job enforces it;
+#            enable "Test build mode" to test builds/zips safely without
+#            publishing a release or failing on an existing tag).
 #
 #  Pipeline:
 #    prepare  validate the tag, generate the cumulative changelog
-#    build    the 14 variants in parallel - one job per platform/arch/backend
-#    publish  collect the artifacts and publish the tagged release
+#    build    the target matrix in parallel - one job per <os>-<arch>
+#    publish  verify the packaged zips and publish the release (or upload
+#             them as a workflow artifact in test build mode)
 #
-#  Artifacts (14):
-#    Windows   SDL1/2/3 x x64 (UCRT64)      + SDL1/2/3 x i686 (MINGW32)
-#    Linux     SDL1/2/3 x x64               + SDL1/2/3 x i686
-#    macOS     SDL3     x arm64 (Homebrew, .app bundle)
-#    Bare/ISO  hybrid multi-arch Linux ISO (Limine, BIOS + UEFI, i686 + x86_64)
-#
-#  The publish job groups those into four release zips (one per format):
-#    minicraft_<v>_exe.zip  minicraft_<v>_elf.zip
-#    minicraft_<v>_app.zip  minicraft_<v>_iso.zip
+#  Release zips (one per target: minicraft_<v>_<target>.zip):
+#    Windows   minicraft_<v>_win-x64.zip     (UCRT64, SDL3)
+#              minicraft_<v>_win-x86.zip     (MINGW32, SDL3)
+#    macOS     minicraft_<v>_mac-arm64.zip   (Apple Silicon, SDL3 .app)
+#    Linux     minicraft_<v>_linux-x64.zip   (x86_64, SDL3, framebuffer)
+#              minicraft_<v>_linux-x86.zip   (i686,   SDL3, framebuffer)
+#    Bare/ISO  minicraft_<v>_iso-any.zip     (Limine BIOS+UEFI, i686+x86_64)
 #
 #  Speed and reuse across runs (details in .github/actions/build-variant):
 #    * the MSYS2 environments and the SDL source builds are cached, so a
@@ -38,20 +40,22 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Stable version (vX.Y.Z, e.g. v1.0.0)"
+        description: "Stable version (vX.Y.Z, e.g. v1.1.2)"
         required: true
         type: string
+      test_build:
+        description: "Test build mode (verify builds & packaging without creating a GitHub Release or tag)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
 concurrency:
-  # One run per version at a time: re-dispatching the same version cancels the
-  # in-flight run (its publish would otherwise race the new one for the same
-  # tag). Workflow-level concurrency takes a SINGLE group - a string or a
-  # {group, cancel-in-progress} object, not a list - so this replaces the
-  # earlier two-group array.
-  group: make-release-${{ inputs.version }}
+  # One run per version at a time (separate group for test builds so a test
+  # run never cancels a real release).
+  group: make-release-${{ inputs.test_build && 'test-' || '' }}${{ inputs.version }}
   cancel-in-progress: true
 
 jobs:
@@ -71,19 +75,24 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
+          TEST_BUILD: ${{ inputs.test_build }}
         run: |
           set -euo pipefail
 
           # --- 1. Format: vX.Y.Z ----------------------------------------------
           if ! printf '%s\n' "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::Invalid version '$VERSION' - expected vX.Y.Z (e.g. v1.0.0)"
+            echo "::error::Invalid version '$VERSION' - expected vX.Y.Z (e.g. v1.1.2)"
             exit 1
           fi
 
-          # --- 2. Duplicate tag ----------------------------------------------
+          # --- 2. Duplicate tag (skipped in test build mode) ------------------
           if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
-            echo "::error::Tag $VERSION already exists"
-            exit 1
+            if [ "$TEST_BUILD" = "true" ]; then
+              echo "::notice::Test build mode: tag $VERSION already exists (continuing without publishing)"
+            else
+              echo "::error::Tag $VERSION already exists"
+              exit 1
+            fi
           fi
 
           # --- 3. Version must match source/version.h -------------------------
@@ -92,8 +101,12 @@ jobs:
             -e 's/^#define MINOR \([0-9][0-9]*\).*/\1./p' \
             -e 's/^#define PATCH \([0-9][0-9]*\).*/\1/p' source/version.h | tr -d '\n')"
           if [ "v$HVER" != "$VERSION" ]; then
-            echo "::error::$VERSION does not match source/version.h (v$HVER) - bump the header first"
-            exit 1
+            if [ "$TEST_BUILD" = "true" ]; then
+              echo "::warning::Test build mode: $VERSION does not match source/version.h (v$HVER)"
+            else
+              echo "::error::$VERSION does not match source/version.h (v$HVER) - bump the header first"
+              exit 1
+            fi
           fi
 
           # --- 4. Changelog start point --------------------------------------
@@ -164,7 +177,11 @@ jobs:
           } > changelog.md
 
           echo "file_version=${VERSION#v}" >> "$GITHUB_OUTPUT"
-          echo "Release $VERSION - changelog from ${PREV:-<root>}, $count commits, ${#DEVS[@]} pre-releases" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$TEST_BUILD" = "true" ]; then
+            echo "**TEST BUILD MODE** ($VERSION) — builds and zip packaging will run, but no GitHub Release or tag will be created." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Release $VERSION - changelog from ${PREV:-<root>}, $count commits, ${#DEVS[@]} pre-releases" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -172,193 +189,78 @@ jobs:
           path: changelog.md
 
   build:
-    name: Build ${{ matrix.backend }}-${{ matrix.arch }} (${{ matrix.os_name }})
+    name: Build ${{ matrix.pkg_tag }} (${{ matrix.os_name }})
     needs: prepare
     runs-on: ${{ matrix.os }}
-    # The i686 Windows jobs compile SDL from source, the slowest step in the
-    # matrix (a no-op once the build cache is warm); a hard cap keeps a
-    # wedged job from holding the release for days.
+    # The i686 Windows job compiles SDL3 from source (a no-op once the build
+    # cache is warm); a hard cap keeps a wedged job from holding the workflow.
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          # ---- Windows (MSYS2/MinGW, static exe, with sound) ----------------
-          # The 64-bit builds use UCRT64: MSYS2 deprecated MINGW64 in March
-          # 2026 and has started dropping its leaf packages in regular
-          # updates. UCRT64 is the officially recommended migration target
-          # and still packages SDL2 and SDL3, so those two use it.
-          # SDL 1.2 is built from the official source tarball in both
-          # environments (sdl_source_tarball): the 32-bit SDL packages are
-          # gone from the repositories (32-bit environments are being phased
-          # out), and the remaining 1.2 binaries predate the current
-          # toolchain. The step installs the result into $MINGW_PREFIX, where
-          # the Makefile's detection finds it; SDL2 and SDL3 on MINGW32
-          # likewise build from source via CMake (sdl_source_ref).
+          # ---- Windows (SDL3 only, static exe with sound) -------------------
+          # 64-bit uses MSYS2 UCRT64 (the officially recommended MSYS2 target
+          # that packages SDL3). 32-bit uses MINGW32 and builds SDL3 from
+          # source via CMake (cached across runs).
           - os: windows-latest
             os_name: Windows
             kind: msys2
-            msystem: UCRT64
-            packages: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-SDL2
-            cc: gcc
-            make_args: ""
-            backend: SDL2
-            arch: x64
-            ext: exe
-          - os: windows-latest
-            os_name: Windows
-            kind: msys2
-            msystem: UCRT64
-            packages: mingw-w64-ucrt-x86_64-gcc
-            cc: gcc
-            make_args: SDL=1
-            backend: SDL1
-            arch: x64
-            ext: exe
-            sdl_source_tarball: SDL-1.2.15.tar.gz
-          - os: windows-latest
-            os_name: Windows
-            kind: msys2
+            pkg_tag: win-x64
             msystem: UCRT64
             packages: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-sdl3
             cc: gcc
             make_args: SDL=3
-            backend: SDL3
-            arch: x64
-            ext: exe
           - os: windows-latest
             os_name: Windows
             kind: msys2
+            pkg_tag: win-x86
             msystem: MINGW32
             packages: mingw-w64-i686-gcc mingw-w64-i686-cmake
             cc: gcc
             make_args: SDL=3
-            backend: SDL3
-            arch: i686
-            ext: exe
             sdl_source_ref: release-3.4.20
-          - os: windows-latest
-            os_name: Windows
-            kind: msys2
-            msystem: MINGW32
-            packages: mingw-w64-i686-gcc mingw-w64-i686-cmake
-            cc: gcc
-            make_args: ""
-            backend: SDL2
-            arch: i686
-            ext: exe
-            sdl_source_ref: release-2.32.10
-          - os: windows-latest
-            os_name: Windows
-            kind: msys2
-            msystem: MINGW32
-            packages: mingw-w64-i686-gcc
-            cc: gcc
-            make_args: SDL=1
-            backend: SDL1
-            arch: i686
-            ext: exe
-            sdl_source_tarball: SDL-1.2.15.tar.gz
-          # ---- Linux (framebuffer builds: fbcon for SDL1, KMSDRM for SDL2) --
-          # Pinned to 24.04 on purpose: in November 2026 the ubuntu-latest
-          # label moved to 26.04, where SDL2 is the sdl2-compat shim (an
-          # SDL3 wrapper) and the default compiler is gcc 15 - the 32-bit
-          # sysroot build broke under that combination. 24.04 is the last
-          # image that ships classic SDL2, and it is the environment these
-          # jobs are verified green in.
-          - os: ubuntu-24.04
-            os_name: Linux
-            kind: apt
-            apt: libsdl2-dev
-            cc: gcc
-            make_args: FB=1
-            backend: SDL2
-            arch: x64
-            ext: elf
-          - os: ubuntu-24.04
-            os_name: Linux
-            kind: apt
-            apt: libsdl1.2-dev
-            cc: gcc
-            make_args: SDL=1 FB=1
-            backend: SDL1
-            arch: x64
-            ext: elf
-          - os: ubuntu-24.04
-            os_name: Linux
-            kind: sysroot
-            debs: libsdl2-dev libsdl2-2.0-0
-            cc: gcc -m32
-            make_args: FB=1
-            backend: SDL2
-            arch: i686
-            ext: elf
-          # ---- Linux SDL3 ----------------------------------------------------
-          # Ubuntu only packages libsdl3-dev from 25.10 (questing) onwards, so
-          # these two run on a newer image than the SDL1/SDL2 jobs. The build
-          # is pinned with SDL=3 on purpose: the Makefile stops with an error
-          # if the library is missing instead of quietly falling back to SDL2
-          # and shipping a binary labelled SDL3.
-          - os: ubuntu-26.04
-            os_name: Linux
-            kind: apt
-            apt: libsdl3-dev
-            cc: gcc
-            make_args: SDL=3 FB=1
-            backend: SDL3
-            arch: x64
-            ext: elf
-          - os: ubuntu-26.04
-            os_name: Linux
-            kind: sysroot
-            debs: libsdl3-dev libsdl3-0
-            cc: gcc -m32
-            make_args: SDL=3 FB=1
-            backend: SDL3
-            arch: i686
-            ext: elf
-          # Pinned to 24.04 like the other SDL1/SDL2 Linux jobs (see above).
-          - os: ubuntu-24.04
-            os_name: Linux
-            kind: sysroot
-            debs: libsdl1.2-dev libsdl1.2debian libsdl2-2.0-0
-            cc: gcc -m32
-            make_args: SDL=1 FB=1
-            backend: SDL1
-            arch: i686
-            ext: elf
-          # ---- macOS (Homebrew SDL3, app bundle) -----------------------------
-          # macOS has no apt; Homebrew provides pkg-config (pkgconf) and SDL3.
-          # Only SDL3 is tested here: SDL 1.2 is only available as the
-          # sdl12-compat shim (an SDL3 wrapper), and the three-version matrix
-          # is already covered on Linux and Windows.
-          # macos-latest is Apple Silicon (arm64), so arch is arm64.
+
+          # ---- macOS (SDL3 only, .app bundle) -------------------------------
+          # macos-latest is Apple Silicon (arm64); Homebrew provides pkgconf
+          # and SDL3.
           - os: macos-latest
             os_name: macOS
             kind: brew
+            pkg_tag: mac-arm64
             cc: cc
             make_args: SDL=3
-            backend: SDL3
-            arch: arm64
-            ext: zip
+
+          # ---- Linux (SDL3 only, framebuffer builds) ------------------------
+          # Ubuntu packages libsdl3-dev from 25.10 onwards, so these run on
+          # ubuntu-26.04 with SDL=3 pinned explicitly.
+          - os: ubuntu-26.04
+            os_name: Linux
+            kind: apt
+            pkg_tag: linux-x64
+            apt: libsdl3-dev
+            cc: gcc
+            make_args: SDL=3 FB=1
+          - os: ubuntu-26.04
+            os_name: Linux
+            kind: sysroot
+            pkg_tag: linux-x86
+            debs: libsdl3-dev libsdl3-0
+            cc: gcc -m32
+            make_args: SDL=3 FB=1
+
           # ---- Bare / ISO (hybrid multi-arch Linux ISO) ---------------------
           # config/bare/build.py builds a hybrid Limine ISO (BIOS + UEFI x64 +
           # UEFI IA-32, CD + USB) carrying two minimal Linux kernels (x86_64
           # and i686) and one shared initramfs with a 32-bit static /init plus
           # both static game binaries (minicraft-x86_64 and minicraft-i686).
-          # It self-provisions Limine, the kernel source, and static ALSA +
-          # static SDL2 (Linux framebuffer + ALSA) for both architectures; the
-          # apt line adds the host build deps (gcc-multilib for 32-bit static
-          # builds, autotools for alsa-lib, kernel tooling, xorriso).
           - os: ubuntu-24.04
             os_name: Linux
             kind: bare
+            pkg_tag: iso-any
             apt: gcc gcc-multilib make autoconf automake libtool pkg-config xorriso flex bison libelf-dev bc
             cc: gcc
             make_args: ""
-            backend: iso
-            arch: linux
-            ext: iso
     steps:
       # The composite action below is resolved from the workspace, so the
       # source must be checked out in THIS job: every job starts on an empty
@@ -370,21 +272,19 @@ jobs:
         uses: ./.github/actions/build-variant
         with:
           kind: ${{ matrix.kind }}
+          pkg_tag: ${{ matrix.pkg_tag }}
           msystem: ${{ matrix.msystem }}
           packages: ${{ matrix.packages }}
           apt: ${{ matrix.apt }}
           debs: ${{ matrix.debs }}
           cc: ${{ matrix.cc }}
           make_args: ${{ matrix.make_args }}
-          backend: ${{ matrix.backend }}
-          arch: ${{ matrix.arch }}
-          ext: ${{ matrix.ext }}
           sdl_source_ref: ${{ matrix.sdl_source_ref }}
           sdl_source_tarball: ${{ matrix.sdl_source_tarball }}
           file_version: ${{ needs.prepare.outputs.file_version }}
 
   publish:
-    name: Publish release
+    name: ${{ inputs.test_build && 'Verify test build zips' || 'Publish release' }}
     needs: [prepare, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -392,7 +292,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: minicraft_*
-          path: dist
+          path: dist/grouped
           merge-multiple: true
 
       - uses: actions/download-artifact@v4
@@ -400,40 +300,51 @@ jobs:
           name: changelog
           path: meta
 
-      # The per-variant artifacts arrive as loose binaries (.exe/.elf), the
-      # macOS .app (already a .zip) and the bootable Linux .iso. Group them into
-      # the four release zips the plan defines - one per format - so the
-      # release's asset list stays a stable four zips instead of growing with
-      # every matrix row. Empty groups (e.g. a partial run) are skipped, not
-      # shipped as empty zips.
-      - name: Group artifacts into per-format zips
+      - name: Verify packaged zips
         shell: bash
+        env:
+          TEST_BUILD: ${{ inputs.test_build }}
         run: |
           set -euo pipefail
-          V="${{ needs.prepare.outputs.file_version }}"
-          cd dist
-          mkdir -p grouped
-          if compgen -G '*.exe' >/dev/null; then
-            zip -q "grouped/minicraft_${V}_exe.zip" *.exe
+          shopt -s nullglob
+          zips=(dist/grouped/*.zip)
+          if [ "${#zips[@]}" -eq 0 ]; then
+            echo "::error::No packaged .zip files were produced by the build jobs"
+            exit 1
           fi
-          if compgen -G '*.elf' >/dev/null; then
-            zip -q "grouped/minicraft_${V}_elf.zip" *.elf
-          fi
-          # The macOS row ships Minicraft.app as a .zip - that is the app zip.
-          if compgen -G '*.zip' >/dev/null; then
-            cp *.zip "grouped/minicraft_${V}_app.zip"
-          fi
-          # The bare row ships the hybrid multi-arch Linux ISO.
-          iso_files="$(ls *.iso 2>/dev/null || true)"
-          if [ -n "$iso_files" ]; then
-            zip -q "grouped/minicraft_${V}_iso.zip" $iso_files
-          fi
-          echo "release zips:"; ls -1 grouped/
+          {
+            if [ "$TEST_BUILD" = "true" ]; then
+              echo "## Test build packaged zips (no release published)"
+            else
+              echo "## Release zips"
+            fi
+            echo
+            echo "| Zip | Size |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: softprops/action-gh-release@v2
+          for z in "${zips[@]}"; do
+            echo "=== Testing $z ==="
+            unzip -tqq "$z"
+            unzip -l "$z"
+            size="$(du -h "$z" | cut -f1)"
+            echo "| \`$(basename "$z")\` | $size |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Upload test build zips artifact
+        if: ${{ inputs.test_build }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-release-zips-${{ needs.prepare.outputs.file_version }}
+          path: dist/grouped/*.zip
+          retention-days: 7
+
+      - name: Publish GitHub Release
+        if: ${{ !inputs.test_build }}
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.version }}
           name: ${{ inputs.version }}
           body_path: meta/changelog.md
           fail_on_unmatched_files: true
-          files: dist/grouped/*
+          files: dist/grouped/*.zip

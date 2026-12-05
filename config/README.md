@@ -5,17 +5,17 @@ Each platform lives in its own folder, wired to the top-level Makefile:
 ```
 make            classic single-variant build (this machine, scripts/minicraft.mk)
 make run        build for THIS machine (provisioning what is missing) and run
-make linux      every Linux variant    -> dist/minicraft_<v>_elf.zip
-make win        every Windows variant  -> dist/minicraft_<v>_exe.zip
-make mac        every macOS variant    -> dist/minicraft_<v>_app.zip
-make bare       bootable Linux ISO     -> dist/minicraft_<v>_iso.zip
+make linux      every Linux target     -> dist/minicraft_<v>_linux-*.zip
+make win        every Windows target   -> dist/minicraft_<v>_win-*.zip
+make mac        every macOS target     -> dist/minicraft_<v>_mac-*.zip
+make bare       bootable Linux ISO     -> dist/minicraft_<v>_iso-any.zip
 make clean      wipe build/ dist/ local/ and stray objects
 ```
 
 Engine options pass through in `EXTRA`:
 
 ```
-make linux EXTRA=--variants=glibc-sdl2
+make linux EXTRA=--variants=linux-x64
 make bare  EXTRA=--run --keep-local
 ```
 
@@ -38,8 +38,8 @@ make bare  EXTRA=--run --keep-local
    platform **`Makefile`** compiles the variants through the root engine
    (`scripts/minicraft.mk`), each with its own object tree
    (`build/<platform>/<variant>/`) and binary (`dist/<platform>/<variant>/`).
-5. `config/mkzip.py` packs `dist/<platform>/` (binaries + `BUILD_INFO.txt`)
-   into **`dist/minicraft_<v>_<tag>.zip`**.
+5. `config/mkzip.py` packs each built `dist/<platform>/<variant>/` (binary +
+   `LICENSE` + `BUILD_INFO.txt`) into **`dist/minicraft_<v>_<variant>.zip`**.
 6. **`local/` is deleted** afterwards, so the tree ends up exactly as
    clean as it started (`--keep-local` keeps the SDL builds for the next
    run).
