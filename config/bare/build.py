@@ -442,6 +442,13 @@ def build_sdl2_static(prefix, cc_cmd, arch, alsa_prefix):
         "CPPFLAGS=-I" + os.path.join(alsa_prefix, "include"),
         "LDFLAGS=-L" + os.path.join(alsa_prefix, "lib"),
     ]
+    if arch == "i686":
+        # Work around glibc 2.38/2.39 i386 bug (Ubuntu 24.04 Noble LP#2036283,
+        # Debian #1070872): libm.a omitted fmod/fmodf while libm.so still
+        # exports them, so configure detects HAVE_FMOD/HAVE_FMODF dynamically
+        # and the final `-static` link fails. Force SDL2's built-in
+        # SDL_uclibc_fmod fallback instead.
+        cfg += ["ac_cv_func_fmod=no", "ac_cv_func_fmodf=no"]
     info("building static SDL2 (%s: framebuffer + ALSA) into %s ..."
          % (arch, os.path.relpath(prefix, ROOT)))
     if not run_ok(cfg, env=env, cwd=build):

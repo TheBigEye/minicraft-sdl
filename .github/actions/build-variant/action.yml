@@ -343,8 +343,14 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        cp "dist/bare/minicraft-${{ inputs.file_version }}-linux.iso" \
-           "minicraft_${{ inputs.file_version }}_linux.iso"
+        shopt -s nullglob
+        isos=(dist/bare/minicraft-*-linux.iso)
+        if [ "${#isos[@]}" -ne 1 ]; then
+          echo "::error::Expected 1 ISO in dist/bare/minicraft-*-linux.iso, found ${#isos[@]}"
+          ls -la dist/bare || true
+          exit 1
+        fi
+        cp "${isos[0]}" "minicraft_${{ inputs.file_version }}_linux.iso"
 
     # Skipped on macOS (ships a .app bundle) and on bare (ships the .iso).
     - name: Rename binary
