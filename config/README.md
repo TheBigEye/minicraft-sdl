@@ -8,6 +8,9 @@ make run        build for THIS machine (provisioning what is missing) and run
 make linux      every Linux target     -> dist/minicraft_<v>_linux-*.zip
 make win        every Windows target   -> dist/minicraft_<v>_win-*.zip
 make mac        every macOS target     -> dist/minicraft_<v>_mac-*.zip
+make freebsd    FreeBSD host target    -> dist/minicraft_<v>_freebsd-*.zip
+make openbsd    OpenBSD host target    -> dist/minicraft_<v>_openbsd-*.zip
+make netbsd     NetBSD host target     -> dist/minicraft_<v>_netbsd-*.zip
 make bare       bootable Linux ISO     -> dist/minicraft_<v>_iso-any.zip
 make clean      wipe build/ dist/ local/ and stray objects
 ```
@@ -52,4 +55,4 @@ make bare  EXTRA=--run --keep-local
 | `build.py`            | `make run` dispatcher (picks the platform from the host) |
 | `platform.mk`         | skeleton shared by the platform Makefiles        |
 | `mkzip.py`            | deterministic stdlib zipping                     |
-| `win/ linux/ mac/ bare/` | one folder per platform: `build.py` + `Makefile` + `README.md` |
+| `win/ linux/ mac/ freebsd/ openbsd/ netbsd/ bare/` | one folder per platform: `build.py` + `Makefile` + `README.md` |

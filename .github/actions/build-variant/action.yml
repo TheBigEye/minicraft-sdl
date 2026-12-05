@@ -21,16 +21,19 @@
 #       path  sdl12        (SDL 1.2 tarball + configure build, MSYS2)
 #       path  sdl-install  (static libSDL3.a + headers + sdl3.pc, macOS & Linux)
 #     Keys omit the release tag so every run reuses the previous SDL build.
+#   * BSD VM builds (FreeBSD, OpenBSD, NetBSD via vmactions/*-vm@v1) set
+#     cache-after-prepare: true so the prepared VM image with gmake and SDL3
+#     already installed is reused across runs.
 # ---------------------------------------------------------------------------
 name: Build variant
 description: Checkout, toolchain, SDL, game build, per-target zip packaging and artifact upload.
 
 inputs:
   kind:
-    description: Toolchain kind - msys2, linux-native, linux-cross, macos or bare (bootable Linux ISO).
+    description: Toolchain kind - msys2, linux-native, linux-cross, macos, freebsd, openbsd, netbsd or bare (bootable Linux ISO).
     required: true
   pkg_tag:
-    description: Release zip target tag (e.g. win-x64, win-x86, win-arm64, mac-arm64, mac-intel, linux-x64, linux-x86, linux-arm64, linux-armv7, linux-riscv64, iso-any).
+    description: Release zip target tag (e.g. win-x64, mac-arm64, linux-x64, freebsd-x64, openbsd-x64, netbsd-x64, iso-any).
     required: true
   msystem:
     description: MSYS2 subsystem (UCRT64, MINGW32, CLANGARM64, ...). Empty for non-MSYS2 rows.
@@ -46,6 +49,10 @@ inputs:
     default: ""
   linux_arch:
     description: Target Linux CPU architecture for linux-native / linux-cross (x86_64, i686, aarch64, armv7l, riscv64).
+    required: false
+    default: ""
+  bsd_arch:
+    description: Target BSD CPU architecture for freebsd / openbsd / netbsd (x86_64 or aarch64).
     required: false
     default: ""
   mac_arch:
@@ -553,6 +560,139 @@ runs:
       if: inputs.kind == 'bare'
       shell: bash
       run: python3 config/bare/build.py --no-zip
+
+    # ======================================================================
+    # BSD family builds (FreeBSD, OpenBSD, NetBSD via QEMU VMs)
+    # ======================================================================
+    # Each VM boots on ubuntu-24.04 (recommended by vmactions even for aarch64
+    # guests), installs gmake + SDL3 in `prepare` (cached across runs via
+    # cache-after-prepare: true), builds `./game` with `gmake`, cleans the
+    # intermediate `build/` objects before copyback, and copies `./game` back
+    # to the host runner for ELF verification and zip packaging.
+    - name: Build (FreeBSD VM)
+      if: inputs.kind == 'freebsd'
+      uses: vmactions/freebsd-vm@v1
+      with:
+        arch: ${{ inputs.bsd_arch }}
+        sync: tar
+        copyback: true
+        cache-after-prepare: true
+        prepare: |
+          set -eu
+          ASSUME_ALWAYS_YES=yes pkg install -y gmake pkgconf sdl3
+        run: |
+          set -eu
+          echo "FreeBSD: $(uname -a)"
+          echo "sdl3 cflags: $(pkg-config --cflags sdl3)"
+          echo "sdl3 libs:   $(pkg-config --libs sdl3)"
+          gmake CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(sysctl -n hw.ncpu)"
+          rm -rf build
+
+    - name: Build (OpenBSD VM)
+      if: inputs.kind == 'openbsd'
+      uses: vmactions/openbsd-vm@v1
+      with:
+        arch: ${{ inputs.bsd_arch }}
+        sync: tar
+        copyback: true
+        cache-after-prepare: true
+        prepare: |
+          set -eu
+          pkg_add -I gmake sdl3
+        run: |
+          set -eu
+          echo "OpenBSD: $(uname -a)"
+          echo "sdl3 cflags: $(pkg-config --cflags sdl3)"
+          echo "sdl3 libs:   $(pkg-config --libs sdl3)"
+          gmake CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(sysctl -n hw.ncpu)"
+          rm -rf build
+
+    - name: Build (NetBSD VM)
+      if: inputs.kind == 'netbsd'
+      uses: vmactions/netbsd-vm@v1
+      with:
+        arch: ${{ inputs.bsd_arch }}
+        sync: tar
+        copyback: true
+        cache-after-prepare: true
+        prepare: |
+          set -eu
+          /usr/sbin/pkg_add -uu gmake pkgconf SDL3
+        run: |
+          set -eu
+          export PATH="/usr/pkg/bin:$PATH"
+          echo "NetBSD: $(uname -a)"
+          echo "sdl3 cflags: $(pkg-config --cflags sdl3)"
+          echo "sdl3 libs:   $(pkg-config --libs sdl3)"
+          gmake CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(sysctl -n hw.ncpu)"
+          rm -rf build
+
+    # Verify the ELF architecture, OS identification and SDL3 linkage on the
+    # host runner after the BSD VM copies `./game` back.
+    - name: Verify BSD binary
+      if: inputs.kind == 'freebsd' || inputs.kind == 'openbsd' || inputs.kind == 'netbsd'
+      shell: bash
+      env:
+        KIND: ${{ inputs.kind }}
+        BSD_ARCH: ${{ inputs.bsd_arch }}
+      run: |
+        set -euo pipefail
+        if [ ! -f game ]; then
+          echo "::error::Expected ./game after ${KIND} VM build, but file is missing"
+          exit 1
+        fi
+        chmod +x game
+
+        ELF_CLASS="$(readelf -h game | awk -F: '/Class:/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2 }')"
+        ELF_MACHINE="$(readelf -h game | awk -F: '/Machine:/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2 }')"
+        ELF_OSABI="$(readelf -h game | awk -F: '/OS\/ABI:/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2 }')"
+        echo "ELF Class:   ${ELF_CLASS}"
+        echo "ELF Machine: ${ELF_MACHINE} (expected arch: ${BSD_ARCH})"
+        echo "ELF OS/ABI:  ${ELF_OSABI}"
+
+        case "$BSD_ARCH" in
+          x86_64)  EXP_CLASS="ELF64"; EXP_MACHINE="Advanced Micro Devices X86-64" ;;
+          aarch64) EXP_CLASS="ELF64"; EXP_MACHINE="AArch64" ;;
+          *)
+            echo "::error::Unknown bsd_arch '${BSD_ARCH}'"
+            exit 1
+            ;;
+        esac
+
+        if [ "$ELF_CLASS" != "$EXP_CLASS" ] || [ "$ELF_MACHINE" != "$EXP_MACHINE" ]; then
+          echo "::error::Expected ${EXP_CLASS} / ${EXP_MACHINE}, got ${ELF_CLASS} / ${ELF_MACHINE}"
+          exit 1
+        fi
+
+        ELF_NOTES="$(readelf -n game 2>/dev/null || true)"
+        case "$KIND" in
+          freebsd)
+            if ! printf '%s\n%s\n' "$ELF_OSABI" "$ELF_NOTES" | grep -qi 'FreeBSD'; then
+              echo "::error::Binary does not carry FreeBSD ELF OS/ABI or note!"
+              exit 1
+            fi
+            ;;
+          openbsd)
+            if ! printf '%s\n%s\n' "$ELF_OSABI" "$ELF_NOTES" | grep -qi 'OpenBSD'; then
+              echo "::error::Binary does not carry OpenBSD ELF note!"
+              exit 1
+            fi
+            ;;
+          netbsd)
+            if ! printf '%s\n%s\n' "$ELF_OSABI" "$ELF_NOTES" | grep -qi 'NetBSD'; then
+              echo "::error::Binary does not carry NetBSD ELF note!"
+              exit 1
+            fi
+            ;;
+        esac
+
+        echo "Dynamic dependencies (DT_NEEDED):"
+        NEEDED="$(readelf -d game | awk '/\(NEEDED\)/ { gsub(/[\[\]]/, "", $5); print $5 }')"
+        printf '%s\n' "$NEEDED"
+        if ! printf '%s\n' "$NEEDED" | grep -q '^libSDL3\.so'; then
+          echo "::error::Expected ${KIND} binary to link libSDL3.so!"
+          exit 1
+        fi
 
     # ======================================================================
     # Packaging (one zip per target: minicraft_<v>_<pkg_tag>.zip)

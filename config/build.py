@@ -3,9 +3,12 @@
 # build.py -- "make run": build for the CURRENT machine and run the game.
 #
 # Picks the platform from the host family and forwards to its orchestrator:
-#   linux  -> config/linux/build.py
-#   darwin -> config/mac/build.py
-#   msys2  -> config/win/build.py
+#   linux   -> config/linux/build.py
+#   darwin  -> config/mac/build.py
+#   msys2   -> config/win/build.py
+#   freebsd -> config/freebsd/build.py
+#   openbsd -> config/openbsd/build.py
+#   netbsd  -> config/netbsd/build.py
 # All engine options pass through unchanged (--variants, --keep-local, ...).
 # =============================================================================
 
@@ -19,11 +22,19 @@ sys.path.insert(0, HERE)
 from engine import Host, die  # noqa: E402
 
 host = Host.detect()
-target = {"linux": "linux", "darwin": "mac", "msys2": "win"}.get(host.family)
+target = {
+    "linux": "linux",
+    "darwin": "mac",
+    "msys2": "win",
+    "freebsd": "freebsd",
+    "openbsd": "openbsd",
+    "netbsd": "netbsd",
+}.get(host.family)
 
 if target is None:
-    die("cannot auto-pick a platform for host %s -- use 'make linux|win|mac' "
-        "from the machine that builds it." % host.family)
+    die("cannot auto-pick a platform for host %s -- use "
+        "'make linux|win|mac|freebsd|openbsd|netbsd' from the machine that builds it."
+        % host.family)
 
 rc = subprocess.call([sys.executable, os.path.join(HERE, target, "build.py")]
                      + ["--run"] + sys.argv[1:])

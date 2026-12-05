@@ -19,6 +19,9 @@ The build needs **one** of SDL 1.2, SDL2 or SDL3. Which one is picked is describ
 |---|---|
 | Debian/Ubuntu | `build-essential`, `libsdl3-dev` (or `libsdl2-dev`, or `libsdl1.2-dev`). Note `libsdl3-dev` only exists from Ubuntu 25.10 onwards. |
 | Fedora | `gcc`, `make`, `SDL3-devel` |
+| FreeBSD | `pkg install gmake pkgconf sdl3` (build with `gmake CC=cc SDL=3`) |
+| OpenBSD | `pkg_add gmake sdl3` (build with `gmake CC=cc SDL=3`) |
+| NetBSD | `pkg_add -uu gmake pkgconf SDL3` (build with `gmake CC=cc SDL=3`, `/usr/pkg/bin` in `PATH`) |
 | macOS (Homebrew) | Xcode command line tools (Apple clang, `make`), then `brew install pkgconf sdl3`. Homebrew does not package SDL 1.2, so SDL3 is the supported flavor on macOS. |
 | Windows x64 (MSYS2 UCRT64) | `mingw-w64-ucrt-x86_64-gcc`, `make`, `mingw-w64-ucrt-x86_64-sdl3` |
 | Windows x86 (MSYS2 MINGW32) | `mingw-w64-i686-gcc`, `make`, `mingw-w64-i686-cmake` (MSYS2 has no 32-bit SDL3 package, so SDL3 on i686 Windows is built from source) |
@@ -231,6 +234,11 @@ minicraft_<v>_linux-x86.zip     Linux i686    (static SDL3, framebuffer)
 minicraft_<v>_linux-arm64.zip   Linux ARM64   (static SDL3, framebuffer)
 minicraft_<v>_linux-armv7.zip   Linux ARMv7   (static SDL3, framebuffer)
 minicraft_<v>_linux-riscv64.zip Linux RISC-V  (static SDL3, framebuffer)
+minicraft_<v>_freebsd-x64.zip   FreeBSD x86_64 (SDL3)
+minicraft_<v>_freebsd-arm64.zip FreeBSD ARM64  (SDL3)
+minicraft_<v>_openbsd-x64.zip   OpenBSD x86_64 (SDL3)
+minicraft_<v>_openbsd-arm64.zip OpenBSD ARM64  (SDL3)
+minicraft_<v>_netbsd-x64.zip    NetBSD x86_64  (SDL3)
 minicraft_<v>_iso-any.zip       Bootable multi-arch Linux ISO (BIOS+UEFI, i686+x86_64)
 ```
 

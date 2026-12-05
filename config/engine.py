@@ -84,10 +84,18 @@ def ncpu():
 # host detection
 # -----------------------------------------------------------------------------
 
+def gnu_make(host):
+    """GNU Make executable for this host (BSD systems ship BSD make as 'make'
+    and install GNU Make as 'gmake')."""
+    if host.family in ("freebsd", "openbsd", "netbsd"):
+        return "gmake" if has("gmake") else ""
+    return "make" if has("make") else ""
+
+
 class Host:
     def __init__(self, family, arch, msystem=""):
-        self.family = family      # linux | msys2 | windows | darwin
-        self.arch = arch          # x64 | i686 | arm64
+        self.family = family      # linux | msys2 | windows | darwin | freebsd | openbsd | netbsd
+        self.arch = arch          # x64 | i686 | arm64 | arm | riscv64
         self.msystem = msystem    # UCRT64 / MINGW32 / ... (MSYS2 only)
 
     @classmethod
@@ -100,6 +108,12 @@ class Host:
             family = "linux"
         elif uname == "Darwin":
             family = "darwin"
+        elif uname == "FreeBSD":
+            family = "freebsd"
+        elif uname == "OpenBSD":
+            family = "openbsd"
+        elif uname == "NetBSD":
+            family = "netbsd"
         elif uname == "Windows":
             family = "windows"
         else:
@@ -279,15 +293,25 @@ def cc_triple(cc_args):
 
 
 def sdl_system_found(cc_args, ver):
-    """True when the compiler `cc_args` can already find SDL `ver`'s header
-    on its own search paths. The compiler is the authority: it decides for
-    host and cross toolchains alike (a host-side pkg-config would report the
-    host's SDL for a cross compiler, which is the wrong answer)."""
+    """True when the compiler `cc_args` can find SDL `ver`'s header on its
+    own search paths (or via system pkg-config for native toolchains, which is
+    needed on BSDs where packages live in /usr/local or /usr/pkg)."""
     os.makedirs(os.path.join(LOCAL, "probe"), exist_ok=True)
     fn = os.path.join(LOCAL, "probe", "probe_sdl.c")
     with open(fn, "w") as f:
         f.write("#include <%s>\nint main(void){return 0;}\n" % SDL[ver]["header"])
-    r = subprocess.run(cc_args + ["-E", fn],
+    cflags = []
+    triple = cc_triple(cc_args)
+    if ("mingw" not in triple) and ("windows" not in triple):
+        pc = SDL[ver]["pc"]
+        if has("pkg-config") and subprocess.call(
+                ["pkg-config", "--exists", pc],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+            cflags = subprocess.run(
+                ["pkg-config", "--cflags", pc],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+            ).stdout.decode(errors="ignore").split()
+    r = subprocess.run(cc_args + cflags + ["-E", fn],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         os.remove(fn)
@@ -857,7 +881,10 @@ def engine_main(plat, argv):
             "      Use a machine of one of those families, or the CI."
             % (plat.name, ", ".join(plat.hosts), host.family))
 
-    if not has("make"):
+    mk = gnu_make(host)
+    if not mk:
+        if host.family in ("freebsd", "openbsd", "netbsd"):
+            die("gmake not found in PATH (install GNU Make with your package manager).")
         die("make not found in PATH (install it with your package manager).")
     if not has("python3") and not has("python"):
         die("python3 not found in PATH (needed for asset packing and zips).")
@@ -925,15 +952,14 @@ def engine_main(plat, argv):
     # (V_<id>_PC / V_<id>_BIN) so multi-arch builds never mix pkg-config dirs.
     env = dict(os.environ)
     mkenv = ["NOZIP=1"] if args.no_zip else []
-    if not run_ok(["make", "-C", os.path.join(ROOT, "config", plat.name)] + mkenv,
+    if not run_ok([mk, "-C", os.path.join(ROOT, "config", plat.name)] + mkenv,
                   env=env):
-        die("make failed for platform " + plat.name)
+        die("%s failed for platform %s" % (mk, plat.name))
 
     # -- run -----------------------------------------------------------------
     if args.run:
-        rc = run_ok(["make", "-C", os.path.join(ROOT, "config", plat.name), "run"],
-                    env=env)
-        if rc != 0:
+        if not run_ok([mk, "-C", os.path.join(ROOT, "config", plat.name), "run"],
+                      env=env):
             die("run failed")
 
     # -- cleanup ---------------------------------------------------------------

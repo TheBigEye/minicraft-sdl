@@ -27,6 +27,11 @@
 #              minicraft_<v>_linux-arm64.zip   (aarch64, static SDL3, FB=1)
 #              minicraft_<v>_linux-armv7.zip   (armv7hf, static SDL3, FB=1)
 #              minicraft_<v>_linux-riscv64.zip (riscv64, static SDL3, FB=1)
+#    FreeBSD   minicraft_<v>_freebsd-x64.zip   (x86_64,  SDL3)
+#              minicraft_<v>_freebsd-arm64.zip (aarch64, SDL3)
+#    OpenBSD   minicraft_<v>_openbsd-x64.zip   (x86_64,  SDL3)
+#              minicraft_<v>_openbsd-arm64.zip (aarch64, SDL3)
+#    NetBSD    minicraft_<v>_netbsd-x64.zip    (x86_64,  SDL3)
 #    Bare/ISO  minicraft_<v>_iso-any.zip       (Limine BIOS+UEFI, i686+x86_64)
 #
 #  Speed and reuse across runs (details in .github/actions/build-variant):
@@ -304,6 +309,47 @@ jobs:
             make_args: SDL=3 FB=1
             sdl_source_ref: release-3.4.20
 
+          # ---- BSD family (SDL3 only, built in QEMU VMs via vmactions) ------
+          # FreeBSD 15.x, OpenBSD 8.x and NetBSD 11.x run inside real BSD VMs
+          # on ubuntu-24.04 (vmactions recommends the x86_64 Ubuntu runner even
+          # for aarch64 guests). Packages are cached in the prepared VM image
+          # (cache-after-prepare: true) so subsequent runs skip installation.
+          - os: ubuntu-24.04
+            os_name: FreeBSD
+            kind: freebsd
+            pkg_tag: freebsd-x64
+            bsd_arch: x86_64
+            cc: cc
+            make_args: SDL=3
+          - os: ubuntu-24.04
+            os_name: FreeBSD
+            kind: freebsd
+            pkg_tag: freebsd-arm64
+            bsd_arch: aarch64
+            cc: cc
+            make_args: SDL=3
+          - os: ubuntu-24.04
+            os_name: OpenBSD
+            kind: openbsd
+            pkg_tag: openbsd-x64
+            bsd_arch: x86_64
+            cc: cc
+            make_args: SDL=3
+          - os: ubuntu-24.04
+            os_name: OpenBSD
+            kind: openbsd
+            pkg_tag: openbsd-arm64
+            bsd_arch: aarch64
+            cc: cc
+            make_args: SDL=3
+          - os: ubuntu-24.04
+            os_name: NetBSD
+            kind: netbsd
+            pkg_tag: netbsd-x64
+            bsd_arch: x86_64
+            cc: cc
+            make_args: SDL=3
+
           # ---- Bare / ISO (hybrid multi-arch Linux ISO) ---------------------
           # config/bare/build.py builds a hybrid Limine ISO (BIOS + UEFI x64 +
           # UEFI IA-32, CD + USB) carrying two minimal Linux kernels (x86_64
@@ -332,6 +378,7 @@ jobs:
           packages: ${{ matrix.packages }}
           apt: ${{ matrix.apt }}
           linux_arch: ${{ matrix.linux_arch }}
+          bsd_arch: ${{ matrix.bsd_arch }}
           mac_arch: ${{ matrix.mac_arch }}
           mac_min_ver: ${{ matrix.mac_min_ver }}
           cc: ${{ matrix.cc }}

@@ -10,6 +10,9 @@
 #    make linux      every Linux target       -> dist/minicraft_<v>_linux-*.zip
 #    make win        every Windows target     -> dist/minicraft_<v>_win-*.zip
 #    make mac        every macOS target       -> dist/minicraft_<v>_mac-*.zip
+#    make freebsd    FreeBSD host target      -> dist/minicraft_<v>_freebsd-*.zip
+#    make openbsd    OpenBSD host target      -> dist/minicraft_<v>_openbsd-*.zip
+#    make netbsd     NetBSD host target       -> dist/minicraft_<v>_netbsd-*.zip
 #    make bare       bootable Linux ISO       -> dist/minicraft_<v>_iso-any.zip
 #                    (see config/bare/README.md; run `make bare-run` to boot
 #                     the result in QEMU)
@@ -36,7 +39,7 @@ CONFIG_DIR = config
 
 # The platform targets. build.py exits with a clear message when the host
 # cannot (or may not) produce the platform in question.
-.PHONY: linux win mac bare bare-run
+.PHONY: linux win mac freebsd openbsd netbsd bare bare-run
 linux:
 	@$(PYTHON) $(CONFIG_DIR)/linux/build.py $(EXTRA)
 
@@ -45,6 +48,15 @@ win:
 
 mac:
 	@$(PYTHON) $(CONFIG_DIR)/mac/build.py $(EXTRA)
+
+freebsd:
+	@$(PYTHON) $(CONFIG_DIR)/freebsd/build.py $(EXTRA)
+
+openbsd:
+	@$(PYTHON) $(CONFIG_DIR)/openbsd/build.py $(EXTRA)
+
+netbsd:
+	@$(PYTHON) $(CONFIG_DIR)/netbsd/build.py $(EXTRA)
 
 bare:
 	@$(PYTHON) $(CONFIG_DIR)/bare/build.py $(EXTRA)
