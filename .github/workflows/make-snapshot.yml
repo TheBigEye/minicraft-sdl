@@ -19,6 +19,7 @@
 #  Release zips (one per target: minicraft_<v>_<target>.zip):
 #    Windows   minicraft_<v>_win-x64.zip     (UCRT64, SDL3)
 #              minicraft_<v>_win-x86.zip     (MINGW32, SDL3)
+#              minicraft_<v>_win-arm64.zip   (CLANGARM64, SDL3)
 #    macOS     minicraft_<v>_mac-arm64.zip   (Apple Silicon, SDL3 .app)
 #    Linux     minicraft_<v>_linux-x64.zip   (x86_64, SDL3, framebuffer)
 #              minicraft_<v>_linux-x86.zip   (i686,   SDL3, framebuffer)
@@ -191,9 +192,11 @@ jobs:
       matrix:
         include:
           # ---- Windows (SDL3 only, static exe with sound) -------------------
-          # 64-bit uses MSYS2 UCRT64 (the officially recommended MSYS2 target
-          # that packages SDL3). 32-bit uses MINGW32 and builds SDL3 from
-          # source via CMake (cached across runs).
+          # 64-bit x86 uses MSYS2 UCRT64 (packages SDL3). 32-bit x86 uses
+          # MINGW32 and builds SDL3 from source via CMake (cached across runs).
+          # ARM64 runs natively on GitHub's windows-11-arm runner using MSYS2
+          # CLANGARM64 (which ships prebuilt mingw-w64-clang-aarch64-sdl3 with
+          # static libSDL3.a).
           - os: windows-latest
             os_name: Windows
             kind: msys2
@@ -211,6 +214,14 @@ jobs:
             cc: gcc
             make_args: SDL=3
             sdl_source_ref: release-3.4.20
+          - os: windows-11-arm
+            os_name: Windows
+            kind: msys2
+            pkg_tag: win-arm64
+            msystem: CLANGARM64
+            packages: mingw-w64-clang-aarch64-clang mingw-w64-clang-aarch64-pkgconf mingw-w64-clang-aarch64-sdl3
+            cc: clang
+            make_args: SDL=3
 
           # ---- macOS (SDL3 only, .app bundle) -------------------------------
           # macos-latest is Apple Silicon (arm64); Homebrew provides pkgconf

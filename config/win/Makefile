@@ -5,8 +5,8 @@
 #   make -C config/win run        run the variant for this MSYS2 shell
 #   make -C config/win clean      wipe the platform's build/ and dist/ bits
 #
-# Run build.py first: it resolves compilers (MSYS2 or mingw-w64 cross) and
-# SDL3, provisions ./local and writes local/env-win.mk.
+# Run build.py first: it resolves compilers (MSYS2 or mingw-w64/llvm-mingw
+# cross) and SDL3, provisions ./local and writes local/env-win.mk.
 # =============================================================================
 
 PLAT := win
@@ -18,3 +18,6 @@ win-x64:
 
 win-x86:
 	$(call BUILD_VARIANT,win-x86)
+
+win-arm64:
+	$(call BUILD_VARIANT,win-arm64)

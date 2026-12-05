@@ -365,8 +365,16 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
             cfg.append("-DCMAKE_SHARED_LINKER_FLAGS=" + extra_flags)
         if cross:
             cfg.append("-DCMAKE_SYSTEM_NAME=Windows")
-            rc = cc_args[0].replace("gcc", "windres")
-            if has(rc):
+            if "aarch64" in triple or "arm64" in triple:
+                cfg.append("-DCMAKE_SYSTEM_PROCESSOR=ARM64")
+            elif "i686" in triple or "i386" in triple:
+                cfg.append("-DCMAKE_SYSTEM_PROCESSOR=i686")
+            else:
+                cfg.append("-DCMAKE_SYSTEM_PROCESSOR=AMD64")
+            # Windows binaries link with -static, so libSDL3.a must be installed.
+            cfg = [("-DSDL_STATIC=ON" if x == "-DSDL_STATIC=OFF" else x) for x in cfg]
+            rc = re.sub(r"(gcc|clang)$", "windres", cc_args[0])
+            if rc != cc_args[0] and has(rc):
                 cfg.append("-DCMAKE_RC_COMPILER=" + rc)
         elif host.family == "linux":
             # SDL3's CMake dies (rather than skipping) when a backend's
@@ -447,6 +455,7 @@ def sdl_prefix_for(prefix, ver, host):
             os.path.join("lib", "x86_64-w64-mingw32", "pkgconfig"),
             os.path.join("lib", "i686-w64-mingw32", "pkgconfig"),
             os.path.join("lib", "x86_64-w64-mingw32ucrt", "pkgconfig"),
+            os.path.join("lib", "aarch64-w64-mingw32", "pkgconfig"),
             os.path.join("mingw", "lib", "pkgconfig"),
             os.path.join("mingw64", "lib", "pkgconfig"),
     ):

@@ -20,8 +20,9 @@ The build needs **one** of SDL 1.2, SDL2 or SDL3. Which one is picked is describ
 | Debian/Ubuntu | `build-essential`, `libsdl3-dev` (or `libsdl2-dev`, or `libsdl1.2-dev`). Note `libsdl3-dev` only exists from Ubuntu 25.10 onwards. |
 | Fedora | `gcc`, `make`, `SDL3-devel` |
 | macOS (Homebrew) | Xcode command line tools (Apple clang, `make`), then `brew install pkgconf sdl3`. Homebrew does not package SDL 1.2, so SDL3 is the supported flavor on macOS. |
-| Windows x64 (MSYS2 MINGW64) | `mingw-w64-x86_64-gcc`, `mingw-w64-x86_64-make`, `mingw-w64-x86_64-sdl3` (or `mingw-w64-x86_64-SDL2`, or `mingw-w64-x86_64-SDL`) |
-| Windows x86 (MSYS2 MINGW32) | `mingw-w64-i686-gcc`, `mingw-w64-i686-make`, `mingw-w64-i686-SDL2` (or `mingw-w64-i686-SDL`). MSYS2 has **no** 32-bit SDL3, so SDL3 on i686 Windows means building SDL3 from source. |
+| Windows x64 (MSYS2 UCRT64) | `mingw-w64-ucrt-x86_64-gcc`, `make`, `mingw-w64-ucrt-x86_64-sdl3` |
+| Windows x86 (MSYS2 MINGW32) | `mingw-w64-i686-gcc`, `make`, `mingw-w64-i686-cmake` (MSYS2 has no 32-bit SDL3 package, so SDL3 on i686 Windows is built from source) |
+| Windows ARM64 (MSYS2 CLANGARM64) | `mingw-w64-clang-aarch64-clang`, `mingw-w64-clang-aarch64-pkgconf`, `mingw-w64-clang-aarch64-sdl3` (or `llvm-mingw` cross-compiler) |
 | Embedded / cross | any GCC cross toolchain via `CC=...`; add `NO_AUDIO=1` / `FB=1` as needed |
 
 `python3` is **optional**: it is only needed to re-pack assets when you modify them the generated C arrays are committed to the repo.
@@ -222,6 +223,7 @@ its own release zip (`minicraft_<v>_<target>.zip`):
 ```
 minicraft_<v>_win-x64.zip     Windows x86_64 (UCRT64, SDL3)
 minicraft_<v>_win-x86.zip     Windows i686   (MINGW32, SDL3)
+minicraft_<v>_win-arm64.zip   Windows ARM64  (CLANGARM64, SDL3)
 minicraft_<v>_mac-arm64.zip   macOS Apple Silicon (SDL3 .app bundle)
 minicraft_<v>_linux-x64.zip   Linux x86_64   (SDL3, framebuffer)
 minicraft_<v>_linux-x86.zip   Linux i686     (SDL3, framebuffer)

@@ -183,12 +183,15 @@ endif
 # fallbacks keep a build working where pkg-config is missing.
 SDL3_CFLAGS := $(shell pkg-config --cflags sdl3 2>/dev/null)
 SDL3_LIBS   := $(shell pkg-config --libs   sdl3 2>/dev/null || echo "-lSDL3")
-# The Windows build links with -static, which makes ld prefer SDL3's static
+# The Windows build links with -static, which makes ld/lld prefer SDL3's static
 # archive (libSDL3.a) over the import library. That archive still refers to
 # the libraries SDL3 was compiled against - libiconv above all - and only the
 # static closure lists them, so an ordinary pkg-config libs line leaves
 # the link with undefined references to libiconv_open and friends.
-SDL3_LIBS_STATIC := $(shell pkg-config --libs --static sdl3 2>/dev/null || echo "-lSDL3 -liconv")
+# Strip -mwindows from sdl3.pc: source/game.c defines standard main(), not
+# WinMain (and does not include SDL3/SDL_main.h), so -mwindows causes MinGW/
+# lld to look for WinMain and fail to link.
+SDL3_LIBS_STATIC := $(filter-out -mwindows,$(shell pkg-config --libs --static sdl3 2>/dev/null || echo "-lSDL3 -liconv"))
 SDL2_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null)
 SDL2_LIBS   := $(shell pkg-config --libs   sdl2 2>/dev/null || echo "-lSDL2")
 SDL1_CFLAGS := $(shell sdl-config --cflags 2>/dev/null)
@@ -275,17 +278,26 @@ endif
 # 05. Platform settings
 # =============================================================================
 # $(OS) is make's built-in: "Windows_NT" on Windows, the uname string
-# (Linux, Darwin, ...) everywhere else, so the Unix block covers Linux,
-# macOS and the BSDs with no extra detection.
-ifeq ($(OS),Windows_NT)
-    # ===================== Windows (MinGW) =====================
+# (Linux, Darwin, ...) everywhere else. Checking the compiler's target triple
+# as well lets Linux/macOS cross-compiles targeting MinGW/LLVM-MinGW pick the
+# Windows block automatically.
+TARGET_MACHINE := $(shell $(CC) -dumpmachine 2>/dev/null)
+IS_WINDOWS := $(if $(filter Windows_NT,$(OS)),1,$(if $(findstring mingw,$(TARGET_MACHINE)),1,))
+CC_IS_CLANG := $(findstring clang,$(shell $(CC) --version 2>/dev/null))
+
+ifeq ($(IS_WINDOWS),1)
+    # ===================== Windows (MinGW / LLVM-MinGW) =====================
     OUTPUT = game.exe
 
     # Self-contained executable: the C runtime and SDL link in statically,
     # so the .exe runs on a machine with nothing but Windows installed.
-    CFLAGS += \
-        -static \
-        -static-libgcc
+    # Kept in LINK_FLAGS (not CFLAGS) so Clang + -Werror does not fail with
+    # -Wunused-command-line-argument during -c compilation. Clang/CLANGARM64
+    # links compiler-rt statically by default and warns on -static-libgcc.
+    LINK_FLAGS += -static
+    ifeq ($(CC_IS_CLANG),)
+        LINK_FLAGS += -static-libgcc
+    endif
 
     # Windows system libraries every SDL backend needs.
     WIN_SYS_LIBS := \
@@ -303,13 +315,13 @@ ifeq ($(OS),Windows_NT)
         #   - ddraw   (some DirectDraw symbols)
         #
         # You MUST add -ldxguid -lddraw right after -lSDL.
-        CFLAGS += -DUSE_SDL1
+        CFLAGS += -DUSE_SDL1 $(SDL1_CFLAGS)
         LDFLAGS += \
             -lmingw32 -lSDLmain -lSDL -ldxguid -lddraw -ldinput8 -lm \
             $(WIN_SYS_LIBS)
     else ifeq ($(SDL_VER),2)
         # SDL2
-        CFLAGS += -DUSE_SDL2
+        CFLAGS += -DUSE_SDL2 $(SDL2_CFLAGS)
         LDFLAGS += \
             -lmingw32 -lSDL2main -lSDL2 -lm -ldinput8 \
             $(WIN_SYS_LIBS)
@@ -320,7 +332,7 @@ ifeq ($(OS),Windows_NT)
         # SDL3_LIBS_STATIC rather than the plain libs variable: -static makes
         # this a static link, so SDL3's own dependencies (libiconv) have to
         # be named here, after -lSDL3. See the definition above.
-        CFLAGS += -DUSE_SDL3
+        CFLAGS += -DUSE_SDL3 $(SDL3_CFLAGS)
         LDFLAGS += \
             -lmingw32 \
             $(SDL3_LIBS_STATIC) \
@@ -528,7 +540,7 @@ endif
 # Link all object files to create the executable
 $(OUT): $(OBJECTS)
 	@mkdir -p $(dir $@)
-	@$(CC) $(OBJECTS) $(CFLAGS) $(LDFLAGS) -o $@
+	@$(CC) $(LINK_FLAGS) $(OBJECTS) $(LDFLAGS) -o $@
 
 
 # =============================================================================
