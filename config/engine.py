@@ -112,6 +112,10 @@ class Host:
             arch = "i686"
         elif machine in ("arm64", "aarch64"):
             arch = "arm64"
+        elif machine.startswith("arm"):
+            arch = "arm"
+        elif machine == "riscv64":
+            arch = "riscv64"
         else:
             arch = machine
         return cls(family, arch, msystem)
@@ -226,6 +230,8 @@ CMAKE_VER = "3.31.6"
 
 def cmake_name_for(host):
     if host.family == "linux":
+        if host.arch == "arm64":
+            return "cmake-%s-linux-aarch64.tar.gz" % CMAKE_VER, ".tar.gz"
         return "cmake-%s-linux-x86_64.tar.gz" % CMAKE_VER, ".tar.gz"
     if host.family == "windows" or host.family == "msys2":
         return "cmake-%s-windows-x86_64.zip" % CMAKE_VER, ".zip"
@@ -319,6 +325,112 @@ def sdl_local_dir(host, tc_tag, ver):
     return os.path.join(LOCAL, "sdl%d-%s-%s" % (ver, tc_tag, host.arch))
 
 
+def prepare_linux_cross_sysroot(sysroot):
+    """Build an isolated multimedia header + SONAME sysroot for Linux
+    cross-compiles of static SDL3 (only arch-independent headers and .so
+    symlinks for dlopen SONAME discovery; never host libc/bits headers)."""
+    if os.path.isdir(sysroot):
+        shutil.rmtree(sysroot)
+    inc_dst = os.path.join(sysroot, "include")
+    lib_dst = os.path.join(sysroot, "lib")
+    pc_dst = os.path.join(lib_dst, "pkgconfig")
+    bin_dst = os.path.join(sysroot, "bin")
+    share_dst = os.path.join(sysroot, "share")
+    for d in (inc_dst, lib_dst, pc_dst, bin_dst, share_dst):
+        os.makedirs(d, exist_ok=True)
+
+    for entry in (
+        "X11", "xcb", "drm", "libdrm", "xf86drm.h", "xf86drmMode.h", "gbm.h",
+        "alsa", "pulse", "xkbcommon", "EGL", "KHR", "GL", "GLES", "GLES2", "GLES3",
+    ):
+        src = os.path.join("/usr/include", entry)
+        dst = os.path.join(inc_dst, entry)
+        if os.path.isdir(src):
+            shutil.copytree(src, dst, symlinks=True)
+        elif os.path.isfile(src):
+            shutil.copy2(src, dst)
+
+    try:
+        for name in os.listdir("/usr/include"):
+            if name.startswith("wayland-") and name.endswith(".h"):
+                shutil.copy2(os.path.join("/usr/include", name), os.path.join(inc_dst, name))
+    except OSError:
+        pass
+
+    if os.path.exists("/usr/bin/wayland-scanner"):
+        os.symlink("/usr/bin/wayland-scanner", os.path.join(bin_dst, "wayland-scanner"))
+    if os.path.isdir("/usr/share/wayland-protocols"):
+        os.symlink("/usr/share/wayland-protocols", os.path.join(share_dst, "wayland-protocols"))
+
+    host_libdir = ""
+    if has("dpkg-architecture"):
+        r = subprocess.run(["dpkg-architecture", "-qDEB_HOST_MULTIARCH"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if r.returncode == 0:
+            cand = os.path.join("/usr/lib", r.stdout.decode(errors="ignore").strip())
+            if os.path.isdir(cand):
+                host_libdir = cand
+    if not host_libdir:
+        for cand in ("/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu",
+                     "/usr/lib64", "/usr/lib"):
+            if os.path.isdir(cand):
+                host_libdir = cand
+                break
+
+    if host_libdir:
+        try:
+            for name in os.listdir(host_libdir):
+                if name.startswith("lib") and ".so" in name:
+                    dst = os.path.join(lib_dst, name)
+                    if not os.path.lexists(dst):
+                        os.symlink(os.path.join(host_libdir, name), dst)
+        except OSError:
+            pass
+
+    for pcdir in (os.path.join(host_libdir, "pkgconfig") if host_libdir else "",
+                  "/usr/share/pkgconfig"):
+        if not pcdir or not os.path.isdir(pcdir):
+            continue
+        for name in os.listdir(pcdir):
+            if not name.endswith(".pc"):
+                continue
+            src = os.path.join(pcdir, name)
+            if not os.path.isfile(src):
+                continue
+            txt = open(src, errors="ignore").read()
+            txt = re.sub(r"(?m)^prefix=.*$", "prefix=" + sysroot, txt)
+            txt = re.sub(r"(?m)^exec_prefix=.*$", "exec_prefix=" + sysroot, txt)
+            txt = re.sub(r"(?m)^includedir=.*$", "includedir=" + inc_dst, txt)
+            txt = re.sub(r"(?m)^libdir=.*$", "libdir=" + lib_dst, txt)
+            txt = txt.replace("/usr/include", inc_dst)
+            if host_libdir:
+                txt = txt.replace(host_libdir, lib_dst)
+            open(os.path.join(pc_dst, name), "w").write(txt)
+
+    return pc_dst
+
+
+def linux_target_proc(cc_args, triple, host):
+    """Map a Linux compiler / triple to CMake's CMAKE_SYSTEM_PROCESSOR."""
+    if "-m32" in cc_args:
+        return "i686"
+    arch = triple.split("-", 1)[0] if triple else ""
+    if arch in ("x86_64", "amd64"):
+        return "x86_64"
+    if arch in ("i386", "i486", "i586", "i686"):
+        return "i686"
+    if arch in ("aarch64", "arm64"):
+        return "aarch64"
+    if arch.startswith("arm"):
+        return "armv7l"
+    if arch == "riscv64":
+        return "riscv64"
+    return {
+        "x64": "x86_64", "i686": "i686", "arm64": "aarch64",
+        "arm": "armv7l", "riscv64": "riscv64",
+    }.get(host.arch, host.arch)
+
+
 def build_sdl_local(cc_args, ver, tc_tag, host):
     """Download + build SDL `ver` into local/ for this compiler. Idempotent
     (a stamp file marks a finished build). Returns the install prefix."""
@@ -353,12 +465,14 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
             cmake, "-S", src, "-B", build,
             "-DCMAKE_BUILD_TYPE=Release",
             "-DCMAKE_INSTALL_PREFIX=" + prefix,
+            "-DCMAKE_INSTALL_LIBDIR=lib",
             "-DSDL_SHARED=ON", "-DSDL_STATIC=OFF",
             "-DSDL_TESTS=OFF", "-DSDL_EXAMPLES=OFF",
-            "-DSDL_DISABLE_INSTALL_DOCS=ON",
+            "-DSDL_INSTALL_DOCS=OFF",
             "-DSDL_WERROR=OFF",
             "-DCMAKE_C_COMPILER=" + cc_args[0],
         ]
+        cfg_env = None
         if host.family == "darwin" and not cross:
             # macOS builds static SDL3 per architecture (arm64 / x86_64) via
             # CMAKE_OSX_ARCHITECTURES + CMAKE_OSX_DEPLOYMENT_TARGET so the
@@ -402,37 +516,74 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
             if rc != cc_args[0] and has(rc):
                 cfg.append("-DCMAKE_RC_COMPILER=" + rc)
         elif host.family == "linux":
-            # SDL3's CMake dies (rather than skipping) when a backend's
-            # dev libraries are missing. Probe each backend with the
-            # SYSTEM pkg-config and switch off only what is absent, so a
-            # full desktop gets a full SDL while a minimal box still
-            # gets a buildable one.
-            # (backend, every dev package its CMake check requires; if one
-            # is missing the whole backend is switched off)
-            no_windowing = False
+            # Linux builds static libSDL3.a with runtime dlopen() for display
+            # and audio backends so the resulting binary does not depend on
+            # libSDL3.so at runtime.
+            cfg = [("-DSDL_SHARED=OFF" if x == "-DSDL_SHARED=ON"
+                    else "-DSDL_STATIC=ON" if x == "-DSDL_STATIC=OFF" else x)
+                   for x in cfg]
+            host_proc = {
+                "x64": "x86_64", "i686": "i686", "arm64": "aarch64",
+                "arm": "armv7l", "riscv64": "riscv64",
+            }.get(host.arch, host.arch)
+            target_proc = linux_target_proc(cc_args, triple, host)
+            linux_cross = (target_proc != host_proc) or ("-m32" in cc_args)
+
+            if linux_cross:
+                sysroot = os.path.join(LOCAL, "cross-sysroot-" + tc_tag)
+                pc_dir = prepare_linux_cross_sysroot(sysroot)
+                cfg_env = dict(os.environ)
+                cfg_env["PKG_CONFIG_LIBDIR"] = pc_dir
+                cfg_env["PKG_CONFIG_PATH"] = pc_dir
+                cfg.extend([
+                    "-DCMAKE_SYSTEM_NAME=Linux",
+                    "-DCMAKE_SYSTEM_PROCESSOR=" + target_proc,
+                    "-DCMAKE_FIND_ROOT_PATH=" + sysroot,
+                    "-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER",
+                    "-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY",
+                    "-DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY",
+                    "-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY",
+                    "-DSDL_PIPEWIRE=OFF",
+                    "-DSDL_LIBUDEV=OFF",
+                    "-DSDL_DBUS=OFF",
+                ])
+
+            # Disable optional non-core backends that could pull extra links or
+            # missing headers on minimal hosts.
+            cfg.extend([
+                "-DSDL_WAYLAND_LIBDECOR=OFF",
+                "-DSDL_LIBURING=OFF",
+                "-DSDL_HIDAPI_LIBUSB=OFF",
+                "-DSDL_JACK=OFF",
+                "-DSDL_SNDIO=OFF",
+                "-DSDL_FRIBIDI=OFF",
+                "-DSDL_LIBTHAI=OFF",
+                "-DSDL_IBUS=OFF",
+                "-DSDL_OSS=OFF",
+            ])
+
+            # Probe each backend with system pkg-config and switch off only
+            # what is absent, so a full desktop gets a full SDL while a
+            # minimal box still gets a buildable one.
             for opt, pkgs in (
                 ("SDL_X11", ("x11", "xext", "xfixes", "xrandr", "xcursor",
-                             "xss", "xinerama", "xrender", "xshape", "xi",
-                             "xinput")),
+                             "xscrnsaver", "xi", "xtst")),
                 ("SDL_WAYLAND", ("wayland-client", "wayland-protocols",
                                  "libxkbcommon")),
                 ("SDL_KMSDRM", ("libdrm", "gbm")),
                 ("SDL_ALSA", ("alsa",)),
-                ("SDL_JACK", ("jack",)),
                 ("SDL_PULSEAUDIO", ("libpulse",)),
+                ("SDL_PIPEWIRE", ("libpipewire-0.3",)),
             ):
-                if not have_packages(pkgs):
+                if ("-D%s=OFF" % opt) not in cfg and not have_packages(pkgs):
                     cfg.append("-D%s=OFF" % opt)
             if "-DSDL_X11=OFF" in cfg and "-DSDL_WAYLAND=OFF" in cfg:
-                # Neither desktop toolkit: SDL3's CMake fatals unless this
-                # console-build flag suppresses the windowing check (it has
-                # no other effect).
                 cfg.append("-DSDL_UNIX_CONSOLE_BUILD=ON")
-        if not run_ok(cfg, cwd=None):
+        if not run_ok(cfg, env=cfg_env, cwd=None):
             die("SDL3 CMake configure failed")
-        if not run_ok(["make", "-j%d" % ncpu()], cwd=build):
+        if not run_ok(["make", "-j%d" % ncpu()], env=cfg_env, cwd=build):
             die("SDL3 CMake build failed")
-        if not run_ok(["make", "install"], cwd=build):
+        if not run_ok(["make", "install"], env=cfg_env, cwd=build):
             die("SDL3 CMake install failed")
     else:
         build = os.path.join(src, "build-local-" + tc_tag)

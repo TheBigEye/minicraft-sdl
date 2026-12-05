@@ -22,9 +22,12 @@
 #              minicraft_<v>_win-arm64.zip   (CLANGARM64, SDL3)
 #    macOS     minicraft_<v>_mac-arm64.zip   (Apple Silicon, static SDL3 .app)
 #              minicraft_<v>_mac-intel.zip   (Intel x86_64,  static SDL3 .app)
-#    Linux     minicraft_<v>_linux-x64.zip   (x86_64, SDL3, framebuffer)
-#              minicraft_<v>_linux-x86.zip   (i686,   SDL3, framebuffer)
-#    Bare/ISO  minicraft_<v>_iso-any.zip     (Limine BIOS+UEFI, i686+x86_64)
+#    Linux     minicraft_<v>_linux-x64.zip     (x86_64,  static SDL3, FB=1)
+#              minicraft_<v>_linux-x86.zip     (i686,    static SDL3, FB=1)
+#              minicraft_<v>_linux-arm64.zip   (aarch64, static SDL3, FB=1)
+#              minicraft_<v>_linux-armv7.zip   (armv7hf, static SDL3, FB=1)
+#              minicraft_<v>_linux-riscv64.zip (riscv64, static SDL3, FB=1)
+#    Bare/ISO  minicraft_<v>_iso-any.zip       (Limine BIOS+UEFI, i686+x86_64)
 #
 #  Speed and reuse across runs (details in .github/actions/build-variant):
 #    * the MSYS2 environments and the SDL source builds are cached, so a
@@ -257,23 +260,58 @@ jobs:
             make_args: SDL=3
             sdl_source_ref: release-3.4.20
 
-          # ---- Linux (SDL3 only, framebuffer builds) ------------------------
-          # Ubuntu packages libsdl3-dev from 25.10 onwards, so these run on
-          # ubuntu-26.04 with SDL=3 pinned explicitly.
-          - os: ubuntu-26.04
+          # ---- Linux (SDL3 only, static SDL3 built from source, FB=1) -------
+          # Every Linux target compiles static libSDL3.a from source on
+          # Ubuntu 24.04 (glibc 2.39) with runtime dlopen() for X11, Wayland,
+          # KMSDRM/framebuffer, ALSA and PulseAudio (plus PipeWire/udev/D-Bus
+          # on native builds), so the resulting binary runs on modern Linux
+          # distros without needing libSDL3.so installed. x64 and arm64 build
+          # natively (ubuntu-24.04 / ubuntu-24.04-arm); x86 (i686), armv7
+          # (armhf / Raspberry Pi) and riscv64 cross-compile with GCC against
+          # an isolated multimedia header/SONAME sysroot.
+          - os: ubuntu-24.04
             os_name: Linux
-            kind: apt
+            kind: linux-native
             pkg_tag: linux-x64
-            apt: libsdl3-dev
+            linux_arch: x86_64
             cc: gcc
             make_args: SDL=3 FB=1
-          - os: ubuntu-26.04
+            sdl_source_ref: release-3.4.20
+          - os: ubuntu-24.04
             os_name: Linux
-            kind: sysroot
+            kind: linux-cross
             pkg_tag: linux-x86
-            debs: libsdl3-dev libsdl3-0
+            linux_arch: i686
+            apt: gcc-multilib
             cc: gcc -m32
             make_args: SDL=3 FB=1
+            sdl_source_ref: release-3.4.20
+          - os: ubuntu-24.04-arm
+            os_name: Linux
+            kind: linux-native
+            pkg_tag: linux-arm64
+            linux_arch: aarch64
+            cc: gcc
+            make_args: SDL=3 FB=1
+            sdl_source_ref: release-3.4.20
+          - os: ubuntu-24.04
+            os_name: Linux
+            kind: linux-cross
+            pkg_tag: linux-armv7
+            linux_arch: armv7l
+            apt: gcc-arm-linux-gnueabihf
+            cc: arm-linux-gnueabihf-gcc
+            make_args: SDL=3 FB=1
+            sdl_source_ref: release-3.4.20
+          - os: ubuntu-24.04
+            os_name: Linux
+            kind: linux-cross
+            pkg_tag: linux-riscv64
+            linux_arch: riscv64
+            apt: gcc-riscv64-linux-gnu
+            cc: riscv64-linux-gnu-gcc
+            make_args: SDL=3 FB=1
+            sdl_source_ref: release-3.4.20
 
           # ---- Bare / ISO (hybrid multi-arch Linux ISO) ---------------------
           # config/bare/build.py builds a hybrid Limine ISO (BIOS + UEFI x64 +
@@ -302,7 +340,7 @@ jobs:
           msystem: ${{ matrix.msystem }}
           packages: ${{ matrix.packages }}
           apt: ${{ matrix.apt }}
-          debs: ${{ matrix.debs }}
+          linux_arch: ${{ matrix.linux_arch }}
           mac_arch: ${{ matrix.mac_arch }}
           mac_min_ver: ${{ matrix.mac_min_ver }}
           cc: ${{ matrix.cc }}

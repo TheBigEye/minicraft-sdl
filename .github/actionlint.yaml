@@ -3,9 +3,9 @@
 # self-hosted-runner.labels: whitelists workflow labels that this repo uses
 # but that older actionlint releases do not have in their built-in
 # GitHub-hosted label list:
-#   - ubuntu-26.04 (GA September 2026)
-#   - windows-11-arm (GA August 2025 for public repositories)
+#   - ubuntu-24.04-arm (GA August 2025 for public repositories)
+#   - windows-11-arm   (GA August 2025 for public repositories)
 self-hosted-runner:
   labels:
-    - ubuntu-26.04
+    - ubuntu-24.04-arm
     - windows-11-arm

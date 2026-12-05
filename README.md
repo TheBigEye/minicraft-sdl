@@ -221,14 +221,17 @@ Both workflows share the same composite pipeline
 its own release zip (`minicraft_<v>_<target>.zip`):
 
 ```
-minicraft_<v>_win-x64.zip     Windows x86_64 (UCRT64, SDL3)
-minicraft_<v>_win-x86.zip     Windows i686   (MINGW32, SDL3)
-minicraft_<v>_win-arm64.zip   Windows ARM64  (CLANGARM64, SDL3)
-minicraft_<v>_mac-arm64.zip   macOS Apple Silicon (static SDL3 .app bundle)
-minicraft_<v>_mac-intel.zip   macOS Intel x86_64  (static SDL3 .app bundle)
-minicraft_<v>_linux-x64.zip   Linux x86_64   (SDL3, framebuffer)
-minicraft_<v>_linux-x86.zip   Linux i686     (SDL3, framebuffer)
-minicraft_<v>_iso-any.zip     Bootable multi-arch Linux ISO (BIOS+UEFI, i686+x86_64)
+minicraft_<v>_win-x64.zip       Windows x86_64 (UCRT64, SDL3)
+minicraft_<v>_win-x86.zip       Windows i686   (MINGW32, SDL3)
+minicraft_<v>_win-arm64.zip     Windows ARM64  (CLANGARM64, SDL3)
+minicraft_<v>_mac-arm64.zip     macOS Apple Silicon (static SDL3 .app bundle)
+minicraft_<v>_mac-intel.zip     macOS Intel x86_64  (static SDL3 .app bundle)
+minicraft_<v>_linux-x64.zip     Linux x86_64  (static SDL3, framebuffer)
+minicraft_<v>_linux-x86.zip     Linux i686    (static SDL3, framebuffer)
+minicraft_<v>_linux-arm64.zip   Linux ARM64   (static SDL3, framebuffer)
+minicraft_<v>_linux-armv7.zip   Linux ARMv7   (static SDL3, framebuffer)
+minicraft_<v>_linux-riscv64.zip Linux RISC-V  (static SDL3, framebuffer)
+minicraft_<v>_iso-any.zip       Bootable multi-arch Linux ISO (BIOS+UEFI, i686+x86_64)
 ```
 
 In **Test build mode**, the `publish` job verifies every `.zip` archive with

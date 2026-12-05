@@ -19,7 +19,7 @@
 #   * The SDL source builds are cached here:
 #       path  sdl          (SDL3 clone + CMake build, MSYS2 MINGW32)
 #       path  sdl12        (SDL 1.2 tarball + configure build, MSYS2)
-#       path  sdl-install  (static libSDL3.a + headers + sdl3.pc, macOS)
+#       path  sdl-install  (static libSDL3.a + headers + sdl3.pc, macOS & Linux)
 #     Keys omit the release tag so every run reuses the previous SDL build.
 # ---------------------------------------------------------------------------
 name: Build variant
@@ -27,10 +27,10 @@ description: Checkout, toolchain, SDL, game build, per-target zip packaging and 
 
 inputs:
   kind:
-    description: Toolchain kind - msys2, apt, sysroot, macos or bare (bootable Linux ISO).
+    description: Toolchain kind - msys2, linux-native, linux-cross, macos or bare (bootable Linux ISO).
     required: true
   pkg_tag:
-    description: Release zip target tag (e.g. win-x64, win-x86, win-arm64, mac-arm64, mac-intel, linux-x64, linux-x86, iso-any).
+    description: Release zip target tag (e.g. win-x64, win-x86, win-arm64, mac-arm64, mac-intel, linux-x64, linux-x86, linux-arm64, linux-armv7, linux-riscv64, iso-any).
     required: true
   msystem:
     description: MSYS2 subsystem (UCRT64, MINGW32, CLANGARM64, ...). Empty for non-MSYS2 rows.
@@ -41,11 +41,11 @@ inputs:
     required: false
     default: ""
   apt:
-    description: apt packages for the Linux apt/bare row.
+    description: Extra apt packages for Linux / bare rows (e.g. cross compiler or ISO tools).
     required: false
     default: ""
-  debs:
-    description: i386 .debs extracted into a local sysroot for the Linux i686 row.
+  linux_arch:
+    description: Target Linux CPU architecture for linux-native / linux-cross (x86_64, i686, aarch64, armv7l, riscv64).
     required: false
     default: ""
   mac_arch:
@@ -64,7 +64,7 @@ inputs:
     required: false
     default: ""
   sdl_source_ref:
-    description: SDL git tag to build from source (e.g. release-3.4.20 for MINGW32 or macOS).
+    description: SDL git tag to build from source (e.g. release-3.4.20 for MINGW32, macOS or Linux).
     required: false
     default: ""
   sdl_source_tarball:
@@ -100,32 +100,72 @@ runs:
           curl
           ${{ inputs.packages }}
 
-    - name: Install dependencies (Linux)
-      if: inputs.kind == 'apt'
-      shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y ${{ inputs.apt }}
+    # ======================================================================
+    # SDL3 static cache lookup - Linux (checked before apt-get so a cache
+    # hit skips installing the ~20 SDL3 multimedia -dev packages)
+    # ======================================================================
+    - name: Restore SDL3 static cache (Linux)
+      id: linux-sdl-cache
+      if: inputs.kind == 'linux-native' || inputs.kind == 'linux-cross'
+      uses: actions/cache/restore@v4
+      with:
+        path: sdl-install
+        key: sdl-linux-${{ inputs.pkg_tag }}-${{ inputs.sdl_source_ref }}-v1
 
-    # i386 SDL dev packages cannot be installed with apt on the runners:
-    # their glib dependency chain has no i386 build on ubuntu-24.04/26.04.
-    # The .debs are downloaded and extracted into a local sysroot instead;
-    # gcc-multilib provides the 32-bit C runtime and headers.
-    - name: Install dependencies (Linux i686)
-      if: inputs.kind == 'sysroot'
+    # Native Linux rows (x64 on ubuntu-24.04, arm64 on ubuntu-24.04-arm)
+    # compile static libSDL3.a with runtime dlopen() for X11, Wayland,
+    # KMSDRM/framebuffer, ALSA, PulseAudio, PipeWire, udev and D-Bus.
+    - name: Install dependencies (Linux native)
+      if: inputs.kind == 'linux-native'
       shell: bash
+      env:
+        CACHE_HIT: ${{ steps.linux-sdl-cache.outputs.cache-hit }}
       run: |
         set -euo pipefail
-        sudo dpkg --add-architecture i386
+        if [ "$CACHE_HIT" != "true" ]; then
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            cmake ninja-build pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols \
+            libdrm-dev libgbm-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev \
+            libgl-dev libgles-dev libegl-dev \
+            libudev-dev libdbus-1-dev \
+            ${{ inputs.apt }}
+        else
+          if ! command -v pkg-config >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y pkg-config
+          fi
+        fi
+
+    # Cross-compiled Linux rows (i686, armv7, riscv64 on ubuntu-24.04) always
+    # need their target GCC toolchain; on a cache miss they also install the
+    # host multimedia -dev packages so their arch-independent headers and
+    # SONAMEs can be copied into an isolated cross-sysroot (avoiding fragile
+    # dpkg multi-arch mutations on GitHub's Ubuntu runners).
+    - name: Install dependencies (Linux cross)
+      if: inputs.kind == 'linux-cross'
+      shell: bash
+      env:
+        CACHE_HIT: ${{ steps.linux-sdl-cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
         sudo apt-get update
-        sudo apt-get install -y gcc-multilib
-        mkdir -p sysroot
-        for p in ${{ inputs.debs }}; do
-          apt-get download "$p:i386"
-        done
-        for d in *.deb; do
-          dpkg -x "$d" sysroot
-        done
+        PKGS="pkg-config ${{ inputs.apt }}"
+        if [ "$CACHE_HIT" != "true" ]; then
+          PKGS="${PKGS} cmake ninja-build \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols \
+            libdrm-dev libgbm-dev \
+            libasound2-dev libpulse-dev \
+            libgl-dev libgles-dev libegl-dev"
+        fi
+        # shellcheck disable=SC2086
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ${PKGS}
 
     # macOS compiles SDL3 statically from source (both arm64 and x86_64 on
     # Apple Silicon runners) so Minicraft.app is completely self-contained
@@ -151,6 +191,157 @@ runs:
       run: |
         sudo apt-get update
         sudo apt-get install -y ${{ inputs.apt }}
+
+    # ======================================================================
+    # SDL3 static from source - Linux (cached across runs)
+    # ======================================================================
+    # Building SDL3 with -DSDL_SHARED=OFF -DSDL_STATIC=ON and SDL_*_SHARED=ON
+    # embeds libSDL3.a directly in the game binary while dlopen()-ing X11,
+    # Wayland, KMSDRM, ALSA, PulseAudio (and PipeWire/udev/D-Bus on native
+    # builds) at runtime. The resulting binary links only against glibc/libm
+    # and runs on modern Linux distros without requiring libSDL3.so.
+    - name: Build SDL3 static from source (Linux native)
+      if: inputs.kind == 'linux-native' && steps.linux-sdl-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        SDL_REF: ${{ inputs.sdl_source_ref }}
+      run: |
+        set -euo pipefail
+        SDL_PREFIX="${GITHUB_WORKSPACE}/sdl-install"
+        git clone --depth 1 --branch "$SDL_REF" https://github.com/libsdl-org/SDL.git sdl
+        cmake -G Ninja -S sdl -B sdl/build \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX="$SDL_PREFIX" \
+          -DCMAKE_INSTALL_LIBDIR=lib \
+          -DSDL_SHARED=OFF \
+          -DSDL_STATIC=ON \
+          -DSDL_TESTS=OFF \
+          -DSDL_EXAMPLES=OFF \
+          -DSDL_INSTALL_DOCS=OFF \
+          -DSDL_WERROR=OFF \
+          -DSDL_X11=ON -DSDL_X11_SHARED=ON \
+          -DSDL_WAYLAND=ON -DSDL_WAYLAND_SHARED=ON -DSDL_WAYLAND_LIBDECOR=OFF \
+          -DSDL_KMSDRM=ON -DSDL_KMSDRM_SHARED=ON \
+          -DSDL_ALSA=ON -DSDL_ALSA_SHARED=ON \
+          -DSDL_PULSEAUDIO=ON -DSDL_PULSEAUDIO_SHARED=ON \
+          -DSDL_PIPEWIRE=ON -DSDL_PIPEWIRE_SHARED=ON \
+          -DSDL_LIBUDEV=ON -DSDL_DBUS=ON \
+          -DSDL_LIBURING=OFF -DSDL_HIDAPI_LIBUSB=OFF \
+          -DSDL_JACK=OFF -DSDL_SNDIO=OFF \
+          -DSDL_FRIBIDI=OFF -DSDL_LIBTHAI=OFF -DSDL_IBUS=OFF -DSDL_OSS=OFF
+        cmake --build sdl/build --parallel "$(nproc)"
+        cmake --install sdl/build
+        rm -rf sdl
+
+    - name: Build SDL3 static from source (Linux cross)
+      if: inputs.kind == 'linux-cross' && steps.linux-sdl-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        SDL_REF: ${{ inputs.sdl_source_ref }}
+        LINUX_ARCH: ${{ inputs.linux_arch }}
+        TARGET_CC: ${{ inputs.cc }}
+      run: |
+        set -euo pipefail
+        SDL_PREFIX="${GITHUB_WORKSPACE}/sdl-install"
+        SYSROOT="${GITHUB_WORKSPACE}/cross-sysroot"
+        rm -rf "$SYSROOT"
+        mkdir -p "$SYSROOT/include" "$SYSROOT/lib/pkgconfig" "$SYSROOT/bin" "$SYSROOT/share"
+
+        # Copy ONLY arch-independent multimedia headers (never host libc/bits/gnu!)
+        for entry in X11 xcb drm libdrm xf86drm.h xf86drmMode.h gbm.h alsa pulse xkbcommon EGL KHR GL GLES GLES2 GLES3; do
+          if [ -e "/usr/include/${entry}" ]; then
+            cp -a "/usr/include/${entry}" "$SYSROOT/include/"
+          fi
+        done
+        for h in /usr/include/wayland-*.h; do
+          [ -e "$h" ] && cp -a "$h" "$SYSROOT/include/"
+        done
+        [ -e /usr/bin/wayland-scanner ] && ln -sf /usr/bin/wayland-scanner "$SYSROOT/bin/wayland-scanner"
+        [ -d /usr/share/wayland-protocols ] && ln -s /usr/share/wayland-protocols "$SYSROOT/share/wayland-protocols"
+
+        # Symlink host shared libraries so FindLibraryAndSONAME resolves the
+        # canonical runtime SONAMEs (e.g. libX11.so.6, libasound.so.2). Because
+        # SDL_*_SHARED=ON uses dlopen(), none of these .so files are ever linked.
+        HOST_LIBDIR="/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+        for f in "${HOST_LIBDIR}"/lib*.so*; do
+          [ -e "$f" ] && ln -sf "$f" "$SYSROOT/lib/$(basename "$f")"
+        done
+
+        # Rewrite pkg-config metadata to point inside $SYSROOT.
+        for pcdir in "${HOST_LIBDIR}/pkgconfig" /usr/share/pkgconfig; do
+          [ -d "$pcdir" ] || continue
+          for pc in "${pcdir}"/*.pc; do
+            [ -f "$pc" ] || continue
+            sed \
+              -e "s|^prefix=.*|prefix=${SYSROOT}|" \
+              -e "s|^exec_prefix=.*|exec_prefix=${SYSROOT}|" \
+              -e "s|^includedir=.*|includedir=${SYSROOT}/include|" \
+              -e "s|^libdir=.*|libdir=${SYSROOT}/lib|" \
+              -e "s|/usr/include|${SYSROOT}/include|g" \
+              -e "s|${HOST_LIBDIR}|${SYSROOT}/lib|g" \
+              "$pc" > "$SYSROOT/lib/pkgconfig/$(basename "$pc")"
+          done
+        done
+
+        # Split TARGET_CC into compiler executable + extra flags (e.g. "gcc -m32").
+        read -r -a CC_ARR <<< "$TARGET_CC"
+        CC_BIN="${CC_ARR[0]}"
+        CC_FLAGS=""
+        if [ "${#CC_ARR[@]}" -gt 1 ]; then
+          CC_FLAGS="${CC_ARR[*]:1}"
+        fi
+
+        CMAKE_EXTRA=()
+        if [ -n "$CC_FLAGS" ]; then
+          CMAKE_EXTRA+=(
+            "-DCMAKE_C_FLAGS=${CC_FLAGS}"
+            "-DCMAKE_EXE_LINKER_FLAGS=${CC_FLAGS}"
+            "-DCMAKE_SHARED_LINKER_FLAGS=${CC_FLAGS}"
+          )
+        fi
+
+        export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig"
+        export PKG_CONFIG_PATH="${PKG_CONFIG_LIBDIR}"
+
+        git clone --depth 1 --branch "$SDL_REF" https://github.com/libsdl-org/SDL.git sdl
+        cmake -G Ninja -S sdl -B sdl/build \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX="$SDL_PREFIX" \
+          -DCMAKE_INSTALL_LIBDIR=lib \
+          -DCMAKE_SYSTEM_NAME=Linux \
+          -DCMAKE_SYSTEM_PROCESSOR="$LINUX_ARCH" \
+          -DCMAKE_C_COMPILER="$CC_BIN" \
+          -DCMAKE_FIND_ROOT_PATH="$SYSROOT" \
+          -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+          -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
+          -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+          -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
+          "${CMAKE_EXTRA[@]}" \
+          -DSDL_SHARED=OFF \
+          -DSDL_STATIC=ON \
+          -DSDL_TESTS=OFF \
+          -DSDL_EXAMPLES=OFF \
+          -DSDL_INSTALL_DOCS=OFF \
+          -DSDL_WERROR=OFF \
+          -DSDL_X11=ON -DSDL_X11_SHARED=ON \
+          -DSDL_WAYLAND=ON -DSDL_WAYLAND_SHARED=ON -DSDL_WAYLAND_LIBDECOR=OFF \
+          -DSDL_KMSDRM=ON -DSDL_KMSDRM_SHARED=ON \
+          -DSDL_ALSA=ON -DSDL_ALSA_SHARED=ON \
+          -DSDL_PULSEAUDIO=ON -DSDL_PULSEAUDIO_SHARED=ON \
+          -DSDL_PIPEWIRE=OFF -DSDL_LIBUDEV=OFF -DSDL_DBUS=OFF \
+          -DSDL_LIBURING=OFF -DSDL_HIDAPI_LIBUSB=OFF \
+          -DSDL_JACK=OFF -DSDL_SNDIO=OFF \
+          -DSDL_FRIBIDI=OFF -DSDL_LIBTHAI=OFF -DSDL_IBUS=OFF -DSDL_OSS=OFF
+        cmake --build sdl/build --parallel "$(nproc)"
+        cmake --install sdl/build
+        rm -rf sdl "$SYSROOT"
+
+    - name: Save SDL3 static cache (Linux)
+      if: (inputs.kind == 'linux-native' || inputs.kind == 'linux-cross') && steps.linux-sdl-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: sdl-install
+        key: sdl-linux-${{ inputs.pkg_tag }}-${{ inputs.sdl_source_ref }}-v1
 
     # ======================================================================
     # SDL from source - MSYS2 (cached across runs)
@@ -281,24 +472,59 @@ runs:
     # ======================================================================
     # The game
     # ======================================================================
+    # PKG_CONFIG_LIBDIR isolates pkg-config to our statically built SDL3
+    # prefix so system packages can never leak into the build.
     - name: Build (Linux)
-      if: inputs.kind == 'apt'
+      if: inputs.kind == 'linux-native' || inputs.kind == 'linux-cross'
       shell: bash
-      run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
+      run: |
+        set -euo pipefail
+        SDL_PREFIX="${GITHUB_WORKSPACE}/sdl-install"
+        sed -i "s|^prefix=.*|prefix=${SDL_PREFIX}|" "${SDL_PREFIX}/lib/pkgconfig/sdl3.pc"
+        export PKG_CONFIG_LIBDIR="${SDL_PREFIX}/lib/pkgconfig"
+        export PKG_CONFIG_PATH="${PKG_CONFIG_LIBDIR}"
+        echo "sdl3.pc libs: $(pkg-config --libs sdl3)"
+        make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
 
-    # --allow-shlib-undefined: the i386 SDL3 .so references X11, Wayland,
-    # PulseAudio, etc., which are not in the sysroot and make the ubuntu
-    # linker report SDL3's own unresolved references as errors. They are
-    # satisfied at runtime by the SDL3 package dependencies; symbols used
-    # by the game itself are still checked.
-    - name: Build (Linux i686)
-      if: inputs.kind == 'sysroot'
+    # Verify the ELF architecture matches the requested target and that SDL3
+    # was linked statically (zero libSDL3.so / desktop shared library deps).
+    - name: Verify Linux binary
+      if: inputs.kind == 'linux-native' || inputs.kind == 'linux-cross'
       shell: bash
       env:
-        C_INCLUDE_PATH: ${{ github.workspace }}/sysroot/usr/include:${{ github.workspace }}/sysroot/usr/include/i386-linux-gnu
-        LIBRARY_PATH: ${{ github.workspace }}/sysroot/usr/lib/i386-linux-gnu
-        LDFLAGS: -Wl,--allow-shlib-undefined
-      run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
+        LINUX_ARCH: ${{ inputs.linux_arch }}
+      run: |
+        set -euo pipefail
+        ELF_CLASS="$(readelf -h game | awk -F: '/Class:/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2 }')"
+        ELF_MACHINE="$(readelf -h game | awk -F: '/Machine:/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2 }')"
+        echo "ELF Class:   ${ELF_CLASS}"
+        echo "ELF Machine: ${ELF_MACHINE} (expected arch: ${LINUX_ARCH})"
+
+        case "$LINUX_ARCH" in
+          x86_64)  EXP_CLASS="ELF64"; EXP_MACHINE="Advanced Micro Devices X86-64" ;;
+          i686)    EXP_CLASS="ELF32"; EXP_MACHINE="Intel 80386" ;;
+          aarch64) EXP_CLASS="ELF64"; EXP_MACHINE="AArch64" ;;
+          armv7l)  EXP_CLASS="ELF32"; EXP_MACHINE="ARM" ;;
+          riscv64) EXP_CLASS="ELF64"; EXP_MACHINE="RISC-V" ;;
+          *)
+            echo "::error::Unknown linux_arch '${LINUX_ARCH}'"
+            exit 1
+            ;;
+        esac
+
+        if [ "$ELF_CLASS" != "$EXP_CLASS" ] || [ "$ELF_MACHINE" != "$EXP_MACHINE" ]; then
+          echo "::error::Expected ${EXP_CLASS} / ${EXP_MACHINE}, got ${ELF_CLASS} / ${ELF_MACHINE}"
+          exit 1
+        fi
+
+        echo "Dynamic dependencies (DT_NEEDED):"
+        NEEDED="$(readelf -d game | awk '/\(NEEDED\)/ { gsub(/[\[\]]/, "", $5); print $5 }')"
+        printf '%s\n' "$NEEDED"
+        BAD_NEEDED="$(printf '%s\n' "$NEEDED" | grep -Ev '^(libc|libm|libdl|libpthread|librt|libgcc_s|ld-linux.*)\.so' || true)"
+        if [ -n "$BAD_NEEDED" ]; then
+          echo "::error::Linux binary has unexpected shared library dependency: ${BAD_NEEDED}"
+          exit 1
+        fi
 
     - name: Build (MSYS2)
       if: inputs.kind == 'msys2'
