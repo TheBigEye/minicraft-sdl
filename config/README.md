@@ -22,7 +22,7 @@ make bare  EXTRA=--run --keep-local
 ## How a build flows
 
 1. **`config/<platform>/build.py`** (thin, one per platform) names its
-   variants — the same set as the release matrix — and hands off to
+   variants, the same set as the release matrix, and hands off to
    **`config/engine.py`** (shared, standard library only, so it runs on a
    bare MSYS2 or macOS python too).
 2. The engine **checks the host**: family/arch, make, the platform's

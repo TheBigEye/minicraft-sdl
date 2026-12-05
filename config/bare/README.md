@@ -1,12 +1,12 @@
 # Bare-metal build config (bootable multi-arch Linux ISO)
 
 Boots **Minicraft** directly as `/init` under a minimal Linux kernel on any
-PC — **Legacy BIOS or UEFI** (x64 and IA-32), **i686 (32-bit) or x86_64
-(64-bit)** — with no OS installation and no window manager.
+PC, **Legacy BIOS or UEFI** (x64 and IA-32), **i686 (32-bit) or x86_64
+(64-bit)**, with no OS installation and no window manager.
 
 ## Artifact
 
-**`minicraft-<v>-linux.iso`** — a hybrid **Limine v12.11.3** ISO (CD-ROM +
+**`minicraft-<v>-linux.iso`**, a hybrid **Limine v12.11.3** ISO (CD-ROM +
 USB via `limine bios-install`) containing:
 
 - **Two minimal all-builtin Linux kernels** (`vmlinuz-x86-64` and
@@ -25,16 +25,16 @@ USB via `limine bios-install`) containing:
   - `CONFIG_IA32_EMULATION=y` on the `x86_64` kernel so the shared 32-bit
     `/init` runs under both kernels.
 - **One shared initramfs** (`initramfs.cpio.gz`):
-  - `/init` — compiled statically for **i686 (32-bit)** so it runs on both
+  - `/init`, compiled statically for **i686 (32-bit)** so it runs on both
     kernels; mounts `/dev`, `/proc`, `/sys`, detects the running kernel
     architecture via `uname().machine`, scans `/dev/input/event*` for SDL
     evdev, launches the matching game binary, and powers off cleanly when the
     game exits.
-  - `/usr/bin/minicraft-x86_64` — statically linked 64-bit game (SDL2 `/dev/fb0`
+  - `/usr/bin/minicraft-x86_64`, statically linked 64-bit game (SDL2 `/dev/fb0`
     driver + static ALSA).
-  - `/usr/bin/minicraft-i686` — statically linked 32-bit game (SDL2 `/dev/fb0`
+  - `/usr/bin/minicraft-i686`, statically linked 32-bit game (SDL2 `/dev/fb0`
     driver + static ALSA).
-  - `/usr/share/alsa/` — ALSA configuration files.
+  - `/usr/share/alsa/`, ALSA configuration files.
 
 ## Host requirements
 

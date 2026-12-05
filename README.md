@@ -37,7 +37,7 @@ There are two ways to build, both documented in full under [Build options](#buil
 make          # build the game (auto-detects SDL 3 -> 2 -> 1)
 ```
 
-**Build for this machine and run** — the `config/` orchestrator picks the
+**Build for this machine and run**, the `config/` orchestrator picks the
 platform from the host and provisions anything missing into `local/`:
 
 ```sh
@@ -86,7 +86,7 @@ never quietly substitutes a different library.
 ### Bare-metal (bootable multi-arch Linux ISO)
 
 `make bare` (see [`config/bare/README.md`](config/bare/README.md)) produces
-**`minicraft-<v>-linux.iso`** — a hybrid **Limine** ISO (CD + USB, **BIOS +
+**`minicraft-<v>-linux.iso`**, a hybrid **Limine** ISO (CD + USB, **BIOS +
 UEFI**, **i686 + x86_64**) that boots Minicraft directly as `/init` under a
 minimal Linux kernel with no OS or window manager:
 
@@ -101,6 +101,18 @@ minimal Linux kernel with no OS or window manager:
 make bare       # ISO + dist/minicraft_<v>_iso.zip
 make bare-run   # same, then boot the ISO in QEMU (BIOS=1 or ARCH=i686)
 ```
+
+#### Why a bootable Minicraft?
+
+Part of the fun, and a core goal of this project, is pushing portability as
+far as it can go: trying to make **Minicraft run on practically any machine,
+platform, or device imaginable**.
+
+That is why the codebase supports three generations of SDL (1.2, 2, and 3),
+32-bit and 64-bit targets, headless/no-audio and raw Linux framebuffer builds
+for embedded or retro hardware, and even this standalone bootable ISO. If a
+machine has a screen, a keyboard, and a way to boot a USB stick or CD, even
+without an operating system installed, it should be able to play Minicraft.
 
 ### Make targets
 
@@ -198,9 +210,9 @@ if (current_menu) current_menu->tick(current_menu); /* Java: if (menu != null) m
 Two GitHub Actions workflows build every variant from `HEAD` and publish a
 release:
 
-- **`make-release`** — a stable tagged release (`workflow_dispatch` with the
+- **`make-release`**, a stable tagged release (`workflow_dispatch` with the
   `vX.Y.Z` version; it must match `source/version.h`).
-- **`make-snapshot`** — a pre-release for the `-dev` series.
+- **`make-snapshot`**, a pre-release for the `-dev` series.
 
 Each builds a **14-variant matrix** in parallel (Windows SDL1/2/3 × x64/i686,
 Linux SDL1/2/3 × x64/i686, macOS SDL3 arm64, and the bootable multi-arch Linux
