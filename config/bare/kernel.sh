@@ -1,32 +1,36 @@
 #!/bin/sh
 # =============================================================================
-# config/bare/kernel.sh -- configure and build the minimal kernel for the ISO
+# config/bare/kernel.sh -- configure and build a minimal Linux kernel for the ISO
 #
 # Usage: kernel.sh KERNEL_SRC OUT_DIR
 #   KERNEL_SRC  unpacked kernel source tree (linux-<ver>)
-#   OUT_DIR     where to write the bootable vmlinuz (bzImage)
+#   OUT_DIR     directory where vmlinuz-<arch> and obj-<arch>/ are written
 #
 # Env:
-#   ARCH   (default x86_64)
-#   JOBS   (default nproc)
+#   ARCH           x86_64 (default) or i386
+#   CROSS_COMPILE  optional cross-compiler prefix (e.g. i686-linux-)
+#   JOBS           parallelism (default nproc)
+#   SKIP_BUILD     if non-empty, configure + verify only (skip bzImage)
 #
-# The kernel is built from allnoconfig + a small curated set, all-builtin (no
-# modules), so the initramfs does not need a /lib/modules tree and the build
-# stays fast on a CI runner. It enables exactly what the ISO boot needs:
-#   * an initramfs as root + a devtmpfs /dev;
-#   * the EFI framebuffer as a DRM/KMS device (simpledrm) for SDL2 KMSDRM --
-#     this is the UEFI path; in BIOS mode there is no EFI framebuffer, so the
-#     game's KMSDRM device is only guaranteed under UEFI (the .efi entry is
-#     UEFI-only too);
-#   * ALSA HDA audio (QEMU's default HDA sound card + common codecs);
-#   * PS/2 + USB input, exposed through evdev (what SDL reads);
-#   * a serial + VGA console for the boot messages.
+# Built out-of-tree (O=...) from allnoconfig + a curated all-builtin config
+# (no modules), so both x86_64 and i386 kernels compile cleanly from the same
+# read-only source tree. Neither kernel embeds the initramfs: Limine loads the
+# single shared /boot/initramfs.cpio.gz via module_path for both kernels.
 #
-# After olddefconfig the key drivers are re-checked against .config and the
-# build stops loudly if any got switched off by an unmet dependency.
+# Key capabilities enabled:
+#   * initramfs (gzip) + devtmpfs + procfs + sysfs;
+#   * x86_64: IA32_EMULATION (so the shared 32-bit /init runs on 64-bit too)
+#     and EFI_MIXED (64-bit kernel bootable from 32-bit UEFI firmware);
+#   * i386:   M686 (Pentium Pro+, matching Limine's minimum) + HIGHMEM4G + EFI;
+#   * universal framebuffer (/dev/fb0) across BIOS and UEFI, real hardware and
+#     VMs: simpledrm (BIOS VBE + UEFI) with clean DRM handover to bochs/cirrus/
+#     virtio-gpu/vboxvideo/vmwgfx, plus vesafb/efifb fallbacks;
+#   * input: PS/2 (atkbd/psmouse) + USB 1.1/2.0/3.0 (UHCI/OHCI/EHCI/XHCI) HID
+#     exposed via evdev;
+#   * audio: ALSA HDA (common codecs), Intel AC'97 (intel8x0), Ensoniq (ens1371).
 #
-# Requires the normal kernel build tools: make, a C compiler, flex, bison and
-# libelf (your distro's 'linux-headers' build deps / 'kbuild' package).
+# After olddefconfig every critical option is re-checked against .config and
+# the build stops loudly if any got switched off by an unmet dependency.
 # =============================================================================
 set -e
 
@@ -37,67 +41,133 @@ fi
 KSRC="$1"
 OUT="$2"
 ARCH="${ARCH:-x86_64}"
+CROSS_COMPILE="${CROSS_COMPILE:-}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 2)}"
 
-# Resolve OUT to an absolute path BEFORE we cd into the source tree: the final
-# bzImage copy runs after that cd, so a relative OUT would land in the wrong
-# directory (it would be resolved against the kernel source tree, not the
-# build tree the Makefile expects).
+# Resolve paths to absolute BEFORE cd'ing into the kernel source tree.
+case "$KSRC" in
+    /*) ;;
+    *) KSRC="$(pwd)/$KSRC" ;;
+esac
 case "$OUT" in
     /*) ;;
     *) OUT="$(pwd)/$OUT" ;;
 esac
 
-cd "$KSRC"
+case "$ARCH" in
+    x86_64)
+        VMLINUZ_NAME="vmlinuz-x86-64"
+        KBUILD="$OUT/obj-x86_64"
+        ;;
+    i386)
+        VMLINUZ_NAME="vmlinuz-ia-32"
+        KBUILD="$OUT/obj-i386"
+        ;;
+    *)
+        echo "[kernel] ERROR: unsupported ARCH '$ARCH' (expected x86_64 or i386)" >&2
+        exit 2
+        ;;
+esac
 
-echo "[kernel] $ARCH allnoconfig (lean base)"
-make ARCH="$ARCH" allnoconfig
+mkdir -p "$OUT" "$KBUILD"
 
-# scripts/config edits .config in place; olddefconfig resolves the selects and
-# defaults for everything below.
-cfg() { ./scripts/config "$1" "$2"; }
+# Ensure the source tree itself is clean of stale in-tree build artifacts so
+# out-of-tree builds (O=$KBUILD) never fail with "source tree is not clean".
+if [ -f "$KSRC/.config" ]; then
+    make -C "$KSRC" mrproper
+fi
 
-# --- core: initramfs as root + /dev + the fs the init/game touches -----------
+KMAKE() {
+    if [ -n "$CROSS_COMPILE" ]; then
+        make -C "$KSRC" O="$KBUILD" ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" "$@"
+    else
+        make -C "$KSRC" O="$KBUILD" ARCH="$ARCH" "$@"
+    fi
+}
+
+echo "[kernel] $ARCH allnoconfig (out-of-tree: $KBUILD)"
+KMAKE allnoconfig
+
+cfg() { "$KSRC/scripts/config" --file "$KBUILD/.config" "$1" "$2"; }
+
+# --- architecture-specific core ----------------------------------------------
+if [ "$ARCH" = "x86_64" ]; then
+    cfg --enable CONFIG_64BIT
+    # Required so the shared 32-bit /init (and optional 32-bit fallback) runs
+    # natively on the 64-bit kernel.
+    cfg --enable CONFIG_IA32_EMULATION
+    cfg --enable CONFIG_ACPI
+    cfg --enable CONFIG_EFI
+    cfg --enable CONFIG_EFI_STUB
+    cfg --enable CONFIG_EFI_MIXED
+    cfg --enable CONFIG_EFI_VARS
+else
+    # 32-bit i686 (Pentium Pro+, same baseline as Limine). HIGHMEM4G uses up to
+    # 4 GiB RAM without requiring PAE on older i686 CPUs.
+    cfg --disable CONFIG_64BIT
+    cfg --enable CONFIG_M686
+    cfg --enable CONFIG_HIGHMEM4G
+    cfg --enable CONFIG_ACPI
+    cfg --enable CONFIG_EFI
+    cfg --enable CONFIG_EFI_STUB
+    cfg --enable CONFIG_EFI_VARS
+fi
+
+# --- core: external gzip initramfs + /dev + virtual filesystems --------------
 cfg --enable CONFIG_BLK_DEV_INITRD
+cfg --enable CONFIG_RD_GZIP
 cfg --enable CONFIG_DEVTMPFS
 cfg --enable CONFIG_DEVTMPFS_MOUNT
 cfg --enable CONFIG_TMPFS
 cfg --enable CONFIG_PROC_FS
 cfg --enable CONFIG_SYSFS
+cfg --enable CONFIG_PRINTK
+cfg --enable CONFIG_TTY
+cfg --enable CONFIG_VT
+cfg --enable CONFIG_VT_CONSOLE
+cfg --enable CONFIG_UNIX98_PTYS
+cfg --enable CONFIG_FUTEX
+cfg --enable CONFIG_COMPAT_32BIT_TIME
+cfg --enable CONFIG_HIGH_RES_TIMERS
+cfg --enable CONFIG_SYSVIPC
+cfg --enable CONFIG_EPOLL
+cfg --enable CONFIG_SIGNALFD
+cfg --enable CONFIG_TIMERFD
+cfg --enable CONFIG_EVENTFD
+cfg --enable CONFIG_SHMEM
+cfg --enable CONFIG_AIO
+cfg --enable CONFIG_MULTIUSER
 
-# --- EFI (the kernel runs as an EFI app under Limine; the EFI framebuffer
-#      that becomes /dev/fb0 comes from here). CONFIG_EFI depends on ACPI. --
-cfg --enable CONFIG_ACPI
-cfg --enable CONFIG_EFI
-cfg --enable CONFIG_EFI_STUB
-cfg --enable CONFIG_EFI_VARS
-
-# --- framebuffer: QEMU's bochs/std VGA driven by the DRM bochs KMS driver ----
-# The game (SDL2 simplefb backend) opens /dev/fb0 and writes pixels directly.
-# /dev/fb0 is provided by DRM_FBDEV_EMULATION on top of the DRM "bochs" KMS
-# driver (drivers/gpu/drm/tiny/bochs.c), which binds to QEMU's std/bochs VGA
-# PCI device (1234:1111). That driver:
-#   * works on BOTH the UEFI (OVMF) and BIOS (SeaBIOS) boot paths, because it
-#     binds to the PCI VGA device rather than to the firmware's framebuffer;
-#   * recovers the full 16 MiB BAR via PCI size-decoding, so a 1280x800x32
-#     (4 MiB) framebuffer fits even though OVMF initially programs only 1 MiB;
-#   * is a real KMS/scanout driver, so QEMU actually displays the writes
-#     (the old CONFIG_FB_EFI/efifb path mapped a memory region QEMU never
-#     refreshed, leaving a black screen).
-# So the firmware fbdev drivers (FB_EFI, FB_SIMPLE) are NOT used: they would
-# create a competing, non-displayed /dev/fb0.
-cfg --enable CONFIG_FB
-cfg --enable CONFIG_DRM
-cfg --enable CONFIG_DRM_BOCHS
-cfg --enable CONFIG_DRM_FBDEV_EMULATION
-cfg --enable CONFIG_VGA_CONSOLE
-cfg --enable CONFIG_DUMMY_CONSOLE
-
-# --- PCI (ALSA HDA + USB XHCI are PCI devices) -------------------------------
+# --- PCI (video, audio, USB host controllers) --------------------------------
 cfg --enable CONFIG_PCI
 cfg --enable CONFIG_PCI_MSI
 
-# --- input: evdev (what SDL reads) + PS/2 + USB HID --------------------------
+# --- framebuffer & DRM (BIOS VBE + UEFI + real hardware + VMs) ---------------
+# simpledrm (via SYSFB_SIMPLEFB) provides /dev/fb0 on any BIOS (VBE) or UEFI
+# framebuffer set up by Limine, and cleanly hands over /dev/fb0 when a native
+# DRM driver (bochs on QEMU stdvga, virtio-gpu, cirrus, vboxvideo, vmwgfx)
+# probes the PCI GPU. FB_VESA and FB_EFI remain as fallbacks if a firmware mode
+# is rejected by simplefb.
+cfg --enable CONFIG_FB
+cfg --enable CONFIG_FRAMEBUFFER_CONSOLE
+cfg --enable CONFIG_SYSFB
+cfg --enable CONFIG_SYSFB_SIMPLEFB
+cfg --enable CONFIG_DRM
+cfg --enable CONFIG_DRM_FBDEV_EMULATION
+cfg --enable CONFIG_DRM_SIMPLEDRM
+cfg --enable CONFIG_DRM_BOCHS
+cfg --enable CONFIG_DRM_CIRRUS_QEMU
+cfg --enable CONFIG_VIRTIO
+cfg --enable CONFIG_VIRTIO_PCI
+cfg --enable CONFIG_DRM_VIRTIO_GPU
+cfg --enable CONFIG_DRM_VBOXVIDEO
+cfg --enable CONFIG_DRM_VMWGFX
+cfg --enable CONFIG_FB_VESA
+cfg --enable CONFIG_FB_EFI
+cfg --enable CONFIG_VGA_CONSOLE
+cfg --enable CONFIG_DUMMY_CONSOLE
+
+# --- input: evdev (what SDL reads) + PS/2 + USB 1.1/2.0/3.0 HID --------------
 cfg --enable CONFIG_INPUT
 cfg --enable CONFIG_INPUT_EVDEV
 cfg --enable CONFIG_INPUT_KEYBOARD
@@ -105,15 +175,22 @@ cfg --enable CONFIG_INPUT_MOUSE
 cfg --enable CONFIG_SERIO
 cfg --enable CONFIG_SERIO_I8042
 cfg --enable CONFIG_KEYBOARD_ATKBD
+cfg --enable CONFIG_MOUSE_PS2
 cfg --enable CONFIG_USB_SUPPORT
 cfg --enable CONFIG_USB
+cfg --enable CONFIG_USB_PCI
 cfg --enable CONFIG_USB_XHCI_HCD
+cfg --enable CONFIG_USB_XHCI_PCI
 cfg --enable CONFIG_USB_EHCI_HCD
+cfg --enable CONFIG_USB_EHCI_PCI
+cfg --enable CONFIG_USB_OHCI_HCD
+cfg --enable CONFIG_USB_OHCI_HCD_PCI
+cfg --enable CONFIG_USB_UHCI_HCD
 cfg --enable CONFIG_HID
+cfg --enable CONFIG_HID_GENERIC
 cfg --enable CONFIG_USB_HID
-cfg --enable CONFIG_USB_HID_GENERIC
 
-# --- audio: ALSA HDA (QEMU's default sound card + common codecs) -------------
+# --- audio: ALSA (Intel HDA + AC'97 + Ensoniq AudioPCI) ----------------------
 cfg --enable CONFIG_SOUND
 cfg --enable CONFIG_SND
 cfg --enable CONFIG_SND_PCI
@@ -125,8 +202,15 @@ cfg --enable CONFIG_SND_HDA_INTEL
 cfg --enable CONFIG_SND_HDA_CODEC_GENERIC
 cfg --enable CONFIG_SND_HDA_CODEC_CIRRUS
 cfg --enable CONFIG_SND_HDA_CODEC_REALTEK
+cfg --enable CONFIG_SND_HDA_CODEC_ANALOG
+cfg --enable CONFIG_SND_HDA_CODEC_SIGMATEL
+cfg --enable CONFIG_SND_HDA_CODEC_VIA
+cfg --enable CONFIG_SND_HDA_CODEC_CONEXANT
+cfg --enable CONFIG_SND_HDA_CODEC_HDMI
+cfg --enable CONFIG_SND_INTEL8X0
+cfg --enable CONFIG_SND_ENS1371
 
-# --- consoles (serial for the log, VGA for the screen) -----------------------
+# --- consoles (serial for diagnostics, VGA/fbcon for the screen) -------------
 cfg --enable CONFIG_SERIAL_8250
 cfg --enable CONFIG_SERIAL_8250_CONSOLE
 cfg --enable CONFIG_SERIAL_CORE_CONSOLE
@@ -134,11 +218,7 @@ cfg --enable CONFIG_SERIAL_CORE_CONSOLE
 # --- firmware loading (some HDA codecs load firmware) ------------------------
 cfg --enable CONFIG_FW_LOADER
 
-# --- userland: the ELF loader ------------------------------------------------
-# Without CONFIG_BINFMT_ELF the kernel has NO binary-format handler, so
-# kernel_execve() of /init (and every other ELF) fails with -ENOEXEC, which
-# the kernel reports as "Failed to execute /init (error -2)" and then
-# "No working init found". allnoconfig leaves this OFF, so enable it explicitly.
+# --- userland: ELF loader ----------------------------------------------------
 cfg --enable CONFIG_BINFMT_ELF
 cfg --enable CONFIG_BINFMT_SCRIPT
 
@@ -146,58 +226,41 @@ cfg --enable CONFIG_BINFMT_SCRIPT
 cfg --disable CONFIG_MODULES
 cfg --disable CONFIG_DEBUG_INFO
 
-echo "[kernel] olddefconfig"
-make ARCH="$ARCH" olddefconfig
+echo "[kernel] $ARCH olddefconfig"
+KMAKE olddefconfig
 
 # --- verify the drivers the game actually needs survived ---------------------
-# olddefconfig switches an option off if a hard dependency is missing; if any of
-# these is not =y the game cannot boot, so fail with the exact culprit.
 verify() {
     for opt in "$@"; do
-        if ! grep -q "^$opt=y" .config; then
-            echo "[kernel] ERROR: $opt is not enabled in .config" >&2
-            grep "^CONFIG_$opt" .config || echo "  (not present)"
+        if ! grep -q "^$opt=y" "$KBUILD/.config"; then
+            echo "[kernel] ERROR ($ARCH): $opt is not enabled in .config" >&2
+            grep "$opt" "$KBUILD/.config" || echo "  (not present)"
             echo "[kernel] a dependency is missing; the ISO kernel would not work." >&2
             exit 1
         fi
     done
 }
-verify CONFIG_DRM_BOCHS CONFIG_DRM_FBDEV_EMULATION CONFIG_EFI_STUB \
-       CONFIG_SND_HDA_INTEL CONFIG_USB_HID \
-       CONFIG_INPUT_EVDEV CONFIG_SERIAL_8250 CONFIG_DEVTMPFS \
-       CONFIG_BLK_DEV_INITRD CONFIG_PCI
 
-# --- embed the generated initramfs -------------------------------------------
-# The initramfs (a plain cpio holding /dev, /init and the game) is produced by
-# the Makefile's initramfs target, which is ordered to run BEFORE this kernel
-# build. The kernel embeds it via CONFIG_INITRAMFS_SOURCE. allnoconfig leaves
-# that option empty and scripts/config cannot set a string option, so rewrite it
-# here. Without it the kernel boots with no initramfs, finds no /init, and
-# panics with "VFS: Unable to mount root fs".
-IR_CPIO="$(dirname "$OUT")/initramfs.cpio"
-if [ ! -f "$IR_CPIO" ]; then
-    echo "[kernel] ERROR: $IR_CPIO not found - build the initramfs first." >&2
-    exit 1
+verify CONFIG_DRM_SIMPLEDRM CONFIG_DRM_BOCHS CONFIG_DRM_FBDEV_EMULATION \
+       CONFIG_SYSFB_SIMPLEFB CONFIG_FB_VESA \
+       CONFIG_SND_HDA_INTEL CONFIG_SND_INTEL8X0 \
+       CONFIG_USB_HID CONFIG_INPUT_EVDEV CONFIG_SERIAL_8250 \
+       CONFIG_DEVTMPFS CONFIG_BLK_DEV_INITRD CONFIG_RD_GZIP \
+       CONFIG_BINFMT_ELF CONFIG_PCI CONFIG_FUTEX CONFIG_COMPAT_32BIT_TIME
+
+if [ "$ARCH" = "x86_64" ]; then
+    verify CONFIG_64BIT CONFIG_IA32_EMULATION CONFIG_EFI_STUB
+else
+    verify CONFIG_M686 CONFIG_EFI_STUB
 fi
-grep -q '^CONFIG_INITRAMFS_SOURCE=' .config || echo 'CONFIG_INITRAMFS_SOURCE=""' >> .config
-sed -i "s|^CONFIG_INITRAMFS_SOURCE=.*|CONFIG_INITRAMFS_SOURCE=\"$IR_CPIO\"|" .config
-# Re-resolve so .config is fully in sync (any (NEW) symbols get their
-# defaults explicitly). Without this, the bzImage build re-syncs the config
-# itself -- and with a terminal attached that becomes an *interactive*
-# oldconfig prompt storm (harmless but ugly, and tty-dependent).
-make ARCH="$ARCH" olddefconfig
-echo "[kernel] embedding initramfs: $IR_CPIO"
 
-# SKIP_BUILD=1 stops here: the config is resolved + verified, so the build can
-# be fast-tested without the long bzImage compile.
 if [ -n "${SKIP_BUILD:-}" ]; then
-    echo "[kernel] SKIP_BUILD set -- config resolved and verified; skipping bzImage."
+    echo "[kernel] SKIP_BUILD set -- $ARCH config resolved and verified; skipping bzImage."
     exit 0
 fi
 
-echo "[kernel] building bzImage (lean config, -j$JOBS)"
-make ARCH="$ARCH" -j"$JOBS" bzImage
+echo "[kernel] building $ARCH bzImage (-j$JOBS)"
+KMAKE -j"$JOBS" bzImage
 
-mkdir -p "$OUT"
-cp "arch/$ARCH/boot/bzImage" "$OUT/vmlinuz"
-echo "[kernel] wrote $OUT/vmlinuz"
+cp "$KBUILD/arch/x86/boot/bzImage" "$OUT/$VMLINUZ_NAME"
+echo "[kernel] wrote $OUT/$VMLINUZ_NAME"

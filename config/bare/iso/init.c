@@ -1,20 +1,22 @@
 /*
- * init.c - the initramfs init for the Linux ISO boot option (phase 3).
+ * init.c - the initramfs init for the bootable Linux ISO.
  *
- * The kernel boots into this initramfs with the game as a statically linked
- * binary. This init does the minimal setup the game (SDL2 KMSDRM + ALSA)
- * needs and hands over to it:
+ * The ISO ships a single shared initramfs carrying both statically linked
+ * builds of the game:
  *
- *   * /dev present (devtmpfs) so the DRM/KMS framebuffer device and the ALSA
- *     nodes exist for the game to open;
- *   * a sane environment (HOME, TERM, PATH) plus the SDL driver hints as a
- *     belt-and-braces override (the binary is also built with USE_FB, so it
- *     forces KMSDRM itself);
- *   * exec the game. There is no "return to init": if the game exits, we
- *     report it and power off.
+ *   /usr/bin/minicraft-x86_64   (64-bit ELF, for x86_64 kernels)
+ *   /usr/bin/minicraft-i686     (32-bit ELF, for i686 kernels)
  *
- * Built with -static so the initramfs is just this binary plus the game -
- * no shared libraries to carry. MINICRAFT_BIN is set at build time.
+ * This init binary itself is built statically for i686 (32-bit), so it runs
+ * under both the i686 kernel (natively) and the x86_64 kernel (via
+ * CONFIG_IA32_EMULATION). At boot it:
+ *
+ *   * mounts /dev (devtmpfs), /proc (procfs) and /sys (sysfs);
+ *   * waits briefly for /dev/fb0 and /dev/input/event* (USB HID enumeration);
+ *   * inspects uname().machine to pick the 64-bit or 32-bit game binary;
+ *   * scans /dev/input/event* and exports SDL_EVDEV_DEVICES (no libudev);
+ *   * launches the game as a child process and powers off cleanly when the
+ *     game exits (avoiding a PID 1 exit kernel panic).
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -30,12 +32,20 @@
 #include <sys/mount.h>
 #include <sys/ioctl.h>
 #include <sys/reboot.h>
+#include <sys/utsname.h>
+#include <sys/wait.h>
 #include <linux/reboot.h>
 #include <linux/input.h>
 
-#ifndef MINICRAFT_BIN
-#define MINICRAFT_BIN "/usr/bin/minicraft"
+#ifndef MINICRAFT_BIN_64
+#define MINICRAFT_BIN_64 "/usr/bin/minicraft-x86_64"
 #endif
+
+#ifndef MINICRAFT_BIN_32
+#define MINICRAFT_BIN_32 "/usr/bin/minicraft-i686"
+#endif
+
+#define BITS_PER_ULONG (sizeof(unsigned long) * 8u)
 
 /* write(2) is declared with warn_unused_result, and -Werror turns an
  * ignored return value into a build failure. There is no sensible recovery
@@ -51,64 +61,82 @@ static void say(const char *s) {
     xwrite(STDOUT_FILENO, "\n", 1);
 }
 
-/* Make sure /dev is a populated devtmpfs.
- *
- * The initramfs root is NOT a block root, so the kernel skips
- * prepare_namespace() (it only runs when there is no /init) and therefore
- * never mounts devtmpfs for us. We must do it here. The mount needs a /dev
- * directory to exist as the mount point; the initramfs ships one, but create
- * it defensively in case it is missing. Ignore EBUSY (already mounted) and
- * EEXIST from mkdir (it is there). */
-static void ensure_dev(void) {
-    if (access("/dev/null", F_OK) == 0) {
-        return;   /* already there */
+static void ensure_mount(const char *src, const char *target,
+                         const char *fstype, mode_t mode, const char *opts,
+                         const char *probe) {
+    if (probe && access(probe, F_OK) == 0) {
+        return;
     }
-    mkdir("/dev", 0755);
-    if (mount("devtmpfs", "/dev", "devtmpfs", 0, "mode=0755,size=8M") != 0
-        && errno != EBUSY) {
-        say("warn: could not mount devtmpfs on /dev");
+    mkdir(target, mode);
+    if (mount(src, target, fstype, 0, opts) != 0 && errno != EBUSY) {
+        char msg[160];
+        snprintf(msg, sizeof msg, "warn: could not mount %s on %s: %s",
+                 fstype, target, strerror(errno));
+        say(msg);
     }
 }
 
-/* Mount /proc (procfs). The initramfs root is not a block root, so the
- * kernel never mounts the pseudo filesystems for us. We need /proc for
- * reading the kernel command line (/proc/cmdline), which is how the
- * simplefb_rot=N video option is selected. Ignore EBUSY (already mounted)
- * and EEXIST from mkdir. */
-static void ensure_proc(void) {
-    if (access("/proc/cmdline", F_OK) == 0) {
-        return;   /* already there */
+static void read_cmdline(char *buf, size_t len) {
+    int fd;
+    ssize_t n;
+
+    buf[0] = '\0';
+    fd = open("/proc/cmdline", O_RDONLY);
+    if (fd < 0) {
+        return;
     }
-    mkdir("/proc", 0555);
-    if (mount("proc", "/proc", "proc", 0, NULL) != 0 && errno != EBUSY) {
-        say("warn: could not mount proc on /proc (simplefb_rot unavailable)");
+    n = read(fd, buf, len - 1);
+    close(fd);
+    if (n > 0) {
+        buf[n] = '\0';
     }
+}
+
+/* Extract the whitespace-delimited value of `key=` from the kernel cmdline. */
+static int cmdline_opt(const char *cmdline, const char *key,
+                       char *out, size_t out_len) {
+    size_t klen = strlen(key);
+    const char *p = cmdline;
+
+    while (*p) {
+        while (*p == ' ' || *p == '\t' || *p == '\n') {
+            p++;
+        }
+        if (strncmp(p, key, klen) == 0 && p[klen] == '=') {
+            const char *v = p + klen + 1;
+            size_t i = 0;
+            while (v[i] && v[i] != ' ' && v[i] != '\t' && v[i] != '\n'
+                   && i + 1 < out_len) {
+                out[i] = v[i];
+                i++;
+            }
+            out[i] = '\0';
+            return i > 0;
+        }
+        while (*p && *p != ' ' && *p != '\t' && *p != '\n') {
+            p++;
+        }
+    }
+    return 0;
 }
 
 /* The ISO kernel and the static SDL2 are both built without libudev, so
  * SDL's evdev layer (src/core/linux/SDL_evdev.c) takes its "no udev" branch:
  * the ONLY way it learns about input devices is the SDL_EVDEV_DEVICES
  * environment variable, a comma-separated list of "class:path" pairs.
- * Without it the devices the kernel's atkbd/atmib drivers create under
- * /dev/input exist but SDL never opens them - the game would render but
- * have no keyboard or mouse at all.
  *
- * So scan /dev/input the caveman way (SDL's own TODO comment): for every
- * event node query the supported event types (EVIOCGBIT(EV)) and register
- * the device with the SDL_UDEV device class that matches it
- * (src/core/linux/SDL_evdev_capabilities.h):
- *     0x0001 = mouse    (relative axes, e.g. the PS/2 AUX port)
- *     0x0002 = keyboard (keys, e.g. the PS/2 KBD port)
- * Nodes with neither (or both, e.g. some tablets) get the OR of the bits.
- * Registering a keyboard-only EV_KEY node such as the ACPI power button is
- * harmless: SDL merely polls it for key events that never arrive.
+ * Scan /dev/input for every event* node, query the supported event types
+ * (EVIOCGBIT(0, ...)) and register the device with the matching SDL_UDEV
+ * device class (src/core/linux/SDL_evdev_capabilities.h):
+ *     0x0001 = mouse    (relative axes, e.g. PS/2 AUX or USB mouse)
+ *     0x0002 = keyboard (keys, e.g. PS/2 KBD or USB keyboard)
  *
- * Returns a pointer to a static buffer "cls:path,cls:path,..." or NULL when
- * no usable device was found. */
+ * Uses BITS_PER_ULONG so the bitmap indexing is exact on both 32-bit i686
+ * and 64-bit x86_64 (including compat ioctl under IA32_EMULATION). */
 #define MC_UDEV_MOUSE    0x0001
 #define MC_UDEV_KEYBOARD 0x0002
 
-static const char *scan_input_devices(void) {
+static const char *scan_input_devices(int verbose) {
     static char buf[4096];
     DIR *d;
     struct dirent *e;
@@ -118,12 +146,14 @@ static const char *scan_input_devices(void) {
     buf[0] = '\0';
     d = opendir("/dev/input");
     if (!d) {
-        say("  (scan: /dev/input missing)");
+        if (verbose) {
+            say("  (scan: /dev/input missing)");
+        }
         return NULL;
     }
     while ((e = readdir(d)) != 0) {
-        char path[280];   /* "/dev/input/" + up to NAME_MAX(255) + NUL */
-        unsigned long evbit[((EV_MAX + 63) / 64)];
+        char path[280];
+        unsigned long evbit[(EV_MAX + BITS_PER_ULONG) / BITS_PER_ULONG];
         int fd;
         int cls = 0;
 
@@ -131,7 +161,7 @@ static const char *scan_input_devices(void) {
             continue;
         }
         if (strlen(e->d_name) > 200) {
-            continue;     /* not a real event node name; skip defensively */
+            continue;
         }
         nodes++;
         snprintf(path, sizeof path, "/dev/input/%s", e->d_name);
@@ -139,20 +169,17 @@ static const char *scan_input_devices(void) {
         if (fd < 0) {
             continue;
         }
-        /* EVIOCGBIT(0, ...) returns the bitmap of supported event types
-         * (EV_KEY, EV_REL, ...); the other values of the first argument ask
-         * for per-type code bitmaps and are not what we want here. */
         memset(evbit, 0, sizeof evbit);
         if (ioctl(fd, EVIOCGBIT(0, sizeof evbit), evbit) >= 0) {
-            if ((evbit[EV_KEY / 64] >> (EV_KEY % 64)) & 1) {
+            if ((evbit[EV_KEY / BITS_PER_ULONG] >> (EV_KEY % BITS_PER_ULONG)) & 1ul) {
                 cls |= MC_UDEV_KEYBOARD;
             }
-            if ((evbit[EV_REL / 64] >> (EV_REL % 64)) & 1) {
+            if ((evbit[EV_REL / BITS_PER_ULONG] >> (EV_REL % BITS_PER_ULONG)) & 1ul) {
                 cls |= MC_UDEV_MOUSE;
             }
         }
         close(fd);
-        {
+        if (verbose) {
             char dbg[320];
             snprintf(dbg, sizeof dbg, "  (scan: %s -> class %x)", path,
                      (unsigned) cls);
@@ -167,30 +194,80 @@ static const char *scan_input_devices(void) {
     closedir(d);
 
     if (off == 0) {
-        char dbg[96];
-        snprintf(dbg, sizeof dbg,
-                 "  (scan: no usable device among %d event node(s))", nodes);
-        say(dbg);
+        if (verbose) {
+            char dbg[96];
+            snprintf(dbg, sizeof dbg,
+                     "  (scan: no usable device among %d event node(s))", nodes);
+            say(dbg);
+        }
         return NULL;
     }
-    buf[off - 1] = '\0';   /* drop the trailing comma */
+    buf[off - 1] = '\0';
     return buf;
 }
 
+/* Pick the 64-bit or 32-bit game binary according to the running kernel's
+ * architecture (uname().machine), with an optional minicraft_arch= override
+ * on the kernel command line and safe fallback to the 32-bit binary. */
+static const char *pick_minicraft_bin(const char *arch_override,
+                                      char *detected, size_t detected_len) {
+    struct utsname u;
+    const char *machine = "i686";
+
+    if (uname(&u) == 0 && u.machine[0]) {
+        machine = u.machine;
+    }
+    snprintf(detected, detected_len, "%s", machine);
+
+    if (arch_override && arch_override[0]) {
+        machine = arch_override;
+    }
+
+    if (strcmp(machine, "x86_64") == 0 || strcmp(machine, "amd64") == 0
+        || strcmp(machine, "x86-64") == 0 || strcmp(machine, "64") == 0) {
+        if (access(MINICRAFT_BIN_64, X_OK) == 0) {
+            return MINICRAFT_BIN_64;
+        }
+        say("warn: " MINICRAFT_BIN_64 " unavailable, falling back to 32-bit");
+    }
+    return MINICRAFT_BIN_32;
+}
+
+static void poweroff_forever(void) {
+    say("minicraft iso: powering off");
+    sync();
+    reboot(LINUX_REBOOT_CMD_POWER_OFF);
+    for (;;) {
+        pause();
+    }
+}
+
 int main(int argc, char **argv) {
+    char cmdline[1024];
+    char rot_val[16] = {0};
+    char arch_override[32] = {0};
+    char detected_arch[128] = {0};
+    char devdevs_env[4480] = {0};
+    char rot_env[32] = {0};
+    const char *evdevs = NULL;
+    const char *game_bin;
+    int i;
+
     (void) argc;
     (void) argv;
 
-    /* Populate /dev (devtmpfs) FIRST: the initramfs rootfs is not the block
-     * root, so the kernel never mounts devtmpfs for us (prepare_namespace()
-     * is skipped when /init exists), and /dev/console does not exist until we
-     * mount it. Without this there is no /dev/fb0, no /dev/input and no
-     * console for the game. */
-    ensure_dev();
+    /* Mount core virtual filesystems FIRST: the initramfs root is not a
+     * block root, so the kernel skips prepare_namespace() and leaves /dev,
+     * /proc and /sys unmounted. */
+    ensure_mount("devtmpfs", "/dev", "devtmpfs", 0755, "mode=0755,size=8M",
+                 "/dev/null");
+    ensure_mount("proc", "/proc", "proc", 0555, NULL, "/proc/cmdline");
+    ensure_mount("sysfs", "/sys", "sysfs", 0555, NULL, "/sys/class");
 
-    /* Become session leader and make /dev/console our controlling terminal,
-     * so the game's stdout/stderr (and its own console use) have a home. */
-    if (setsid() == 0) {
+    read_cmdline(cmdline, sizeof cmdline);
+
+    /* Attach /dev/console as our controlling terminal. */
+    if (setsid() >= 0) {
         int tty = open("/dev/console", O_RDWR);
         if (tty >= 0) {
             dup2(tty, STDIN_FILENO);
@@ -202,49 +279,49 @@ int main(int argc, char **argv) {
         }
     }
 
-    /* The console wiring in this initramfs is unreliable (the kernel warns
-     * "unable to open an initial console"), so /dev/console above can be a
-     * dead end and the game's stderr would vanish entirely. Belt-and-braces:
-     * also point stdout+stderr straight at the serial (ttyS0) -- the kernel's
-     * own printk proves that is a live console. This guarantees we can read
-     * the game's "error: SDL_Init failed: ..." if it exits early. */
-    {
-        int ser = open("/dev/ttyS0", O_RDWR);
+    /* When serial console logging is requested on the kernel command line
+     * (e.g. QEMU -serial stdio with console=ttyS0), mirror stdout/stderr to
+     * /dev/ttyS0 non-blockingly so diagnostics are always readable without
+     * ever hanging on real hardware that has no physical UART. */
+    if (strstr(cmdline, "console=ttyS0") != NULL) {
+        int ser = open("/dev/ttyS0", O_RDWR | O_NONBLOCK | O_NOCTTY);
         if (ser >= 0) {
             dup2(ser, STDOUT_FILENO);
             dup2(ser, STDERR_FILENO);
             if (ser > STDERR_FILENO) {
                 close(ser);
             }
-        } else {
-            say("warn: could not open /dev/ttyS0 (serial diagnostics unavailable)");
         }
     }
 
-    say("minicraft iso: linux boot option - starting game");
-    say("  video: SDL2 KMSDRM on the EFI framebuffer (simpledrm)");
-    say("  audio: ALSA (HDA) if a device is present");
+    say("minicraft iso: starting linux init");
 
-    /* Diagnostic: the KMSDRM video backend needs a DRM device. Report it
-     * before exec so we can tell a missing-device failure from a modeset
-     * failure even if the game's own stderr is lost. */
-    {
-        int c = open("/dev/dri/card0", O_RDWR);
-        if (c >= 0) {
-            say("  diag: /dev/dri/card0 present (KMSDRM device OK)");
-            close(c);
-        } else {
-            say("  diag: WARNING - /dev/dri/card0 MISSING (KMSDRM will fail)");
+    /* Wait briefly for /dev/fb0 and input devices (USB HID keyboards on real
+     * hardware can take a few hundred milliseconds to enumerate). */
+    for (i = 0; i < 15; i++) {
+        int have_fb = (access("/dev/fb0", F_OK) == 0);
+        int have_in = (scan_input_devices(0) != NULL);
+        if (have_fb && have_in) {
+            break;
         }
-        say(access("/dev/fb0", F_OK) == 0
-                ? "  diag: /dev/fb0 present"
-                : "  diag: /dev/fb0 missing");
+        usleep(100000);
     }
 
-    /* No libudev anywhere in this image: advertise the evdev devices to SDL
-     * explicitly, or its input layer would never open them. */
-    const char *evdevs = scan_input_devices();
-    char devdevs_env[4480];
+    if (access("/dev/fb0", F_OK) == 0) {
+        say("  diag: /dev/fb0 present (framebuffer OK)");
+    } else {
+        say("  diag: WARNING - /dev/fb0 MISSING (video init will fail)");
+    }
+    if (access("/dev/dri/card0", F_OK) == 0) {
+        say("  diag: /dev/dri/card0 present (DRM/KMS OK)");
+    }
+    if (access("/dev/snd/controlC0", F_OK) == 0) {
+        say("  diag: /dev/snd/controlC0 present (ALSA audio OK)");
+    } else {
+        say("  diag: no ALSA sound card detected (running without audio)");
+    }
+
+    evdevs = scan_input_devices(1);
     if (evdevs) {
         snprintf(devdevs_env, sizeof devdevs_env,
                  "SDL_EVDEV_DEVICES=%s", evdevs);
@@ -253,65 +330,83 @@ int main(int argc, char **argv) {
         say("warn: no /dev/input event devices found; the game will have no input");
     }
 
-    /* The std-VGA 32-bit LFB channel order differs between QEMU builds (see
-     * config/bare/patches/sdl2-simplefb-kmsdrm.c): most QEMU expose a
-     * standard little-endian XRGB8888 LFB (SIMPLEFB_ROTATION=0, the driver
-     * default), while the 10.0.13 build used to first verify this ISO needs
-     * the one-step channel rotation (=1). Select the mode with the
-     * simplefb_rot=N kernel command-line option (limine.conf); when the
-     * option is absent the driver's standard-order default applies. The
-     * option is read from /proc/cmdline, so /proc must be mounted first. */
-    ensure_proc();
-    char rot_env[32] = {0};
+    if (cmdline_opt(cmdline, "simplefb_rot", rot_val, sizeof rot_val)) {
+        snprintf(rot_env, sizeof rot_env, "SIMPLEFB_ROTATION=%c", rot_val[0]);
+        say(rot_env);
+    }
+    cmdline_opt(cmdline, "minicraft_arch", arch_override, sizeof arch_override);
+
+    game_bin = pick_minicraft_bin(arch_override,
+                                  detected_arch, sizeof detected_arch);
     {
-        char cmdline[1024];
-        int cf = open("/proc/cmdline", O_RDONLY);
-        if (cf >= 0) {
-            ssize_t n = read(cf, cmdline, sizeof cmdline - 1);
-            close(cf);
-            if (n > 0) {
-                const char *p;
-                cmdline[n] = '\0';
-                p = strstr(cmdline, "simplefb_rot=");
-                if (p && p[13]) {
-                    snprintf(rot_env, sizeof rot_env,
-                             "SIMPLEFB_ROTATION=%c", p[13]);
-                    say(rot_env);
+        char msg[256];
+        snprintf(msg, sizeof msg, "  arch: kernel=%s -> exec %s",
+                 detected_arch, game_bin);
+        say(msg);
+    }
+
+    {
+        const char *envp[16];
+        int nenv = 0;
+        const char *game_argv[] = { "minicraft", NULL };
+
+        envp[nenv++] = "HOME=/";
+        envp[nenv++] = "USER=root";
+        envp[nenv++] = "TERM=linux";
+        envp[nenv++] = "PATH=/usr/sbin:/usr/bin:/sbin:/bin";
+        envp[nenv++] = "SDL_VIDEODRIVER=KMSDRM";
+        envp[nenv++] = "SDL_AUDIODRIVER=alsa";
+        if (access("/usr/share/alsa/alsa.conf", R_OK) == 0) {
+            envp[nenv++] = "ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf";
+        }
+        if (devdevs_env[0]) {
+            envp[nenv++] = devdevs_env;
+        }
+        if (rot_env[0]) {
+            envp[nenv++] = rot_env;
+        }
+        envp[nenv] = NULL;
+
+        /* Fork so PID 1 stays alive to reap the game and power off cleanly
+         * instead of triggering a kernel panic on exit. */
+        pid_t pid = fork();
+        if (pid < 0) {
+            /* Fallback: exec directly if fork failed. */
+            execve(game_bin, (char *const *) game_argv, (char *const *) envp);
+        } else if (pid == 0) {
+            execve(game_bin, (char *const *) game_argv, (char *const *) envp);
+            {
+                char msg[200];
+                int len = snprintf(msg, sizeof msg,
+                                   "error: exec %s failed: %s\n",
+                                   game_bin, strerror(errno));
+                if (len > 0) {
+                    xwrite(STDERR_FILENO, msg, (size_t) len);
                 }
+            }
+            _exit(127);
+        } else {
+            int status = 0;
+            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+            }
+            {
+                char msg[128];
+                if (WIFEXITED(status)) {
+                    snprintf(msg, sizeof msg,
+                             "minicraft iso: game exited (code %d)",
+                             WEXITSTATUS(status));
+                } else if (WIFSIGNALED(status)) {
+                    snprintf(msg, sizeof msg,
+                             "minicraft iso: game terminated (signal %d)",
+                             WTERMSIG(status));
+                } else {
+                    snprintf(msg, sizeof msg, "minicraft iso: game ended");
+                }
+                say(msg);
             }
         }
     }
 
-    const char *envp[] = {
-        "HOME=/",
-        "USER=root",
-        "TERM=linux",
-        "PATH=/usr/sbin:/usr/bin:/sbin:/bin",
-        "SDL_VIDEODRIVER=KMSDRM",
-        "SDL_AUDIODRIVER=alsa",
-        evdevs ? devdevs_env : (const char *) 0,
-        rot_env[0] ? rot_env : (const char *) 0,
-        0
-    };
-
-    say("execing " MINICRAFT_BIN);
-    execle(MINICRAFT_BIN, "minicraft", (char *) 0, envp);
-
-    /* Only reached if exec failed. */
-    {
-        char msg[200];
-        int len = snprintf(msg, sizeof msg,
-                           "error: exec " MINICRAFT_BIN " failed: %s\n",
-                           strerror(errno));
-        if (len > 0) {
-            xwrite(STDERR_FILENO, msg, (size_t) len);
-        }
-    }
-    say("halting");
-    sync();
-    reboot(LINUX_REBOOT_CMD_POWER_OFF);
-    for (;;) {
-        pause();
-    }
+    poweroff_forever();
     return 1;
 }

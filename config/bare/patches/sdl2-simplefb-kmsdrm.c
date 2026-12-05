@@ -14,8 +14,8 @@
      claim that you wrote the original software. If you use this software
      in a product, an acknowledgment in the product documentation would be
      appreciated but is not required.
-  2. Altered source versions must be plainly marked as such, and must not be
-     misrepresented as being the original software.
+  2. Altered source versions must be plainly marked as such, and must not
+     be misrepresented as being the original software.
   3. This notice may not be removed or altered from any source distribution.
 
   [minicraft-bare]
@@ -26,12 +26,12 @@
   it also patches the generated `configure` so that
   SDL_VIDEO_DRIVER_KMSDRM is defined unconditionally for this build.
 
-  The ISO boots a minimal kernel (config/bare/kernel.sh) that exposes the
-  firmware framebuffer (OVMF GOP on the UEFI path, a VBE mode on the BIOS
-  path) through sysfb + simplefb as /dev/fb0 (the 6.1 fbdev stack; in 6.3+
-  this moved to DRM as simpledrm), and PS/2 or USB keyboards through evdev
-  (/dev/input/event*). That is all there is: no EGL stack, no libdrm, no
-  gbm, no udev, and no KMS mode-setting.
+  The ISO boots a minimal Linux kernel (config/bare/kernel.sh) on BIOS or
+  UEFI (i686 or x86_64) that exposes a linear framebuffer as /dev/fb0
+  (via DRM fbdev emulation on simpledrm/bochs/virtio/vbox/vmwgfx, or
+  vesafb/efifb fallback) and PS/2 or USB keyboards through evdev
+  (/dev/input/event*). There is no EGL stack, no libdrm, no gbm, no udev,
+  and no KMS mode-setting needed in userspace.
 
   The upstream KMSDRM driver cannot work in that environment: it requires
   an EGL context for every window (which forces OpenGL windows - the game
@@ -40,12 +40,12 @@
 
   So this driver keeps the name "KMSDRM" (the initramfs init sets
   SDL_VIDEODRIVER=KMSDRM and the game sets the same hint - neither may
-  change) but implements it as a simple-framebuffer video driver:
+  change) but implements it as a Linux framebuffer (/dev/fb0) video driver:
 
     * the window surface is an ordinary CPU XRGB8888 surface;
-    * on each UpdateWindowFramebuffer it is copied into the mmapped
-      /dev/fb0 (centered; scaled to fit when the window is larger than the
-      firmware's mode - some BIOSes only offer 800x600);
+    * on each UpdateWindowFramebuffer it is scaled (nearest-neighbour,
+      aspect ratio preserved, centered) into a RAM back buffer and copied
+      to the mmapped /dev/fb0 (supporting 32-bit, 24-bit and 16-bit modes);
     * keyboard (and mouse) input comes from SDL's own evdev pump, the same
       one the dummy driver uses for its "evdev" variant.
 
@@ -78,7 +78,7 @@
 #include "../../core/linux/SDL_evdev.h"
 #endif
 
-/* The firmware framebuffer, mmapped once in VideoInit. */
+/* The Linux framebuffer, mmapped once in VideoInit. */
 struct SimpleFB_Fb
 {
     int fd;
@@ -87,9 +87,15 @@ struct SimpleFB_Fb
     int w;              /* visible width in pixels                         */
     int h;              /* visible height in pixels                        */
     int pitch;          /* bytes per line (line_length)                    */
+    int bpp;            /* bits per pixel (32, 24 or 16)                   */
+    Uint32 r_off;       /* channel bit offsets from fb_var_screeninfo      */
+    Uint32 g_off;
+    Uint32 b_off;
+    Uint32 r_len;       /* channel bit lengths                             */
+    Uint32 g_len;
+    Uint32 b_len;
     void *backbuf;      /* double buffer: draw here, then push to `map`    */
-    SDL_Surface *surface;  /* wraps `backbuf`; the blit target             */
-    int rot;            /* 0 = standard XRGB8888 (as-is); 1 = QEMU 10.0.13 */
+    int rot;            /* 0 = fb_var_screeninfo order; 1 = QEMU 10.0.13   */
                         /* LFB channel swap (bytes written as R,B,G,0)     */
 };
 
@@ -150,7 +156,7 @@ static SDL_VideoDevice *SimpleFB_CreateDevice(void)
 }
 
 VideoBootStrap KMSDRM_bootstrap = {
-    "KMSDRM", "SDL simple-framebuffer video driver (KMSDRM name)",
+    "KMSDRM", "SDL Linux framebuffer video driver (KMSDRM name)",
     SimpleFB_CreateDevice,
     NULL /* no ShowMessageBox implementation */
 };
@@ -187,13 +193,13 @@ static int SimpleFB_VideoInit(_THIS)
         goto done;
     }
 
-    if (vinfo.bits_per_pixel != 32) {
-        SDL_SetError("%s is %u bits per pixel, but this driver only "
-                     "supports 32-bit (XRGB8888) framebuffers",
+    if (vinfo.bits_per_pixel != 32 && vinfo.bits_per_pixel != 24
+        && vinfo.bits_per_pixel != 16) {
+        SDL_SetError("%s is %u bits per pixel (need 32, 24 or 16)",
                      SIMPLEFB_FB_DEVICE, vinfo.bits_per_pixel);
         goto done;
     }
-    if (finfo.smem_len <= 0 || finfo.line_length % 4 != 0) {
+    if (finfo.smem_len <= 0 || finfo.line_length == 0) {
         SDL_SetError("%s has an unusable memory layout (smem_len=%lu, "
                      "line_length=%u)", SIMPLEFB_FB_DEVICE,
                      (unsigned long)finfo.smem_len, finfo.line_length);
@@ -203,6 +209,7 @@ static int SimpleFB_VideoInit(_THIS)
     fb.map = mmap(NULL, finfo.smem_len, PROT_READ | PROT_WRITE,
                   MAP_SHARED, fb.fd, 0);
     if (fb.map == MAP_FAILED) {
+        fb.map = NULL;
         SDL_SetError("could not mmap %s: %s",
                      SIMPLEFB_FB_DEVICE, strerror(errno));
         goto done;
@@ -211,12 +218,18 @@ static int SimpleFB_VideoInit(_THIS)
     fb.w = (int)vinfo.xres;
     fb.h = (int)vinfo.yres;
     fb.pitch = (int)finfo.line_length;
+    fb.bpp = (int)vinfo.bits_per_pixel;
+    fb.r_off = vinfo.red.offset;
+    fb.g_off = vinfo.green.offset;
+    fb.b_off = vinfo.blue.offset;
+    fb.r_len = vinfo.red.length ? vinfo.red.length : 8;
+    fb.g_len = vinfo.green.length ? vinfo.green.length : 8;
+    fb.b_len = vinfo.blue.length ? vinfo.blue.length : 8;
 
     /* Channel-order mode. QEMU's std-VGA 32-bit LFB byte order differs
-     * between builds/versions: most recent QEMU expose a standard
-     * little-endian XRGB8888 LFB (write the pixel as-is), while the
-     * 10.0.13 build used to ship with this ISO had a one-step channel
-     * rotation quirk. Default to the standard order; set
+     * between builds/versions: standard QEMU exposes little-endian XRGB8888,
+     * while the 10.0.13 build used to first verify this ISO had a one-step
+     * channel rotation quirk. Default to the standard order; set
      * SIMPLEFB_ROTATION=1 to restore the QEMU-10.0.13 R,B,G,0 write. */
     {
         const char *r = getenv("SIMPLEFB_ROTATION");
@@ -226,20 +239,10 @@ static int SimpleFB_VideoInit(_THIS)
     /* Double buffer: the scaled frame is drawn into a private RAM buffer,
      * then pushed to the real framebuffer in one shot at the vblank (see
      * SimpleFB_UpdateWindowFramebuffer). Drawing straight into the memory the
-     * display is scanning out is what caused the visible black sweep. */
-    fb.backbuf = SDL_malloc((size_t) fb.h * (size_t) fb.pitch);
+     * display is scanning out causes visible tearing/sweep artifacts. */
+    fb.backbuf = SDL_malloc((size_t)fb.h * (size_t)fb.pitch);
     if (!fb.backbuf) {
         SDL_OutOfMemory();
-        goto done;
-    }
-
-    /* The blit target is the back buffer (NOT the live framebuffer). The
-     * per-pixel channel rotation (mode 1 only) is applied inside
-     * SimpleFB_Present; the surface stays a plain XRGB8888. */
-    fb.surface = SDL_CreateRGBSurfaceFrom(fb.backbuf, fb.w, fb.h, 32, fb.pitch,
-                                          0x00FF0000, 0x0000FF00,
-                                          0x000000FF, 0);
-    if (!fb.surface) {
         goto done;
     }
 
@@ -265,10 +268,6 @@ static int SimpleFB_VideoInit(_THIS)
 
 done:
     if (!ok) {
-        if (fb.surface) {
-            SDL_FreeSurface(fb.surface);
-            fb.surface = NULL;
-        }
         if (fb.backbuf) {
             SDL_free(fb.backbuf);
             fb.backbuf = NULL;
@@ -290,9 +289,8 @@ static void SimpleFB_VideoQuit(_THIS)
 #ifdef SDL_INPUT_LINUXEV
     SDL_EVDEV_Quit();
 #endif
-    if (fb.surface) {
-        SDL_FreeSurface(fb.surface);
-        fb.surface = NULL;
+    if (fb.map && fb.backbuf) {
+        memset(fb.map, 0, (size_t)fb.h * (size_t)fb.pitch);
     }
     if (fb.backbuf) {
         SDL_free(fb.backbuf);
@@ -323,7 +321,7 @@ static int SimpleFB_CreateWindowFramebuffer(_THIS, SDL_Window *window,
      * SDL_Surface (window->surface, SDL_DONTFREE) which is the sole owner
      * and frees it with a plain SDL_free() when the window goes away, so
      * SDL_malloc() here keeps the allocation and the free paired. */
-    buffer = SDL_malloc(w * 4 * h);
+    buffer = SDL_malloc((size_t)w * 4u * (size_t)h);
     if (!buffer) {
         SDL_OutOfMemory();
         return -1;
@@ -335,68 +333,98 @@ static int SimpleFB_CreateWindowFramebuffer(_THIS, SDL_Window *window,
     return 0;
 }
 
+static Uint32 SimpleFB_PackPixel(Uint32 xrgb)
+{
+    Uint32 r = (xrgb >> 16) & 0xffu;
+    Uint32 g = (xrgb >> 8) & 0xffu;
+    Uint32 b = xrgb & 0xffu;
+
+    if (fb.bpp == 32 && fb.rot == 1) {
+        return r | (b << 8) | (g << 16);
+    }
+    if (fb.bpp == 32 && fb.r_off == 16 && fb.g_off == 8 && fb.b_off == 0) {
+        return xrgb;
+    }
+    return ((r >> (8u - fb.r_len)) << fb.r_off)
+         | ((g >> (8u - fb.g_len)) << fb.g_off)
+         | ((b >> (8u - fb.b_len)) << fb.b_off);
+}
+
 /*
- * Present the game's XRGB8888 window on the display. Two things happen in a
- * single per-pixel pass:
+ * Present the game's XRGB8888 window on the display.
  *
- *  1) The window is scaled to FIT the framebuffer -- letterboxed and
- *     centered, aspect ratio preserved (no stretching) -- with
- *     NEAREST-neighbour sampling. The game renders a 288x192 world at 3x
- *     (an 864x576 window); scaling to fit (not a 1:1 copy) makes it fill
- *     the screen, and nearest-neighbour keeps those chunky pixels crisp
- *     (a bilinear scale would smear the sprites).
- *
- *  2) Optional per-pixel channel rotation (fb.rot == 1 only). Some QEMU
- *     std-VGA LFB builds (notably the 10.0.13 this ISO was first verified
- *     on) display a pixel's bytes (b0,b1,b2,b3) as RGB (b0,b2,b1) -- a
- *     one-step channel rotation (confirmed with a 12-colour grid) -- so an
- *     XRGB8888 pixel 0x00RRGGBB must be written as R | (B<<8) | (G<<16)
- *     (LFB bytes R,B,G,0). Modern/standard QEMU expose a plain little-endian
- *     XRGB8888 LFB, so fb.rot is 0 and the pixel is written as-is. The mode
- *     is selected by the SIMPLEFB_ROTATION environment variable.
+ * The window is scaled to FIT the framebuffer -- letterboxed and centered,
+ * aspect ratio preserved (no stretching) -- with NEAREST-neighbour sampling
+ * so the chunky pixel art stays crisp. Supports 32bpp (fast path for
+ * standard XRGB8888), 24bpp and 16bpp framebuffers.
  */
-static void SimpleFB_Present(const SDL_Surface *src, SDL_Surface *dst) {
+static void SimpleFB_Present(const SDL_Surface *src)
+{
     int sw = src->w, sh = src->h;
     int dw, dh, dx, dy, x, y;
     double scale;
+    const int fast_xrgb = (fb.bpp == 32 && fb.rot == 0
+                           && fb.r_off == 16 && fb.g_off == 8 && fb.b_off == 0);
 
-    /* Fit the source into the framebuffer, preserving its aspect ratio. */
-    scale = (double) dst->w / (double) sw;
+    scale = (double)fb.w / (double)sw;
     {
-        const double sy = (double) dst->h / (double) sh;
+        const double sy = (double)fb.h / (double)sh;
         if (sy < scale) {
             scale = sy;
         }
     }
-    dw = (int) (sw * scale + 0.5);
-    dh = (int) (sh * scale + 0.5);
+    dw = (int)(sw * scale + 0.5);
+    dh = (int)(sh * scale + 0.5);
     if (dw < 1) {
         dw = 1;
     }
     if (dh < 1) {
         dh = 1;
     }
-    dx = (dst->w - dw) / 2;
-    dy = (dst->h - dh) / 2;
+    dx = (fb.w - dw) / 2;
+    dy = (fb.h - dh) / 2;
 
-    /* Clear the whole frame first: the game only covers the dw x dh region,
-     * so the letterbox margins keep whatever was on the framebuffer (e.g.
-     * the kernel's boot console text). Blacking the frame each presentation
-     * keeps the margins clean. */
-    memset(dst->pixels, 0, (size_t) dst->h * dst->pitch);
+    /* Clear margins (covers boot console text on letterbox borders). */
+    memset(fb.backbuf, 0, (size_t)fb.h * (size_t)fb.pitch);
 
-    for (y = 0; y < dh; ++y) {
-        const Uint32 *srow = (const Uint32 *)
-            ((const Uint8 *) src->pixels + (size_t) (y * sh / dh) * src->pitch);
-        Uint32 *drow = (Uint32 *)
-            ((Uint8 *) dst->pixels + (size_t) (dy + y) * dst->pitch) + dx;
-        for (x = 0; x < dw; ++x) {
-            Uint32 v = srow[x * sw / dw];
-            if (fb.rot == 1) {
-                v = ((v >> 16) & 0xffu) | ((v & 0xffu) << 8)
-                  | (((v >> 8) & 0xffu) << 16);
+    if (fb.bpp == 32) {
+        for (y = 0; y < dh; ++y) {
+            const Uint32 *srow = (const Uint32 *)
+                ((const Uint8 *)src->pixels + (size_t)(y * sh / dh) * (size_t)src->pitch);
+            Uint32 *drow = (Uint32 *)
+                ((Uint8 *)fb.backbuf + (size_t)(dy + y) * (size_t)fb.pitch) + dx;
+            if (fast_xrgb) {
+                for (x = 0; x < dw; ++x) {
+                    drow[x] = srow[x * sw / dw];
+                }
+            } else {
+                for (x = 0; x < dw; ++x) {
+                    drow[x] = SimpleFB_PackPixel(srow[x * sw / dw]);
+                }
             }
-            drow[x] = v;
+        }
+    } else if (fb.bpp == 24) {
+        for (y = 0; y < dh; ++y) {
+            const Uint32 *srow = (const Uint32 *)
+                ((const Uint8 *)src->pixels + (size_t)(y * sh / dh) * (size_t)src->pitch);
+            Uint8 *drow = (Uint8 *)fb.backbuf
+                + (size_t)(dy + y) * (size_t)fb.pitch + (size_t)dx * 3u;
+            for (x = 0; x < dw; ++x) {
+                Uint32 p = SimpleFB_PackPixel(srow[x * sw / dw]);
+                drow[x * 3 + 0] = (Uint8)(p & 0xffu);
+                drow[x * 3 + 1] = (Uint8)((p >> 8) & 0xffu);
+                drow[x * 3 + 2] = (Uint8)((p >> 16) & 0xffu);
+            }
+        }
+    } else if (fb.bpp == 16) {
+        for (y = 0; y < dh; ++y) {
+            const Uint32 *srow = (const Uint32 *)
+                ((const Uint8 *)src->pixels + (size_t)(y * sh / dh) * (size_t)src->pitch);
+            Uint16 *drow = (Uint16 *)
+                ((Uint8 *)fb.backbuf + (size_t)(dy + y) * (size_t)fb.pitch) + dx;
+            for (x = 0; x < dw; ++x) {
+                drow[x] = (Uint16)SimpleFB_PackPixel(srow[x * sw / dw]);
+            }
         }
     }
 }
@@ -407,27 +435,22 @@ static int SimpleFB_UpdateWindowFramebuffer(_THIS, SDL_Window *window,
 {
     SDL_Surface *surface = window->surface;
 
-    (void) _this;
-    (void) rects;      /* the whole window is re-presented each frame */
-    (void) numrects;
+    (void)_this;
+    (void)rects;
+    (void)numrects;
 
-    if (!surface || !fb.surface || !fb.map) {
+    if (!surface || !fb.backbuf || !fb.map) {
         return SDL_SetError("simple-framebuffer not initialized");
     }
 
-    /* Render the frame into the back buffer (not the live framebuffer). */
-    SimpleFB_Present(surface, fb.surface);
+    SimpleFB_Present(surface);
 
-    /* Push it to the real framebuffer in one shot, timed to the vertical
-     * retrace. FBIO_WAITFORVSYNC is best-effort (some fbdevs don't implement
-     * it); even when it fails the single fast memcpy is far less likely to
-     * tear than drawing directly into the memory being scanned out. */
     {
         struct fb_var_screeninfo vsync;
 
         memset(&vsync, 0, sizeof vsync);
-        (void) ioctl(fb.fd, FBIO_WAITFORVSYNC, &vsync);
-        memcpy(fb.map, fb.backbuf, (size_t) fb.h * (size_t) fb.pitch);
+        (void)ioctl(fb.fd, FBIO_WAITFORVSYNC, &vsync);
+        memcpy(fb.map, fb.backbuf, (size_t)fb.h * (size_t)fb.pitch);
     }
     return 0;
 }
@@ -436,10 +459,6 @@ static void SimpleFB_DestroyWindowFramebuffer(_THIS, SDL_Window *window)
 {
     (void)_this;
     (void)window;
-
-    /* The window surface (and its pixel buffer) is owned by the generic
-     * layer, which frees it in SDL_DestroyWindowSurface; there is
-     * nothing driver-side to release. */
 }
 
 #endif /* SDL_VIDEO_DRIVER_KMSDRM */

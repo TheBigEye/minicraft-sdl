@@ -54,7 +54,7 @@ so a bare machine with just a compiler can still produce the release:
 make linux    # every Linux variant     -> dist/minicraft_<v>_elf.zip
 make win      # every Windows variant   -> dist/minicraft_<v>_exe.zip
 make mac      # every macOS variant     -> dist/minicraft_<v>_app.zip
-make bare     # UEFI app + bootable ISO -> dist/minicraft_<v>_iso.zip
+make bare     # bootable Linux ISO      -> dist/minicraft_<v>_iso.zip
 ```
 
 On Windows (MSYS2 shell): `mingw32-make` (or `make`) produces `game.exe`.
@@ -83,26 +83,23 @@ first one it finds; when none is installed it stops and tells you what to
 install. Naming a version pins it: the build then uses that one or fails, it
 never quietly substitutes a different library.
 
-### Bare-metal (UEFI app + bootable ISO)
+### Bare-metal (bootable multi-arch Linux ISO)
 
-`make bare` (see [`config/bare/README.md`](config/bare/README.md)) produces the
-"run it with no OS and no window manager" artifacts:
+`make bare` (see [`config/bare/README.md`](config/bare/README.md)) produces
+**`minicraft-<v>-linux.iso`** — a hybrid **Limine** ISO (CD + USB, **BIOS +
+UEFI**, **i686 + x86_64**) that boots Minicraft directly as `/init` under a
+minimal Linux kernel with no OS or window manager:
 
-- **`minicraft-uefi-x64.efi`** — the game compiled straight against the UEFI
-  services (Graphics Output for the framebuffer, Simple Text Input for the
-  keyboard, `GetTime` for the clock). No SDL, no kernel, no audio. Runs from
-  the UEFI Shell, off a FAT32 stick as `EFI/BOOT/BOOTX64.EFI`, or as an ISO
-  menu entry.
-- **`minicraft-<v>-linux-uefi.iso`** — a hybrid **Limine** ISO (BIOS + UEFI)
-  that boots the game under a minimal Linux kernel: the EFI framebuffer
-  exposed as a DRM/KMS device (`simpledrm`, what `SDL_VIDEODRIVER=KMSDRM`
-  needs), USB/PS-2 input, and HDA/ALSA audio. The game is linked **statically**
-  (SDL2 + ALSA) and launched from a self-contained initramfs. Its menu offers
-  both the native `.efi` (UEFI only) and the Linux+audio path.
+- Two minimal kernels (`vmlinuz-x86-64` and `vmlinuz-ia-32`) selected
+  automatically by Limine according to the CPU architecture, with universal
+  Linux `/dev/fb0` framebuffer video, PS/2 + USB input and ALSA audio.
+- One shared initramfs containing a 32-bit static `/init` plus both statically
+  linked game binaries (`minicraft-x86_64` and `minicraft-i686`); at boot
+  `/init` inspects `uname().machine` and launches the matching architecture.
 
 ```sh
-make bare       # .efi + ISO + dist/minicraft_<v>_iso.zip
-make bare-run   # same, then boot the ISO in QEMU (OVMF, or BIOS=1 for SeaBIOS)
+make bare       # ISO + dist/minicraft_<v>_iso.zip
+make bare-run   # same, then boot the ISO in QEMU (BIOS=1 or ARCH=i686)
 ```
 
 ### Make targets
@@ -112,7 +109,7 @@ make bare-run   # same, then boot the ISO in QEMU (OVMF, or BIOS=1 for SeaBIOS)
 | `make` / `make all` | Classic single-variant build of the `game` binary |
 | `make run` | Build for this machine (provisioning what is missing) and run |
 | `make linux` / `win` / `mac` | Every variant for that platform -> the release zip (self-provisioning) |
-| `make bare` | UEFI `.efi` + Limine ISO -> `dist/minicraft_<v>_iso.zip` |
+| `make bare` | Bootable multi-arch Linux ISO -> `dist/minicraft_<v>_iso.zip` |
 | `make bare-run` | `make bare`, then boot the ISO in QEMU |
 | `make clean` | Remove `build/`, `dist/`, `local/` and stray objects |
 | `make assets` | Force re-packing of `assets/*.png`/`*.wav` into C arrays (needs `python3`) |
@@ -141,10 +138,9 @@ Makefile         thin top level: platform targets (linux/win/mac/bare) + classic
 config/          per-platform build orchestration (see config/README.md)
   engine.py        shared engine: host check, local/ provisioning, env, cleanup
   win/ linux/ mac/ bare/   one folder per platform: build.py + Makefile + README.md
-  bare/uefi/       freestanding UEFI shim: own crt + an SDL 2 surface on the
-                   UEFI protocols (no SDL, no libc) -> the .efi
-  bare/iso/        initramfs init: mounts /dev, sets KMSDRM/ALSA env, execs the
-                   static game (for the Linux ISO boot path)
+  bare/iso/        32-bit static initramfs init: mounts /dev, detects arch via
+                   uname(), sets framebuffer/ALSA env and launches the matching
+                   static game binary (minicraft-x86_64 or minicraft-i686)
 assets/          original game resources (PNG spritesheet, WAV sounds)
 scripts/         Python 3 asset packers (stdlib only) + the shared build engine
                  (minicraft.mk) used by every variant
@@ -207,16 +203,16 @@ release:
 - **`make-snapshot`** — a pre-release for the `-dev` series.
 
 Each builds a **14-variant matrix** in parallel (Windows SDL1/2/3 × x64/i686,
-Linux SDL1/2/3 × x64/i686, macOS SDL3 arm64, and the bare UEFI `.efi` + ISO),
-sharing one pipeline (`.github/actions/build-variant`) so the two workflows
-can't drift. The **publish** job groups the per-variant artifacts into four
-release zips, one per format:
+Linux SDL1/2/3 × x64/i686, macOS SDL3 arm64, and the bootable multi-arch Linux
+ISO), sharing one pipeline (`.github/actions/build-variant`) so the two
+workflows can't drift. The **publish** job groups the per-variant artifacts
+into four release zips, one per format:
 
 ```
 minicraft_<v>_exe.zip   the Windows .exe
 minicraft_<v>_elf.zip   the Linux .elf
 minicraft_<v>_app.zip   the macOS .app
-minicraft_<v>_iso.zip   the UEFI .efi + bootable ISO
+minicraft_<v>_iso.zip   the bootable multi-arch Linux ISO
 ```
 
 ---

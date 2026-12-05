@@ -448,10 +448,9 @@ CFLAGS += -DLOG_LEVEL=$(LOG)
 # 07. Sources & objects
 # =============================================================================
 # Every .c / .h under source/ at depth 1-3 is part of the build, so adding
-# a directory needs no Makefile change. The two freestanding trees that used
-# to live here (the UEFI shim and the ISO initramfs init, both carrying their
-# own main()) now live under config/bare/ (uefi/ and iso/) and are built
-# separately by config/bare/Makefile, so they no longer need excluding.
+# a directory needs no Makefile change. The ISO initramfs init (which carries
+# its own main()) lives under config/bare/iso/ and is built separately by
+# config/bare/Makefile, so it needs no exclusion here.
 SOURCES = $(wildcard \
     $(SOURCE_DIR)/*.c \
     $(SOURCE_DIR)/*/*.c \

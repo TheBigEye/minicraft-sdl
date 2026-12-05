@@ -1,38 +1,36 @@
 #!/usr/bin/env python3
 # =============================================================================
-# config/bare/build.py -- bare-metal platform orchestrator (UEFI app + ISO)
+# config/bare/build.py -- bootable multi-arch Linux ISO orchestrator
 #
-# The bare platform has no SDL: the game is compiled freestanding against the
-# shim in config/bare/uefi/ (its own crt + an SDL 2 surface implemented on the UEFI
-# Graphics Output / SimpleTextIn / GetTime / ConOut protocols). This script
-# resolves the toolchain and hands off to config/bare/Makefile, which builds
-# the objects and links the PE/COFF .efi.
+# Builds a single hybrid Limine ISO (BIOS + UEFI x64 + UEFI IA-32, CD + USB)
+# that boots Minicraft directly as /init under a minimal Linux kernel on both
+# 32-bit (i686) and 64-bit (x86_64) PCs:
 #
-# Artifacts (phase 2):
-#   dist/bare/minicraft-uefi-x64.efi       the game as a native UEFI app
-#   dist/minicraft_<v>_iso.zip             the release zip
+#   * two minimal Linux kernels (vmlinuz-x86-64 and vmlinuz-ia-32) chosen
+#     automatically by Limine's ${ARCH} macro;
+#   * one shared initramfs containing a 32-bit static /init (runs under both
+#     kernels via CONFIG_IA32_EMULATION on x86_64) plus two statically linked
+#     builds of the game (/usr/bin/minicraft-x86_64 and /usr/bin/minicraft-i686);
+#   * at boot /init checks uname().machine and launches the matching binary;
+#   * universal Linux framebuffer video (/dev/fb0 via simpledrm / bochs /
+#     virtio-gpu / vboxvideo / vmwgfx / vesafb / efifb -- no custom UEFI/GOP
+#     application) and ALSA audio (HDA / AC'97 / Ensoniq).
 #
-# Artifacts (phase 3, --iso):
-#   dist/bare/minicraft-<v>-linux-uefi.iso hybrid ISO (Limine, BIOS + UEFI):
-#     * the game under a minimal Linux kernel (simpledrm framebuffer + HDA
-#       ALSA audio), launched from a self-contained static initramfs; and
-#     * the game as a native .efi (no Linux, no audio) as the UEFI entry.
-#   `make -C config/bare run` boots the ISO in QEMU (OVMF, or SeaBIOS with
-#   BIOS=1).
+# Artifacts:
+#   dist/bare/minicraft-<v>-linux.iso     hybrid multi-arch Linux ISO
+#   dist/minicraft_<v>_iso.zip            release zip
 #
-# Phase-3 host tools (clear per-tool hint on a miss):
-#   * make, a C compiler for x86_64, a PE/COFF linker (phase 2);
-#   * xorriso       -- assembles the hybrid (El Torito + UEFI) ISO;
-#   * pkg-config    -- derives the static SDL2/ALSA link flags;
-#   * (Limine is downloaded prebuilt from its release; no local assembly);
-#   * the KMSDRM/ALSA dev headers (libdrm-dev, libudev-dev, ALSA) so the
-#     locally built static SDL2 includes the KMSDRM video + ALSA audio
-#     backends; and, to boot-test, qemu-system-x86_64 + OVMF.
+# Host tools required:
+#   * make, python3, autoconf/automake/libtool, pkg-config, xorriso;
+#   * kernel build tools: flex, bison, bc, libelf headers (libelf-dev);
+#   * an x86_64 C compiler with static libc (gcc) and an i686 C compiler with
+#     static libc (gcc -m32 via gcc-multilib, or i686-linux-gnu-gcc /
+#     CC_I686=...);
+#   * optionally qemu-system-x86_64 / qemu-system-i386 (+ OVMF) for --run.
 #
-# Self-provisioning: Limine, the kernel source, a static SDL2 and a static
-# ALSA are downloaded and built into local/ automatically. You can point the
-# build at prebuilt static trees instead via the env overrides MINICRAFT_SDL2
-# and MINICRAFT_ALSA (a prefix with include/ + lib/ + lib/pkgconfig/).
+# Self-provisioning: static ALSA (x86_64 + i686), static SDL2 (x86_64 + i686,
+# with the Linux framebuffer KMSDRM driver), prebuilt Limine and the Linux
+# kernel source are downloaded and built into local/ automatically.
 #
 # Standard library only (shares config/engine.py's helpers).
 # =============================================================================
@@ -40,6 +38,7 @@
 import argparse
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -50,44 +49,22 @@ import engine  # noqa: E402
 from engine import (Host, die, info, warn, has, run_ok, ncpu, read_version,  # noqa: E402
                     download, extract, single_dir, LOCAL, ROOT, DIST)
 
-# Directory holding source patches applied to the downloaded dependencies
-# before they are built (e.g. the simple-framebuffer KMSDRM driver).
 _PATCHES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "patches")
 
+# Pinned upstream versions.
+LIMINE_VERSION = "12.11.3"
+LIMINE_URL = ("https://github.com/Limine-Bootloader/Limine/"
+              "releases/download/v%s/limine-binary.tar.gz" % LIMINE_VERSION)
+KERNEL_VERSION = "6.1.55"
+KERNEL_URL = "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-%s.tar.xz" % KERNEL_VERSION
+ALSA_VERSION = "1.2.10"
+ALSA_URL = ("https://github.com/alsa-project/alsa-lib/archive/"
+            "refs/tags/v%s.tar.gz" % ALSA_VERSION)
+
 
 # -----------------------------------------------------------------------------
-# toolchain resolution
+# helpers & toolchain resolution
 # -----------------------------------------------------------------------------
-
-def pick_cc():
-    """A C compiler that targets x86_64, or None. gcc is preferred (the game
-    objects are verified against it); clang is an acceptable substitute."""
-    for name in ("gcc", "cc", "clang"):
-        if has(name):
-            return name
-    return None
-
-
-def pick_pe_linker(cc):
-    """Return (strategy, cc) for the PE/COFF link, or (None, None).
-
-    strategy is one of:
-      'clang-uefi' -- clang compiles AND links with --target=
-                      x86_64-unknown-uefi, which sets the PE subsystem to
-                      IMAGE_SUBSYSTEM_EFI_APPLICATION and the entry for us
-                      (the canonical LLVM EFI recipe). Preferred when clang
-                      is present, since it needs no linker script and is the
-                      path most likely to produce a firmware-accepted .efi.
-      'lld'        -- compile with `cc` (gcc), link with ld.lld -m
-                      elf_x86_64_pep plus an explicit entry/subsystem. The
-                      fallback for hosts that have lld but no clang.
-    """
-    if has("clang"):
-        return "clang-uefi", "clang"
-    if has("ld.lld"):
-        return "lld", cc or "gcc"
-    return None, None
-
 
 def _capture(cmd, env=None, cwd=None):
     """Run `cmd`, return its stdout (empty on failure). Never raises."""
@@ -99,14 +76,110 @@ def _capture(cmd, env=None, cwd=None):
         return ""
 
 
-# Well-known system locations for the OVMF firmware (code + vars). The code
-# image is read-only; the vars image is writable. Some distros ship a single
-# combined OVMF.fd, which we split by copying (see below).
+def _probe_static_cc(cc_cmd, expected_bits):
+    """True when `cc_cmd` (string) can compile and statically link a minimal C
+    program of pointer width `expected_bits` (32 or 64)."""
+    argv = shlex.split(cc_cmd)
+    if not argv or not shutil.which(argv[0]):
+        return False
+    probe_dir = os.path.join(LOCAL, "probe")
+    os.makedirs(probe_dir, exist_ok=True)
+    src = os.path.join(probe_dir, "probe_%d.c" % expected_bits)
+    out = os.path.join(probe_dir, "probe_%d" % expected_bits)
+    with open(src, "w") as f:
+        f.write(
+            "#include <stdio.h>\n"
+            "_Static_assert(sizeof(void *) == %d, \"ptr size\");\n"
+            "int main(void) { return 0; }\n" % (expected_bits // 8)
+        )
+    r = subprocess.run(argv + ["-static", src, "-o", out],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for p in (src, out):
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    return r.returncode == 0
+
+
+def pick_cc_x86_64():
+    """Resolve an x86_64 C compiler capable of static linking."""
+    override = os.environ.get("CC_X86_64", "").strip()
+    if override:
+        if not _probe_static_cc(override, 64):
+            die("CC_X86_64='%s' cannot compile and statically link a 64-bit "
+                "x86_64 binary." % override)
+        return override
+    for cand in ("gcc", "x86_64-linux-gnu-gcc", "cc", "clang"):
+        if _probe_static_cc(cand, 64):
+            return cand
+    die("no x86_64 C compiler with static libc found (install gcc and "
+        "libc6-dev, or set CC_X86_64=... ).")
+
+
+def pick_cc_i686(cc64):
+    """Resolve an i686 (32-bit) C compiler capable of static linking."""
+    override = os.environ.get("CC_I686", "").strip()
+    if override:
+        if not _probe_static_cc(override, 32):
+            die("CC_I686='%s' cannot compile and statically link a 32-bit "
+                "i686 binary." % override)
+        return override
+    candidates = [
+        cc64 + " -m32",
+        "gcc -m32",
+        "i686-linux-gnu-gcc",
+        "i686-linux-gcc",
+        "i686-linux-musl-gcc",
+        "i686-pc-linux-gnu-gcc",
+    ]
+    seen = set()
+    for cand in candidates:
+        if cand in seen:
+            continue
+        seen.add(cand)
+        if _probe_static_cc(cand, 32):
+            return cand
+    die("no 32-bit (i686) C compiler with static libc found.\n"
+        "      On Debian/Ubuntu install 'gcc-multilib' (or 'gcc-i686-linux-gnu'),\n"
+        "      on Fedora install 'glibc-static.i686 libgcc.i686', or set CC_I686=...")
+
+
+def kernel_cross_prefix(cc_cmd):
+    """If `cc_cmd` is a standalone cross compiler like `/path/i686-linux-gcc`,
+    return its CROSS_COMPILE prefix (`/path/i686-linux-`); otherwise empty
+    (the kernel Makefile drives host `gcc` with `-m32`/`-m64` itself)."""
+    argv = shlex.split(cc_cmd)
+    if not argv:
+        return ""
+    base = os.path.basename(argv[0])
+    # A host compiler invoked with -m32 or bare gcc/cc/clang uses host kbuild.
+    if base in ("gcc", "cc", "clang") or "-m32" in argv or "-m64" in argv:
+        return ""
+    if base.endswith("-gcc"):
+        full = shutil.which(argv[0]) or argv[0]
+        return full[:-3]  # strip trailing "gcc", keeping trailing "-"
+    return ""
+
+
+def autoconf_host_for(cc_cmd, arch):
+    """Return a suitable --host=<triple> for autotools configure scripts."""
+    argv = shlex.split(cc_cmd)
+    triple = _capture(argv + ["-dumpmachine"])
+    if arch == "i686":
+        if triple and ("i386" in triple or "i486" in triple
+                       or "i586" in triple or "i686" in triple):
+            return triple
+        return "i686-pc-linux-gnu"
+    return triple or "x86_64-pc-linux-gnu"
+
+
+# Well-known system locations for OVMF firmware (optional, for --run UEFI).
 OVMF_CANDIDATES = (
     ("OVMF_CODE.fd", "OVMF_VARS.fd"),
     ("OVMF_CODE_4M.fd", "OVMF_VARS_4M.fd"),
     ("OVMF_CODE.secboot.fd", "OVMF_VARS.secboot.fd"),
-    ("OVMF.fd", None),  # combined image: vars are a copy of code
+    ("OVMF.fd", None),
 )
 OVMF_DIRS = (
     "/usr/share/OVMF",
@@ -118,8 +191,6 @@ OVMF_DIRS = (
 
 
 def find_ovmf():
-    """Return (code, vars) paths, or (None, None). A combined OVMF.fd is used
-    for the code and a local/ copy for the vars."""
     for d in OVMF_DIRS:
         for code_name, vars_name in OVMF_CANDIDATES:
             code = os.path.join(d, code_name)
@@ -130,7 +201,6 @@ def find_ovmf():
                 if os.path.exists(vars_):
                     return code, vars_
             else:
-                # combined image: keep a writable vars copy in local/
                 os.makedirs(LOCAL, exist_ok=True)
                 vars_ = os.path.join(LOCAL, "OVMF_VARS.fd")
                 if not os.path.exists(vars_):
@@ -140,37 +210,19 @@ def find_ovmf():
 
 
 def download_ovmf(url):
-    """Fetch a combined OVMF.fd from `url` into local/ and split it."""
     os.makedirs(LOCAL, exist_ok=True)
     ball = os.path.join(LOCAL, "OVMF.fd")
     download(url, ball)
-    os.makedirs(LOCAL, exist_ok=True)
     vars_ = os.path.join(LOCAL, "OVMF_VARS.fd")
     shutil.copyfile(ball, vars_)
     return ball, vars_
 
 
 # -----------------------------------------------------------------------------
-# phase 3: download + build the ISO's ingredients
+# provisioning: Limine, kernel, static ALSA (x64+i686), static SDL2 (x64+i686)
 # -----------------------------------------------------------------------------
 
-# Pinned upstream versions (all URLs verified reachable).
-# Limine ships prebuilt boot images as the release asset `limine-binary.tar.gz`
-# (the CD images + limine-bios.sys + the vendor .efi), so no nasm/autoconf is
-# needed to obtain them.
-LIMINE_VERSION = "12.11.3"
-LIMINE_URL = ("https://github.com/Limine-Bootloader/Limine/"
-              "releases/download/v%s/limine-binary.tar.gz" % LIMINE_VERSION)
-KERNEL_VERSION = "6.1.55"
-KERNEL_URL = "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-%s.tar.xz" % KERNEL_VERSION
-ALSA_VERSION = "1.2.10"
-ALSA_URL = ("https://github.com/alsa-project/alsa-lib/archive/"
-            "refs/tags/v%s.tar.gz" % ALSA_VERSION)
-
-
 def _dl_extract(url, into):
-    """Download `url` (cached) and extract it into `into` once. Returns the
-    single extracted top-level tree."""
     os.makedirs(into, exist_ok=True)
     if not os.listdir(into):
         ball = os.path.join(LOCAL, "deps", os.path.basename(url.split("?")[0]))
@@ -179,108 +231,69 @@ def _dl_extract(url, into):
     return single_dir(into)
 
 
-def provision_limine():
-    """Download Limine's prebuilt boot images (the `limine-binary.tar.gz`
-    release asset) and unpack them. Returns the tree holding limine-bios-cd.bin,
-    limine-uefi-cd.bin and limine-bios.sys. No local build step is needed."""
+def provision_limine(host_cc):
+    """Download Limine's prebuilt boot images (BIOS + UEFI x64 + UEFI IA-32)
+    and build the small host `limine` CLI used by `limine bios-install` to make
+    the ISO bootable as a hybrid USB/CD image."""
     d = os.path.join(LOCAL, "limine")
     stamp = os.path.join(d, ".build-complete")
     if os.path.exists(stamp):
+        src = single_dir(d)
+        tool = os.path.join(src, "limine")
         info("Limine ready (%s)" % LIMINE_VERSION)
-        return single_dir(d)
+        return src, tool if os.path.isfile(tool) else ""
+
     info("downloading prebuilt Limine %s (BIOS + UEFI CD images) ..." % LIMINE_VERSION)
     src = _dl_extract(LIMINE_URL, d)
     for needed in ("limine-bios-cd.bin", "limine-uefi-cd.bin", "limine-bios.sys"):
         if not os.path.exists(os.path.join(src, needed)):
             die("the Limine download is missing %s (under %s); the release "
                 "asset layout may have changed." % (needed, src))
-    with open(os.path.join(d, ".build-complete"), "w") as f:
+
+    # Build the tiny standalone host tool `limine` (limine.c) for bios-install.
+    tool = os.path.join(src, "limine")
+    limine_c = os.path.join(src, "limine.c")
+    if not os.path.exists(tool) and os.path.exists(limine_c):
+        info("building host limine CLI (for hybrid USB/BIOS MBR install) ...")
+        if not run_ok(shlex.split(host_cc) + ["-O2", limine_c, "-o", tool]):
+            warn("could not compile host limine CLI; ISO will still boot from "
+                 "CD-ROM (El Torito BIOS + UEFI), but hybrid USB BIOS boot "
+                 "will be skipped.")
+            tool = ""
+
+    with open(stamp, "w") as f:
         f.write("ok\n")
-    return src
+    return src, tool if (tool and os.path.isfile(tool)) else ""
 
 
 def provision_kernel():
-    """Download the kernel source and unpack it. Returns the kernel source
-    tree (built later by kernel.sh via `make kernel`)."""
+    """Download and unpack the Linux kernel source once (shared read-only by
+    both the x86_64 and i386 out-of-tree kernel builds)."""
     d = os.path.join(LOCAL, "kernel", "src")
-    info("provisioning Linux %s source (large download) ..." % KERNEL_VERSION)
+    info("provisioning Linux %s source ..." % KERNEL_VERSION)
     return _dl_extract(KERNEL_URL, d)
 
 
-def verify_sdl2_backends(prefix):
-    """Fail loudly unless the built static SDL2 actually carries the two
-    backends the ISO's game needs (KMSDRM video + ALSA audio).
-
-    Two layers: the installed SDL_config.h (written by configure from the
-    detection results) must define both drivers, and the static archive must
-    actually contain the driver objects. (SDL2's sdl2-config has no
-    --video-drivers/--audio-drivers options - those are SDL 1.2's - so the
-    config header and the archive are the authoritative records.)
-    """
-    cfg_h = os.path.join(prefix, "include", "SDL2", "SDL_config.h")
-    try:
-        with open(cfg_h) as f:
-            text = f.read()
-    except OSError:
-        die("static SDL2 install is missing %s (broken make install?)"
-            % cfg_h)
-    missing = [name for name in ("SDL_VIDEO_DRIVER_KMSDRM",
-                                 "SDL_AUDIO_DRIVER_ALSA")
-               if not re.search(r"^#define %s 1" % name, text, re.M)]
-    if missing:
-        die("built SDL2 is missing the backends the ISO needs: %s. "
-            "SDL2 enables KMSDRM only when it finds EGL first "
-            "(libegl1-mesa-dev) plus libdrm and gbm (libdrm-dev, "
-            "libgbm-dev), and ALSA with libasound2-dev. Install the dev "
-            "packages and re-run." % ", ".join(missing))
-    lib = os.path.join(prefix, "lib", "libSDL2.a")
-    symbols = _capture(["nm", lib])
-    # KMSDRM_bootstrap is the driver entry-point symbol exported by both the
-    # stock KMSDRM driver and the simple-framebuffer replacement, so it is the
-    # reliable marker for "a KMSDRM-named video driver is present".
-    for marker, hint in (("KMSDRM_bootstrap", "the KMSDRM video driver"),
-                         ("ALSA_bootstrap", "the ALSA audio driver")):
-        if marker not in symbols:
-            die("built static SDL2 (%s) does not contain %s - the archive "
-                "is incomplete or was built without the backend."
-                % (lib, hint))
-    info("static SDL2 carries both ISO backends (kmsdrm + alsa in %s)"
-         % os.path.relpath(lib, ROOT))
-
-
 def _prepare_simplefb_sdl2(src):
-    """Apply the simple-framebuffer KMSDRM replacement to the unpacked SDL2
-    source, just before configure.
-
-    SDL2's stock KMSDRM driver needs an EGL context plus libdrm/libgbm, which
-    do not exist in the ISO's initramfs (there is no GPU, only the kernel's
-    simple-framebuffer driver exposing /dev/fb0). This swaps the KMSDRM video
-    driver for a self-contained simple-framebuffer implementation (it mmaps
-    /dev/fb0 directly and pulls keyboard/mouse from SDL's evdev layer) and
-    makes configure enable it without EGL/libdrm/gbm. Every step is idempotent
-    (a no-op when already applied), so re-running the build is safe.
-    """
+    """Apply the Linux framebuffer (/dev/fb0) KMSDRM replacement to the
+    unpacked SDL2 source once (idempotent)."""
     kmsdrm_dir = os.path.join(src, "src", "video", "kmsdrm")
 
-    # 1) Replace the KMSDRM video driver with the simple-framebuffer one.
+    # 1) Replace the KMSDRM video driver with the /dev/fb0 framebuffer one.
     with open(os.path.join(_PATCHES_DIR, "sdl2-simplefb-kmsdrm.c"), "r") as f:
         driver_src = f.read()
     with open(os.path.join(kmsdrm_dir, "SDL_kmsdrmvideo.c"), "w") as f:
         f.write(driver_src)
-    info("replaced the KMSDRM driver with the simple-framebuffer "
-         "implementation (patches/sdl2-simplefb-kmsdrm.c)")
 
-    # 2) Drop the stock KMSDRM helpers that need EGL/libdrm/gbm/vulkan; the
-    #    simple-framebuffer driver is self-contained and does not use them.
+    # 2) Drop the upstream KMSDRM helpers that require EGL/libdrm/gbm/vulkan.
     for extra in ("SDL_kmsdrmdyn.c", "SDL_kmsdrmevents.c", "SDL_kmsdrmmouse.c",
                   "SDL_kmsdrmopengles.c", "SDL_kmsdrmvulkan.c"):
         p = os.path.join(kmsdrm_dir, extra)
         if os.path.exists(p):
             os.remove(p)
 
-    # 3) SDL2 2.32.10 declares the snd_pcm_info_free trampoline as returning
-    #    int, but alsa-lib >= 1.2.10 changed it to return void; GCC >= 14
-    #    rejects the assignment. Match the header so the type is correct.
+    # 3) Match alsa-lib >= 1.2.10's void return type for snd_pcm_info_free
+    #    (GCC >= 14 rejects the mismatched function pointer assignment).
     alsa_c = os.path.join(src, "src", "audio", "alsa", "SDL_alsa_audio.c")
     with open(alsa_c, "r") as f:
         alsa_src = f.read()
@@ -290,11 +303,8 @@ def _prepare_simplefb_sdl2(src):
     if alsa_new != alsa_src:
         with open(alsa_c, "w") as f:
             f.write(alsa_new)
-        info("patched SDL_alsa_audio.c for the alsa-lib "
-             "snd_pcm_info_free void-return change")
 
-    # 4) Make configure enable KMSDRM without requiring EGL/libdrm/gbm (the
-    #    simple-framebuffer driver needs none of them).
+    # 4) Enable KMSDRM in configure without probing for EGL/libdrm/gbm.
     cfg_path = os.path.join(src, "configure")
     with open(cfg_path, "r") as f:
         cfg = f.read()
@@ -310,162 +320,194 @@ def _prepare_simplefb_sdl2(src):
     if old in cfg:
         with open(cfg_path, "w") as f:
             f.write(cfg.replace(old, new, 1))
-        info("patched configure to enable the simple-framebuffer KMSDRM "
-             "driver without EGL/libdrm/gbm")
-    elif new in cfg:
-        pass  # already patched on a previous run
-    else:
+    elif new not in cfg:
         die("could not locate the KMSDRM probe block in SDL2's configure "
             "(the pinned SDL2 version may have changed)")
 
 
-def build_sdl2_static(prefix):
-    """Download + build a STATIC SDL2 into `prefix` with the KMSDRM video and
-    ALSA audio backends (the drivers the ISO's game uses). Returns the prefix.
-    Idempotent via a stamp file."""
+def build_alsa_static(prefix, cc_cmd, arch):
+    """Download + build a static alsa-lib for `arch` into `prefix`."""
     stamp = os.path.join(prefix, ".build-complete")
     if os.path.exists(stamp):
-        info("static SDL2 ready (%s)" % prefix)
+        info("static ALSA (%s) ready (%s)" % (arch, os.path.relpath(prefix, ROOT)))
         return prefix
-    spec = engine.SDL[2]
-    src = _dl_extract(spec["url"], os.path.join(LOCAL, "sdl2-src"))
-    _prepare_simplefb_sdl2(src)
-    build = os.path.join(src, "build-iso")
+
+    src = _dl_extract(ALSA_URL, os.path.join(LOCAL, "alsa-src"))
+    if not os.path.exists(os.path.join(src, "configure")):
+        if not run_ok(["autoreconf", "-fi"], cwd=src):
+            die("autoreconf failed on alsa-lib (install autoconf, automake "
+                "and libtool).")
+        info("generated alsa-lib configure script with autoreconf")
+
+    build = os.path.join(src, "build-iso-" + arch)
     os.makedirs(build, exist_ok=True)
-    cfg = ["/bin/sh", os.path.join(src, "configure")] + spec["config"] + [
+    host_triple = autoconf_host_for(cc_cmd, arch)
+    cfg = [
+        "/bin/sh", os.path.join(src, "configure"),
+        "--host=" + host_triple,
         "--disable-shared", "--enable-static",
-        # The ISO's initramfs only ever runs the KMSDRM (simple-framebuffer)
-        # video + ALSA audio backends. SDL2 enables the X11 and Wayland video
-        # backends by default and its configure treats a missing X11 dev
-        # header (e.g. X11/extensions/Xext.h from libxext-dev) as a hard error;
-        # the CI image does not install the X11 toolchain, so explicitly
-        # disable the two display backends we never use. This also keeps the
-        # SDL2 build from depending on libx11/libxext/... at all.
-        "--disable-video-x11", "--disable-video-wayland",
-        # Both backends default to dlopen()ing their driver libraries at
-        # runtime (kmsdrm -> libdrm/libgbm, alsa -> libasound). The ISO's
-        # initramfs is just /init + the game - no shared libraries - so link
-        # them into libSDL2.a instead; the deps then ride along in the
-        # installed sdl2.pc and end up on the static game link.
-        "--disable-kmsdrm-shared", "--disable-alsa-shared",
+        "--disable-python", "--disable-old-symbols",
+        # Point runtime config lookup at the initramfs path rather than the
+        # host build tree prefix, so ALSA finds /usr/share/alsa/alsa.conf.
+        "--with-configdir=/usr/share/alsa",
         "--prefix=" + prefix,
+        "CC=" + cc_cmd,
     ]
-    info("building a static SDL2 (KMSDRM + ALSA) into %s ..."
-         % os.path.relpath(prefix, ROOT))
+    info("building static alsa-lib (%s) into %s ..."
+         % (arch, os.path.relpath(prefix, ROOT)))
     if not run_ok(cfg, cwd=build):
-        die("static SDL2 configure failed. The KMSDRM/ALSA backends need the "
-            "EGL, libdrm, libudev, gbm and ALSA dev headers (Debian/Ubuntu: "
-            "libegl1-mesa-dev, libdrm-dev, libudev-dev, libgbm-dev, "
-            "libasound2-dev).")
+        die("static alsa-lib (%s) configure failed" % arch)
     if not run_ok(["make", "-j%d" % ncpu()], cwd=build):
-        die("static SDL2 build failed")
-    if not run_ok(["make", "install"], cwd=build):
-        die("static SDL2 install failed")
-    # Verify the two backends the game actually needs are in the built lib,
-    # and fail loudly with the exact missing dependency otherwise.
-    verify_sdl2_backends(prefix)
+        die("static alsa-lib (%s) build failed" % arch)
+    # Install headers/libs into prefix, overriding configdir during install
+    # so it writes under prefix/share/alsa instead of host /usr/share/alsa.
+    if not run_ok(["make", "install",
+                   "alsaconfigdir=" + os.path.join(prefix, "share", "alsa")],
+                  cwd=build):
+        die("static alsa-lib (%s) install failed" % arch)
+
     with open(stamp, "w") as f:
         f.write("ok\n")
     return prefix
 
 
-def build_alsa_static(prefix):
-    """Download + build a STATIC alsa-lib into `prefix` (so libasound.a is
-    available for the static game link). Returns the prefix; idempotent."""
+def verify_sdl2_backends(prefix, arch):
+    """Fail loudly unless the built static SDL2 for `arch` carries both the
+    KMSDRM (/dev/fb0) video driver and the ALSA audio driver."""
+    cfg_h = os.path.join(prefix, "include", "SDL2", "SDL_config.h")
+    try:
+        with open(cfg_h) as f:
+            text = f.read()
+    except OSError:
+        die("static SDL2 (%s) install is missing %s" % (arch, cfg_h))
+
+    missing = [name for name in ("SDL_VIDEO_DRIVER_KMSDRM",
+                                 "SDL_AUDIO_DRIVER_ALSA")
+               if not re.search(r"^#define %s 1" % name, text, re.M)]
+    if missing:
+        die("built SDL2 (%s) is missing required backends: %s"
+            % (arch, ", ".join(missing)))
+
+    lib = os.path.join(prefix, "lib", "libSDL2.a")
+    symbols = _capture(["nm", lib])
+    for marker, hint in (("KMSDRM_bootstrap", "the Linux framebuffer (KMSDRM) video driver"),
+                         ("ALSA_bootstrap", "the ALSA audio driver")):
+        if marker not in symbols:
+            die("built static SDL2 (%s: %s) does not contain %s"
+                % (arch, lib, hint))
+    info("static SDL2 (%s) carries both ISO backends (kmsdrm-fb + alsa in %s)"
+         % (arch, os.path.relpath(lib, ROOT)))
+
+
+def build_sdl2_static(prefix, cc_cmd, arch, alsa_prefix):
+    """Download + build a static SDL2 for `arch` with our /dev/fb0 KMSDRM
+    driver and ALSA audio linked against `alsa_prefix` (zero host display/audio
+    dev headers required)."""
     stamp = os.path.join(prefix, ".build-complete")
     if os.path.exists(stamp):
-        info("static ALSA ready (%s)" % prefix)
+        info("static SDL2 (%s) ready (%s)" % (arch, os.path.relpath(prefix, ROOT)))
         return prefix
-    src = _dl_extract(ALSA_URL, os.path.join(LOCAL, "alsa-src"))
-    # The GitHub tag tarball is a git snapshot and does not carry the generated
-    # `configure` script (only configure.ac/Makefile.am); regenerate it.
-    if not os.path.exists(os.path.join(src, "configure")):
-        if not run_ok(["autoreconf", "-fi"], cwd=src):
-            die("autoreconf failed on the alsa-lib source (the tarball has no "
-                "generated configure). Install autoconf, automake and libtool.")
-        info("generated the alsa-lib configure script with autoreconf")
-    build = os.path.join(src, "build-iso")
+
+    spec = engine.SDL[2]
+    src = _dl_extract(spec["url"], os.path.join(LOCAL, "sdl2-src"))
+    _prepare_simplefb_sdl2(src)
+
+    build = os.path.join(src, "build-iso-" + arch)
     os.makedirs(build, exist_ok=True)
-    cfg = ["/bin/sh", os.path.join(src, "configure"),
-           "--disable-shared", "--enable-static",
-           "--prefix=" + prefix]
-    info("building a static alsa-lib into %s ..." % os.path.relpath(prefix, ROOT))
-    if not run_ok(cfg, cwd=build):
-        die("static alsa-lib configure failed. Alternatively install the "
-            "system ALSA dev package and set MINICRAFT_ALSA to its prefix.")
-    if not run_ok(["make", "-j%d" % ncpu()], cwd=build):
-        die("static alsa-lib build failed")
-    if not run_ok(["make", "install"], cwd=build):
-        die("static alsa-lib install failed")
+    host_triple = autoconf_host_for(cc_cmd, arch)
+
+    # Point configure exclusively at our per-arch static ALSA prefix so a
+    # 32-bit build never picks up 64-bit host libraries or headers.
+    env = dict(os.environ)
+    env["PKG_CONFIG_LIBDIR"] = os.path.join(alsa_prefix, "lib", "pkgconfig")
+    env["PKG_CONFIG_PATH"] = env["PKG_CONFIG_LIBDIR"]
+
+    cfg = ["/bin/sh", os.path.join(src, "configure")] + spec["config"] + [
+        "--host=" + host_triple,
+        "--disable-shared", "--enable-static",
+        "--enable-video-kmsdrm", "--disable-kmsdrm-shared",
+        "--enable-alsa", "--disable-alsa-shared",
+        "--with-alsa-prefix=" + os.path.join(alsa_prefix, "lib"),
+        "--with-alsa-inc-prefix=" + os.path.join(alsa_prefix, "include"),
+        "--disable-video-x11", "--disable-video-wayland",
+        "--disable-video-opengl", "--disable-video-opengles",
+        "--disable-video-vulkan", "--disable-video-rpi",
+        "--disable-pulseaudio", "--disable-jack", "--disable-sndio",
+        "--disable-pipewire", "--disable-esd", "--disable-arts",
+        "--disable-nas", "--disable-oss",
+        "--disable-dbus", "--disable-ibus", "--disable-fcitx",
+        "--disable-libudev",
+        "--prefix=" + prefix,
+        "CC=" + cc_cmd,
+        "CPPFLAGS=-I" + os.path.join(alsa_prefix, "include"),
+        "LDFLAGS=-L" + os.path.join(alsa_prefix, "lib"),
+    ]
+    info("building static SDL2 (%s: framebuffer + ALSA) into %s ..."
+         % (arch, os.path.relpath(prefix, ROOT)))
+    if not run_ok(cfg, env=env, cwd=build):
+        die("static SDL2 (%s) configure failed" % arch)
+    if not run_ok(["make", "-j%d" % ncpu()], env=env, cwd=build):
+        die("static SDL2 (%s) build failed" % arch)
+    if not run_ok(["make", "install"], env=env, cwd=build):
+        die("static SDL2 (%s) install failed" % arch)
+
+    verify_sdl2_backends(prefix, arch)
     with open(stamp, "w") as f:
         f.write("ok\n")
     return prefix
 
 
 def _pkg_static(prefix, pkg):
-    """`pkg-config --static --libs <pkg>` against `prefix`, or a best-guess
-    -L/-l line if pkg-config is unavailable."""
     pc = os.path.join(prefix, "lib", "pkgconfig")
-    extra = os.environ.get("PKG_CONFIG_PATH", "")
     env = dict(os.environ)
-    env["PKG_CONFIG_PATH"] = pc + (os.pathsep + extra if extra else "")
+    env["PKG_CONFIG_LIBDIR"] = pc
+    env["PKG_CONFIG_PATH"] = pc
     libs = _capture(["pkg-config", "--static", "--libs", pkg], env=env)
     if libs:
         return libs
-    # Fallback: point at the prefix's lib dir; the caller adds the -l name.
     return "-L" + os.path.join(prefix, "lib")
 
 
-def resolve_sdl2():
-    """Return (include_dir, static_libs) for a usable static SDL2. Honours the
-    MINICRAFT_SDL2 override; otherwise builds one from source."""
-    prefix = os.environ.get("MINICRAFT_SDL2")
+def resolve_alsa(arch, cc_cmd):
+    env_key = "MINICRAFT_ALSA_" + arch.upper()
+    prefix = os.environ.get(env_key)
     if prefix:
-        info("using SDL2 from MINICRAFT_SDL2: %s" % prefix)
+        info("using ALSA (%s) from %s: %s" % (arch, env_key, prefix))
     else:
-        prefix = build_sdl2_static(os.path.join(LOCAL, "sdl2"))
-    inc = os.path.join(prefix, "include")
-    libs = _pkg_static(prefix, "sdl2")
-    # The ISO builds a static SDL2 whose KMSDRM-named video driver is the
-    # self-contained simple-framebuffer replacement: it mmaps /dev/fb0 and reads
-    # input via SDL's evdev layer, so it references no libdrm/libgbm/libudev/
-    # EGL/vulkan symbols. SDL2's configure still records those in sdl2.pc (it
-    # enabled the KMSDRM backend), but they are unused and their static archives
-    # (notably libgbm.a) are often absent, so drop them from the game link.
-    dropped = ("-ldrm", "-lgbm", "-ludev", "-lEGL", "-lvulkan", "-lGLESv2",
-               "-lwayland-client", "-lwayland-egl")
-    tokens = libs.split()
-    kept = [t for t in tokens if t not in dropped]
-    present = [t for t in dropped if t in tokens]
-    if present:
-        info("dropped unused KMSDRM deps from the static SDL2 link: %s"
-             % ", ".join(present))
-        libs = " ".join(kept)
-    if "-lSDL2" not in libs:
-        libs = (libs + " -lSDL2").strip()
-    return inc, libs
-
-
-def resolve_alsa():
-    """Return a static ALSA link line. Honours MINICRAFT_ALSA; otherwise builds
-    alsa-lib from source."""
-    prefix = os.environ.get("MINICRAFT_ALSA")
-    if prefix:
-        info("using ALSA from MINICRAFT_ALSA: %s" % prefix)
-    else:
-        prefix = build_alsa_static(os.path.join(LOCAL, "alsa"))
+        prefix = build_alsa_static(os.path.join(LOCAL, "alsa-" + arch),
+                                   cc_cmd, arch)
     libs = _pkg_static(prefix, "alsa")
     if "-lasound" not in libs:
         libs = (libs + " -lasound").strip()
-    return libs
+    return prefix, libs
+
+
+def resolve_sdl2(arch, cc_cmd, alsa_prefix):
+    env_key = "MINICRAFT_SDL2_" + arch.upper()
+    prefix = os.environ.get(env_key)
+    if prefix:
+        info("using SDL2 (%s) from %s: %s" % (arch, env_key, prefix))
+    else:
+        prefix = build_sdl2_static(os.path.join(LOCAL, "sdl2-" + arch),
+                                   cc_cmd, arch, alsa_prefix)
+    inc = os.path.join(prefix, "include")
+    lib_a = os.path.join(prefix, "lib", "libSDL2.a")
+    libs = _pkg_static(prefix, "sdl2")
+    # Drop any unused DRM/GBM/EGL/udev flags sdl2.pc may list: the patched
+    # KMSDRM driver writes directly to /dev/fb0 and reads /dev/input via evdev.
+    dropped = ("-ldrm", "-lgbm", "-ludev", "-lEGL", "-lvulkan", "-lGLESv2",
+               "-lwayland-client", "-lwayland-egl")
+    kept = [t for t in libs.split() if t not in dropped]
+    libs = " ".join(kept)
+    if "-lSDL2" not in libs:
+        libs = (libs + " -lSDL2").strip()
+    return inc, libs, lib_a
 
 
 def resolve_xorriso():
-    """The xorriso binary, or die (it assembles the hybrid ISO)."""
     x = shutil.which("xorriso")
     if not x:
-        die("xorriso not found -- install 'xorriso' (your package manager) to "
-            "assemble the hybrid ISO.")
+        die("xorriso not found -- install 'xorriso' to assemble the hybrid ISO.")
     return x
 
 
@@ -473,69 +515,46 @@ def resolve_xorriso():
 # env + build info
 # -----------------------------------------------------------------------------
 
-def write_env(path, cc, pe, qemu, ovmf_code, ovmf_vars, extra_cflags,
-              sdl2_inc="", sdl2_libs="", alsa_libs="", kernel_src="",
-              limine_dir="", xorriso=""):
+def write_env(path, **vals):
     os.makedirs(LOCAL, exist_ok=True)
     with open(path, "w") as f:
         f.write("# Generated by config/bare/build.py -- do not edit.\n")
-        f.write("UEFI_CC := %s\n" % (cc or ""))
-        f.write("UEFI_PE := %s\n" % (pe or ""))
-        f.write("UEFI_CFLAGS_EXTRA := %s\n" % (extra_cflags or ""))
-        f.write("QEMU := %s\n" % (qemu or ""))
-        f.write("OVMF_CODE := %s\n" % (ovmf_code or ""))
-        f.write("OVMF_VARS := %s\n" % (ovmf_vars or ""))
-        f.write("SDL2_INC := %s\n" % (sdl2_inc or ""))
-        f.write("SDL2_LIBS := %s\n" % (sdl2_libs or ""))
-        f.write("ALSA_LIBS := %s\n" % (alsa_libs or ""))
-        f.write("KERNEL_SRC := %s\n" % (kernel_src or ""))
-        f.write("LIMINE_DIR := %s\n" % (limine_dir or ""))
-        f.write("XORRISO := %s\n" % (xorriso or ""))
+        for k, v in vals.items():
+            f.write("%s := %s\n" % (k, v or ""))
     info("wrote " + os.path.relpath(path, ROOT))
 
 
-def write_build_info(cc, pe, host, artifacts):
+def write_build_info(cc64, cc32, host, iso_name, iso_present):
     d = os.path.join(DIST, "bare")
     os.makedirs(d, exist_ok=True)
     lines = [
-        "Minicraft %s -- bare-metal (UEFI + Linux/ISO) platform build" % read_version(),
+        "Minicraft %s -- bootable multi-arch Linux ISO" % read_version(),
         "",
-        "built on : %s" % host.describe(),
+        "built on   : %s" % host.describe(),
+        "toolchains : x86_64='%s'  i686='%s'" % (cc64, cc32),
         "",
         "contents :",
-    ]
-    for name, present in artifacts:
-        lines.append("  %-28s %s" % (name, "ok" if present else "absent"))
-    lines += [
+        "  %-32s %s" % (iso_name, "ok" if iso_present else "absent"),
+        "  %-32s ok" % "BUILD_INFO.txt",
         "",
-        "toolchain : cc=%s  pe/coff=%s" % (cc or "none", pe or "none"),
+        "How it boots:",
+        "  * Hybrid Limine ISO (CD-ROM + USB via dd/Rufus/Etcher).",
+        "  * Supports Legacy BIOS (i686 and x86_64), UEFI x64 and UEFI IA-32.",
+        "  * Limine selects /boot/vmlinuz-x86-64 or /boot/vmlinuz-ia-32 via ${ARCH}.",
+        "  * Shared /boot/initramfs.cpio.gz holds a 32-bit static /init plus both",
+        "    /usr/bin/minicraft-x86_64 and /usr/bin/minicraft-i686; /init inspects",
+        "    uname().machine and starts the matching binary.",
+        "  * Video: Linux /dev/fb0 framebuffer (simpledrm / bochs / virtio-gpu /",
+        "    cirrus / vboxvideo / vmwgfx / vesafb / efifb).",
+        "  * Audio: ALSA (Intel HDA, AC'97 intel8x0, Ensoniq ens1371).",
         "",
-        "minicraft-uefi-x64.efi  runs on any UEFI x86_64 firmware with a",
-        "Graphics Output Protocol (OVMF, EDK2, most UEFI modes). No audio.",
-        "Escape quits (there is no window manager to close).",
-        "",
-        "minicraft-<v>-linux-uefi.iso  hybrid (BIOS + UEFI) ISO. The menu",
-        "offers the game under a minimal Linux kernel (simpledrm framebuffer",
-        "+ HDA ALSA audio, from a self-contained static initramfs) and the",
-        "game as a native .efi. Boot the ISO in QEMU: 'make -C config/bare run'",
-        "(OVMF) or 'BIOS=1 make -C config/bare run' (SeaBIOS).",
+        "Test in QEMU:",
+        "  make -C config/bare run              # x86_64 (UEFI if OVMF present, else BIOS)",
+        "  BIOS=1 make -C config/bare run       # x86_64 (SeaBIOS)",
+        "  ARCH=i686 make -C config/bare run    # i686 32-bit CPU (SeaBIOS)",
     ]
     with open(os.path.join(d, "BUILD_INFO.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
-
-
-def finish(args, linked):
-    """Shared epilogue: keep-or-clean local/ and the final summary line."""
-    if args.keep_local:
-        info("keeping local/ (use --keep-local next time to reuse it)")
-    else:
-        info("cleaning local/ ...")
-        shutil.rmtree(LOCAL, ignore_errors=True)
-    if linked:
-        info("done. artifacts in dist/bare/ (zip: dist/" +
-             "minicraft_%s_iso.zip" % read_version() + ")")
-    else:
-        info("done. objects in build/bare/ (compile verified; .efi not linked)")
 
 
 # -----------------------------------------------------------------------------
@@ -543,172 +562,132 @@ def finish(args, linked):
 # -----------------------------------------------------------------------------
 
 def main(argv):
-    # Line-buffer our own output: make streams directly to the same fd, and we
-    # want the [minicraft] lines to appear where they are called, not in one
-    # flushed block at the end.
     try:
         sys.stdout.reconfigure(line_buffering=True)
     except (AttributeError, ValueError):
         pass
 
-    ap = argparse.ArgumentParser(description="minicraft bare-metal (UEFI + ISO) build")
+    ap = argparse.ArgumentParser(
+        description="minicraft bootable multi-arch Linux ISO build "
+                    "(BIOS + UEFI, i686 + x86_64)")
     ap.add_argument("--run", action="store_true",
-                    help="boot the built artifact in QEMU afterwards "
-                         "(the ISO with --iso, else the .efi)")
+                    help="boot the built ISO in QEMU afterwards")
     ap.add_argument("--iso", action="store_true",
-                    help="also build the Linux + ISO path (static game, "
-                         "initramfs, minimal kernel, Limine hybrid ISO)")
-    ap.add_argument("--check", action="store_true",
-                    help="build the objects only (verify the C), do not "
-                         "require a PE/COFF linker or the .efi")
-    ap.add_argument("--no-zip", action="store_true", help="skip the release zip")
+                    help="(default, kept for backwards compatibility)")
+    ap.add_argument("--no-zip", action="store_true",
+                    help="skip the release zip")
     ap.add_argument("--keep-local", action="store_true",
                     help="do not delete local/ when done")
     ap.add_argument("--ovmf-url", metavar="URL",
-                    help="download a combined OVMF.fd from URL when no system "
-                         "firmware is found (needed only for --run)")
+                    help="download a combined OVMF.fd from URL for --run")
     args = ap.parse_args(argv)
 
     host = Host.detect()
     info("host: " + host.describe())
-    # The firmware/ISO is a Linux build. The lone .efi would cross-build from
-    # other hosts, but keep the platform Linux-only to match the CI and the
-    # phase-3 kernel work.
     if host.family != "linux":
-        die("the bare-metal build is a Linux build: use a Linux machine or "
-            "the CI. (host: %s)" % host.describe())
+        die("the bootable Linux ISO build requires a Linux host "
+            "(host: %s)." % host.describe())
 
-    if not has("make"):
-        die("make not found in PATH (install it with your package manager).")
-    if not has("python3"):
-        die("python3 not found in PATH (needed for asset packing and zips).")
+    for tool, hint in (
+        ("make", "install 'make'"),
+        ("python3", "install 'python3'"),
+        ("xorriso", "install 'xorriso' (assembles the hybrid ISO)"),
+        ("pkg-config", "install 'pkg-config'"),
+        ("flex", "install 'flex' (kernel build dependency)"),
+        ("bison", "install 'bison' (kernel build dependency)"),
+        ("bc", "install 'bc' (kernel build dependency)"),
+    ):
+        if not has(tool):
+            die("%s not found -- %s." % (tool, hint))
 
-    cc = pick_cc()
-    if not cc:
-        die("no C compiler for x86_64 found (install gcc or clang).")
-    info("cc: " + cc)
+    cc64 = pick_cc_x86_64()
+    cc32 = pick_cc_i686(cc64)
+    kcc64 = kernel_cross_prefix(cc64)
+    kcc32 = kernel_cross_prefix(cc32)
+    info("cc x86_64 : %s%s" % (cc64, " (kernel CROSS_COMPILE=%s)" % kcc64 if kcc64 else ""))
+    info("cc i686   : %s%s" % (cc32, " (kernel CROSS_COMPILE=%s)" % kcc32 if kcc32 else ""))
 
-    pe, pe_cc = pick_pe_linker(cc)
-    if args.check:
-        # Verification build: objects only, a PE linker is not required.
-        if pe is None:
-            info("no PE/COFF linker found; --check builds the objects only")
-    else:
-        if pe is None:
-            # Still build the objects so the C is verified, then stop: a
-            # release build without the .efi is not a release.
-            info("no PE/COFF linker found -- will build the objects to "
-                 "verify the C, then stop (no .efi).")
+    info("provisioning ISO inputs (ALSA x64/i686 + SDL2 x64/i686 + Limine + Linux kernel) ...")
+    alsa64_prefix, alsa64_libs = resolve_alsa("x86_64", cc64)
+    alsa32_prefix, alsa32_libs = resolve_alsa("i686", cc32)
+    sdl64_inc, sdl64_libs, sdl64_a = resolve_sdl2("x86_64", cc64, alsa64_prefix)
+    sdl32_inc, sdl32_libs, sdl32_a = resolve_sdl2("i686", cc32, alsa32_prefix)
+    limine_dir, limine_tool = provision_limine(cc64)
+    kernel_src = provision_kernel()
+    xorriso = resolve_xorriso()
 
-    # --- phase 3 inputs (only for --iso) -----------------------------------
-    sdl2_inc = sdl2_libs = alsa_libs = kernel_src = limine_dir = xorriso = ""
-    if args.iso:
-        for tool, hint in (
-                ("xorriso", "install 'xorriso' (it assembles the hybrid ISO)"),
-                ("pkg-config", "install 'pkg-config'")):
-            if not has(tool):
-                die("%s not found -- %s." % (tool, hint))
-        info("provisioning the ISO inputs (SDL2 + ALSA + Limine + kernel) ...")
-        sdl2_inc, sdl2_libs = resolve_sdl2()
-        alsa_libs = resolve_alsa()
-        limine_dir = provision_limine()
-        kernel_src = provision_kernel()
-        xorriso = resolve_xorriso()
-        info("iso inputs ready: sdl2=%s  alsa=%s"
-             % (os.path.relpath(sdl2_inc, ROOT), alsa_libs))
+    alsa_share = os.path.join(alsa64_prefix, "share", "alsa")
+    if not os.path.isdir(alsa_share):
+        alsa_share = ""
 
-    # QEMU + OVMF are only needed to boot; resolve them best-effort.
-    qemu = shutil.which("qemu-system-x86_64") if has("qemu-system-x86_64") else None
-    ovmf_code, ovmf_vars = (None, None)
+    # QEMU + OVMF (only required when --run is passed).
+    qemu64 = shutil.which("qemu-system-x86_64") or ""
+    qemu32 = shutil.which("qemu-system-i386") or ""
+    ovmf_code, ovmf_vars = find_ovmf()
     if args.run:
-        if not qemu:
-            die("qemu-system-x86_64 not found -- install qemu-system (your "
-                "package manager) to boot-test in QEMU.")
-        if args.iso:
-            # The ISO's UEFI path needs OVMF; the BIOS=1 path does not. We
-            # only require OVMF when actually booting the UEFI path.
-            ovmf_code, ovmf_vars = find_ovmf()
+        if os.environ.get("ARCH") == "i686":
+            if not qemu32:
+                die("qemu-system-i386 not found -- install qemu-system-x86.")
+        else:
+            if not qemu64:
+                die("qemu-system-x86_64 not found -- install qemu-system-x86.")
             if not ovmf_code and args.ovmf_url:
                 info("no system OVMF; downloading from " + args.ovmf_url)
                 ovmf_code, ovmf_vars = download_ovmf(args.ovmf_url)
-            if not ovmf_code and os.environ.get("BIOS") != "1":
-                die("no OVMF firmware found (looked in %s). Install the "
-                    "'ovmf' package, pass --ovmf-url <URL>, or boot the "
-                    "BIOS path with BIOS=1." % ", ".join(OVMF_DIRS))
-        info("qemu: %s" % qemu)
-        if ovmf_code:
-            info("ovmf code: %s" % ovmf_code)
-    else:
-        qemu = qemu or ""
-        # resolve OVMF anyway (cheap) so a later `run` without re-running
-        # build.py has something to use
-        c, v = find_ovmf()
-        ovmf_code, ovmf_vars = c, v
 
-    # Effective compiler: the PE strategy may switch the cc (clang-uefi).
-    if pe == "clang-uefi":
-        cc = "clang"
     env_path = os.path.join(LOCAL, "env-bare.mk")
-    write_env(env_path, cc, pe if not args.check else "",
-              qemu or "", ovmf_code or "", ovmf_vars or "",
-              os.environ.get("UEFI_CFLAGS_EXTRA", ""),
-              sdl2_inc, sdl2_libs, alsa_libs, kernel_src, limine_dir, xorriso)
+    write_env(
+        env_path,
+        CC_X86_64=cc64,
+        CC_I686=cc32,
+        KERNEL_CC_X86_64=kcc64,
+        KERNEL_CC_I686=kcc32,
+        SDL2_INC_X86_64=sdl64_inc,
+        SDL2_LIBS_X86_64=sdl64_libs,
+        ALSA_LIBS_X86_64=alsa64_libs,
+        SDL2_LIB_A_64=sdl64_a,
+        SDL2_INC_I686=sdl32_inc,
+        SDL2_LIBS_I686=sdl32_libs,
+        ALSA_LIBS_I686=alsa32_libs,
+        SDL2_LIB_A_32=sdl32_a,
+        ALSA_SHARE=alsa_share,
+        KERNEL_SRC=kernel_src,
+        LIMINE_DIR=limine_dir,
+        LIMINE_TOOL=limine_tool,
+        XORRISO=xorriso,
+        QEMU_X86_64=qemu64,
+        QEMU_I386=qemu32,
+        OVMF_CODE=ovmf_code or "",
+        OVMF_VARS=ovmf_vars or "",
+    )
 
-    # Build: `make uefi` compiles every object and links the .efi when a PE
-    # linker was resolved. The zip is packed only when the .efi exists.
-    efi = os.path.join(DIST, "bare", "minicraft-uefi-x64.efi")
-    if not run_ok(["make", "-C", os.path.join(ROOT, "config", "bare"), "uefi"]):
-        if args.iso:
-            info("make uefi failed -- the bare .efi could not be built with "
-                 "this toolchain (the UEFI target is broken here). The ISO "
-                 "boots the Linux kernel + initramfs and does not need the "
-                 ".efi, so continuing.")
-        else:
-            die("make uefi failed")
+    bare_dir = os.path.join(ROOT, "config", "bare")
+    if not run_ok(["make", "-C", bare_dir, "iso"]):
+        die("make iso failed")
 
-    if not os.path.exists(efi) and args.check:
-        # Verification build: the C compiles; the PE link is absent/unneeded.
-        info("objects built (compile verified); .efi not linked (--check)")
-        write_build_info(cc, pe, host, [("minicraft-uefi-x64.efi", False),
-                                        ("BUILD_INFO.txt", True)])
-        finish(args, linked=False)
-        return
+    iso_name = "minicraft-%s-linux.iso" % read_version()
+    iso_path = os.path.join(DIST, "bare", iso_name)
+    if not os.path.exists(iso_path):
+        die("expected ISO not produced: " + iso_path)
+    info("built " + os.path.relpath(iso_path, ROOT))
 
-    if not os.path.exists(efi):
-        if not args.iso:
-            die("the .efi was not produced: no PE/COFF linker on this host. "
-                "Install clang (provides ld.lld) or gnu-efi, then re-run. "
-                "(The C compiled cleanly; only the PE link is missing.)")
-        info("the bare .efi is absent -- not required for the ISO build")
-    else:
-        info("linked " + os.path.relpath(efi, ROOT))
-
-    # Phase 3: assemble the ISO (kernel + initramfs + Limine + the .efi).
-    iso = ""
-    if args.iso:
-        if not run_ok(["make", "-C", os.path.join(ROOT, "config", "bare"), "iso"]):
-            die("make iso failed")
-        iso = os.path.join(DIST, "bare",
-                           "minicraft-%s-linux-uefi.iso" % read_version())
-        if os.path.exists(iso):
-            info("linked " + os.path.relpath(iso, ROOT))
-
-    # Write the zip's BUILD_INFO.txt before packing so it goes in the zip.
-    artifacts = [("minicraft-uefi-x64.efi", True), ("BUILD_INFO.txt", True)]
-    if args.iso:
-        artifacts.insert(1, ("minicraft-%s-linux-uefi.iso" % read_version(),
-                             os.path.exists(iso)))
-    write_build_info(cc, pe, host, artifacts)
+    write_build_info(cc64, cc32, host, iso_name, True)
     if not args.no_zip:
-        if not run_ok(["make", "-C", os.path.join(ROOT, "config", "bare"), "zip"]):
+        if not run_ok(["make", "-C", bare_dir, "zip"]):
             die("make zip failed")
 
     if args.run:
-        target = "run" if args.iso else "run-efi"
-        if not run_ok(["make", "-C", os.path.join(ROOT, "config", "bare"), target]):
+        if not run_ok(["make", "-C", bare_dir, "run"]):
             die("run failed")
 
-    finish(args, linked=True)
+    if args.keep_local:
+        info("keeping local/ (use --keep-local next time to reuse it)")
+    else:
+        info("cleaning local/ ...")
+        shutil.rmtree(LOCAL, ignore_errors=True)
+
+    info("done. artifacts in dist/bare/ (zip: dist/minicraft_%s_iso.zip)"
+         % read_version())
 
 
 if __name__ == "__main__":
@@ -717,9 +696,6 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except Exception:
-        # Any failure that is not the deliberate die() above becomes a loud,
-        # greppable [minicraft] ERROR line (with the traceback just above it)
-        # instead of a bare Python traceback at the end of a CI log.
         import traceback
         traceback.print_exc()
         die("unexpected error (traceback above). Re-run the build; if it "

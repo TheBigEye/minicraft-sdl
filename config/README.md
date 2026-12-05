@@ -8,7 +8,7 @@ make run        build for THIS machine (provisioning what is missing) and run
 make linux      every Linux variant    -> dist/minicraft_<v>_elf.zip
 make win        every Windows variant  -> dist/minicraft_<v>_exe.zip
 make mac        every macOS variant    -> dist/minicraft_<v>_app.zip
-make bare       UEFI app + Limine ISO  -> dist/minicraft_<v>_iso.zip
+make bare       bootable Linux ISO     -> dist/minicraft_<v>_iso.zip
 make clean      wipe build/ dist/ local/ and stray objects
 ```
 

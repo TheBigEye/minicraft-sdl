@@ -16,7 +16,7 @@
 #    Windows   SDL1/2/3 x x64 (UCRT64)      + SDL1/2/3 x i686 (MINGW32)
 #    Linux     SDL1/2/3 x x64               + SDL1/2/3 x i686
 #    macOS     SDL3     x arm64 (Homebrew, .app bundle)
-#    Bare/ISO  native UEFI .efi + hybrid Linux ISO (Limine, BIOS + UEFI)
+#    Bare/ISO  hybrid multi-arch Linux ISO (Limine, BIOS + UEFI, i686 + x86_64)
 #
 #  The publish job groups those into four release zips (one per format):
 #    minicraft_<v>_exe.zip  minicraft_<v>_elf.zip
@@ -341,21 +341,19 @@ jobs:
             backend: SDL3
             arch: arm64
             ext: zip
-          # ---- Bare / ISO (native UEFI .efi + hybrid Linux ISO) -------------
-          # config/bare/build.py --iso builds the game as a native UEFI app and
-          # a hybrid Limine ISO (BIOS + UEFI) that runs the game under a minimal
-          # Linux kernel (simpledrm framebuffer + HDA/ALSA) from a static
-          # initramfs. It self-provisions Limine (prebuilt release asset), the
-          # kernel source, a static SDL2 (verified to carry the KMSDRM + ALSA
-          # backends) and a static ALSA; the apt line adds the host build deps
-          # (PE/COFF linker, KMSDRM/EGL/GBM/ALSA dev headers, kernel tooling,
-          # xorriso). SDL2's configure gates KMSDRM on finding EGL first, so
-          # libegl1-mesa-dev is mandatory even though the game never uses EGL.
-          # The kernel build makes this the slowest job in the matrix.
+          # ---- Bare / ISO (hybrid multi-arch Linux ISO) ---------------------
+          # config/bare/build.py builds a hybrid Limine ISO (BIOS + UEFI x64 +
+          # UEFI IA-32, CD + USB) carrying two minimal Linux kernels (x86_64
+          # and i686) and one shared initramfs with a 32-bit static /init plus
+          # both static game binaries (minicraft-x86_64 and minicraft-i686).
+          # It self-provisions Limine, the kernel source, and static ALSA +
+          # static SDL2 (Linux framebuffer + ALSA) for both architectures; the
+          # apt line adds the host build deps (gcc-multilib for 32-bit static
+          # builds, autotools for alsa-lib, kernel tooling, xorriso).
           - os: ubuntu-24.04
             os_name: Linux
             kind: bare
-            apt: gcc g++ make clang lld pkg-config xorriso libdrm-dev libgbm-dev libegl1-mesa-dev libudev-dev libasound2-dev flex bison libelf-dev bc
+            apt: gcc gcc-multilib make autoconf automake libtool pkg-config xorriso flex bison libelf-dev bc
             cc: gcc
             make_args: ""
             backend: iso
@@ -403,11 +401,11 @@ jobs:
           path: meta
 
       # The per-variant artifacts arrive as loose binaries (.exe/.elf), the
-      # macOS .app (already a .zip) and the bare .efi/.iso. Group them into the
-      # four release zips the plan defines - one per format - so the release's
-      # asset list stays a stable four zips instead of growing with every
-      # matrix row. Empty groups (e.g. a partial run) are skipped, not shipped
-      # as empty zips.
+      # macOS .app (already a .zip) and the bootable Linux .iso. Group them into
+      # the four release zips the plan defines - one per format - so the
+      # release's asset list stays a stable four zips instead of growing with
+      # every matrix row. Empty groups (e.g. a partial run) are skipped, not
+      # shipped as empty zips.
       - name: Group artifacts into per-format zips
         shell: bash
         run: |
@@ -425,8 +423,8 @@ jobs:
           if compgen -G '*.zip' >/dev/null; then
             cp *.zip "grouped/minicraft_${V}_app.zip"
           fi
-          # The bare row ships the native .efi + the hybrid Linux ISO.
-          iso_files="$(ls *.iso *.efi 2>/dev/null || true)"
+          # The bare row ships the hybrid multi-arch Linux ISO.
+          iso_files="$(ls *.iso 2>/dev/null || true)"
           if [ -n "$iso_files" ]; then
             zip -q "grouped/minicraft_${V}_iso.zip" $iso_files
           fi

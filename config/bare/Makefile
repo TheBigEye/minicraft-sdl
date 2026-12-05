@@ -1,23 +1,19 @@
 # =============================================================================
-# config/bare/Makefile -- bare-metal build (UEFI app now, Limine ISO later)
+# config/bare/Makefile -- bootable multi-arch Linux ISO (BIOS + UEFI | i686 + x86_64)
 #
-#   make -C config/bare            build the UEFI application objects and
-#                                  link minicraft-uefi-x64.efi (phase 2)
-#   make -C config/bare uefi       just the .efi
-#   make -C config/bare zip        pack dist/bare into the release zip
-#   make -C config/bare run        boot the .efi in QEMU (OVMF, GOP + PS/2)
-#   make -C config/bare clean      wipe the platform's build/ and dist/ bits
+#   make -C config/bare            build the hybrid multi-arch Linux ISO
+#   make -C config/bare game-x86_64  build the static 64-bit game binary
+#   make -C config/bare game-i686    build the static 32-bit game binary
+#   make -C config/bare initramfs    pack the shared initramfs (init + both games)
+#   make -C config/bare kernels      build both x86_64 and i686 minimal kernels
+#   make -C config/bare iso          assemble the hybrid Limine ISO
+#   make -C config/bare zip          pack dist/bare into the release zip
+#   make -C config/bare run          boot the ISO in QEMU (BIOS=1, ARCH=i686)
+#   make -C config/bare clean        wipe the platform's build/ and dist/ bits
 #
-# Phase 3 (the Limine hybrid ISO + the minimal-kernel Linux boot option)
-# lands in the same file as the `iso` / `kernel` / `initramfs` targets.
-#
-# This file is self-contained on purpose: the bare platform has no SDL
-# variant (the game is shimmed onto the UEFI protocols in the uefi/ tree
-# here), so
-# it does not drive the root SDL engine. The only shared bits are the
-# version/zip naming and the "run build.py first" contract, mirrored below.
-# Run config/bare/build.py first: it resolves the C compiler, the PE/COFF
-# linker, QEMU and OVMF, and writes local/env-bare.mk.
+# Run config/bare/build.py first: it resolves both toolchains (x86_64 + i686),
+# provisions static ALSA + SDL2 for both architectures, Limine and the Linux
+# kernel source, and writes local/env-bare.mk.
 # =============================================================================
 
 PYTHON ?= python3
@@ -28,315 +24,221 @@ MINOR   := $(shell sed -n 's/^#define MINOR[[:space:]]*\([0-9]*\).*/\1/p' $(ROOT
 PATCH   := $(shell sed -n 's/^#define PATCH[[:space:]]*\([0-9]*\).*/\1/p' $(ROOT)/source/version.h)
 VERSION := $(MAJOR).$(MINOR).$(PATCH)
 
-ZTAG    := iso
-# Absolute, so the out-of-tree objects land under the repo root regardless of
-# the cwd make is invoked from (config/bare).
+ZTAG     := iso
 BUILDDIR := $(ROOT)/build/bare
 DISTDIR  := $(ROOT)/dist/bare
 PLATDIR  := $(DISTDIR)
 ZIPNAME  := minicraft_$(VERSION)_$(ZTAG).zip
 
-SRC   := $(ROOT)/source
-HERE  := $(ROOT)/config/bare
-SHIM  := $(HERE)/uefi
+SRC  := $(ROOT)/source
+HERE := $(ROOT)/config/bare
 
 # The orchestrator (build.py) must have run first.
 ifeq ($(wildcard $(ROOT)/local/env-bare.mk),)
-$(error run config/bare/build.py first -- it resolves the toolchain and writes local/env-bare.mk)
+$(error run config/bare/build.py first -- it resolves toolchains and writes local/env-bare.mk)
 endif
 include $(ROOT)/local/env-bare.mk
 
-# --- sources -----------------------------------------------------------------
-# Every .c under source/ plus the freestanding shim (its own crt +
-# SDL-over-GOP + entry). The shim (uefi/) and the initramfs init (iso/) live
-# next to this Makefile -- outside source/ on purpose: both carry their own
-# main(), and keeping them out of source/ keeps the SDL game at exactly 72
-# sources with no exclusions needed.
+# Every .c under source/ (the game itself is untouched; init lives in iso/).
 GAME_SRCS := $(shell find $(SRC) -name '*.c' | sort)
-SHIM_SRCS := $(SHIM)/crt.c $(SHIM)/math.c $(SHIM)/sdl_shim.c $(SHIM)/uefi_main.c
-SRCS := $(GAME_SRCS) $(SHIM_SRCS)
-OBJS := $(GAME_SRCS:$(SRC)/%.c=$(BUILDDIR)/%.o) \
-        $(SHIM_SRCS:$(SHIM)/%.c=$(BUILDDIR)/uefi/%.o)
 
-# --- compile flags -----------------------------------------------------------
-# Freestanding: no libc/libm (the shim provides them in crt.c / math.c),
-# no builtins that would bypass the shim, no stack protector (there is no
-# guard page in the UEFI pool). -fno-strict-aliasing keeps the double/float
-# paths in the game safe. The shim headers shadow the system ones via -I.
-UEFI_CFLAGS := -O2 -ffreestanding -fno-builtin -fno-stack-protector \
-               -fno-strict-aliasing -std=gnu11 \
-               -I$(SRC) -I$(SHIM)/shim -DNO_AUDIO=1 $(UEFI_CFLAGS_EXTRA)
+# Resolved by config/bare/build.py into local/env-bare.mk.
+CC_X86_64        ?= gcc
+CC_I686          ?= gcc -m32
+KERNEL_CC_X86_64 ?=
+KERNEL_CC_I686   ?=
+SDL2_INC_X86_64  ?=
+SDL2_LIBS_X86_64 ?=
+ALSA_LIBS_X86_64 ?=
+SDL2_LIB_A_64    ?=
+SDL2_INC_I686    ?=
+SDL2_LIBS_I686   ?=
+ALSA_LIBS_I686   ?=
+SDL2_LIB_A_32    ?=
+ALSA_SHARE       ?=
+KERNEL_SRC       ?=
+LIMINE_DIR       ?=
+LIMINE_TOOL      ?=
+XORRISO          ?= $(shell command -v xorriso 2>/dev/null)
+QEMU_X86_64      ?=
+QEMU_I386        ?=
+OVMF_CODE        ?=
+OVMF_VARS        ?=
 
-# --- PE/COFF link command (strategy resolved by build.py) --------------------
-# clang-uefi (preferred): clang compiles AND links the image with its uEFI
-#   target, which sets the PE subsystem to IMAGE_SUBSYSTEM_EFI_APPLICATION and
-#   the entry for us -- the canonical LLVM EFI recipe, no script needed. The
-#   compile therefore also targets uEFI (same codegen, PE object format).
-# lld (fallback): objects from gcc, linked with ld.lld into a PEP image; the
-#   linker script + explicit subsystem/entry make it a proper EFI app.
-# clang targets uEFI explicitly (64-bit implied); gcc needs -m64 stated.
-ifneq ($(UEFI_PE),clang-uefi)
-    UEFI_CFLAGS += -m64
-endif
+GL64_DIR  := $(BUILDDIR)/game-x86_64
+GL32_DIR  := $(BUILDDIR)/game-i686
+GAME64    := $(GL64_DIR)/minicraft
+GAME32    := $(GL32_DIR)/minicraft
+INIT_BIN  := $(BUILDDIR)/init
+IR_ROOT   := $(BUILDDIR)/initramfs-root
+IR        := $(BUILDDIR)/initramfs.cpio.gz
+VMLINUZ64 := $(BUILDDIR)/kernel/vmlinuz-x86-64
+VMLINUZ32 := $(BUILDDIR)/kernel/vmlinuz-ia-32
+ISO       := $(PLATDIR)/minicraft-$(VERSION)-linux.iso
 
-ifeq ($(UEFI_PE),clang-uefi)
-    UEFI_CFLAGS += --target=x86_64-unknown-uefi
-    UEFI_LINK   := clang --target=x86_64-unknown-uefi -nostdlib -Wl,-e,efi_main
-else ifeq ($(UEFI_PE),lld)
-    UEFI_LINK   := ld.lld -m elf_x86_64_pep -T $(SHIM)/uefi.lds -e efi_main --subsystem 10
-else ifneq ($(UEFI_PE_LINK),)
-    UEFI_LINK   := $(UEFI_PE_LINK)
-endif
+SDL2_I64  := $(if $(SDL2_INC_X86_64),-I$(SDL2_INC_X86_64))
+SDL2_I32  := $(if $(SDL2_INC_I686),-I$(SDL2_INC_I686))
+GL64_CFLAGS := -O2 -std=gnu11 -fno-strict-aliasing -DUSE_SDL2 -DUSE_FB \
+               -I$(SRC) $(SDL2_I64)
+GL32_CFLAGS := -O2 -std=gnu11 -fno-strict-aliasing -DUSE_SDL2 -DUSE_FB \
+               -I$(SRC) $(SDL2_I32)
+GL64_OBJS := $(GAME_SRCS:$(SRC)/%.c=$(GL64_DIR)/%.o)
+GL32_OBJS := $(GAME_SRCS:$(SRC)/%.c=$(GL32_DIR)/%.o)
 
-UEFI_BIN := $(PLATDIR)/minicraft-uefi-x64.efi
+.PHONY: all game-x86_64 game-i686 init initramfs kernel-x86_64 kernel-i686 kernels iso zip run clean
+all: iso
 
-# --- phase 3: Linux game, initramfs, kernel, Limine ISO ---------------------
-# The orchestrator (build.py) resolves these into local/env-bare.mk. They are
-# empty on a host that only does the phase-2 .efi, which is fine: the phase-3
-# targets then fail with a clear "run build.py" message.
-SDL2_INC     ?=
-# Full static link line for SDL2 (e.g. "-L/prefix/lib -lSDL2 -ldrm -lasound
-# -ludev"), computed by build.py from `pkg-config --static --libs sdl2` so the
-# exact private dependencies of the built SDL2 are pulled in.
-SDL2_LIBS    ?=
-# Full static link line for ALSA (e.g. "-L/prefix/lib -lasound"), from
-# `pkg-config --static --libs alsa`. Duplicates of what SDL2_LIBS carries are
-# harmless (the linker de-duplicates).
-ALSA_LIBS    ?=
-KERNEL_SRC   ?=
-LIMINE_DIR   ?=
-XORRISO      ?= $(shell command -v xorriso 2>/dev/null)
-
-GL_SRC   := $(BUILDDIR)/game-linux
-GAME_BIN := $(GL_SRC)/minicraft
-INIT_BIN := $(GL_SRC)/init
-# Static libSDL2.a the game links against. Listed as a prerequisite of
-# $(GAME_BIN) so the game is re-linked whenever SDL2 is rebuilt; without it
-# `make iso` would silently ship a game linked against a stale libSDL2.a
-# (driver changes would never reach the ISO).
-SDL2_LIB_A := $(ROOT)/local/sdl2/lib/libSDL2.a
-IR_ROOT  := $(BUILDDIR)/initramfs-root
-IR       := $(BUILDDIR)/initramfs.cpio.gz
-VMLINUZ  := $(BUILDDIR)/kernel/vmlinuz
-ISO      := $(PLATDIR)/minicraft-$(VERSION)-linux-uefi.iso
-
-# Static Linux game: the same 72 game sources (no uefi shim), built against
-# SDL2 + ALSA and linked statically so the initramfs is self-contained.
-# -I/-L are emitted only when the directory is actually provisioned, so an
-# empty value never yields a dangling -I/-L that swallows the next flag.
-SDL2_I    := $(if $(SDL2_INC),-I$(SDL2_INC))
-GL_CFLAGS := -O2 -std=gnu11 -fno-strict-aliasing -DUSE_SDL2 -DUSE_FB \
-             -I$(SRC) $(SDL2_I)
-GL_OBJS   := $(GAME_SRCS:$(SRC)/%.c=$(GL_SRC)/%.o)
-
-.PHONY: all uefi game-linux initramfs kernel iso zip run run-efi clean
-all: uefi
-
-# Object build: out-of-tree, mirroring source/ under build/bare/.
-$(BUILDDIR)/%.o: $(SRC)/%.c
+# --- static Linux game: x86_64 (64-bit) --------------------------------------
+$(GL64_DIR)/%.o: $(SRC)/%.c
 	@mkdir -p $(dir $@)
-	@$(UEFI_CC) $(UEFI_CFLAGS) -c $< -o $@
-	@echo "  CC  $*"
+	@$(CC_X86_64) $(GL64_CFLAGS) -c $< -o $@
+	@echo "  CC64 $*"
 
-# The shim lives outside source/ (config/bare/uefi/): mirror it under
-# build/bare/uefi/ so the .efi objects never mix with the game's.
-$(BUILDDIR)/uefi/%.o: $(SHIM)/%.c
+$(GAME64): $(GL64_OBJS) $(SDL2_LIB_A_64)
 	@mkdir -p $(dir $@)
-	@$(UEFI_CC) $(UEFI_CFLAGS) -c $< -o $@
-	@echo "  CC  $*"
+	$(CC_X86_64) -static -s $(GL64_OBJS) $(SDL2_LIBS_X86_64) $(ALSA_LIBS_X86_64) -lm -lpthread -ldl -o $@
+	@echo "  LD64 $(GAME64)"
 
-# The .efi: link the objects when a PE/COFF linker is available; otherwise
-# the objects alone are the verifiable product (no lld/clang on this host).
-uefi: $(OBJS)
-	@if [ -z "$(UEFI_LINK)" ]; then \
-	    echo "[bare] objects built and verified ($(words $(OBJS)) files);"; \
-	    echo "[bare] no PE/COFF linker found (UEFI_PE empty) -- the .efi was not linked."; \
-	    echo "[bare] install clang (ld.lld) to produce $(UEFI_BIN)."; \
-	else \
-	    echo "  LINK $(UEFI_BIN)"; \
-	    mkdir -p $(PLATDIR); \
-	    $(UEFI_LINK) $(OBJS) -o $(UEFI_BIN); \
-	fi
+game-x86_64: $(GAME64)
 
-zip:
-	@if [ -f $(UEFI_BIN) ]; then \
-	    $(PYTHON) $(ROOT)/config/mkzip.py $(PLATDIR) $(ROOT)/dist/$(ZIPNAME) \
-	        minicraft_$(VERSION)_$(ZTAG); \
-	else \
-	    echo "[bare] no $(UEFI_BIN) to zip (link it first)."; \
-	fi
-
-# Boot the standalone .efi in QEMU under OVMF. The firmware provides a GOP
-# (graphics) and a PS/2 SimpleTextIn; the .efi is exposed to the firmware as
-# the default boot option on a FAT ESP. Phase 3 replaces this with the hybrid
-# ISO (BIOS + UEFI boot menu).
-run: uefi
-	@if [ ! -f $(UEFI_BIN) ]; then \
-	    echo "[bare] no .efi to boot (link it first) -- cannot continue." >&2; exit 1; \
-	fi
-	@if [ -z "$(QEMU)" ] || [ -z "$(OVMF_CODE)" ] || [ -z "$(OVMF_VARS)" ]; then \
-	    echo "[bare] QEMU + OVMF not resolved by build.py; cannot boot." >&2; \
-	    echo "[bare] install qemu-system and the OVMF firmware (e.g. the 'ovmf' package)." >&2; \
-	    exit 1; \
-	fi
-	@ESP=$$(mktemp -d)/esp.img; dd if=/dev/zero of=$$ESP bs=1M count=32 status=none; \
-	    if command -v mformat >/dev/null 2>&1; then \
-	        mformat -i $$ESP -F :: && \
-	        mmd -i $$ESP ::/EFI && mmd -i $$ESP ::/EFI/BOOT && \
-	        mcopy -i $$ESP $(UEFI_BIN) ::/EFI/BOOT/BOOTX64.EFI; \
-	    else \
-	        echo "[bare] mtools (mformat/mmd/mcopy) not found; cannot stage the ESP." >&2; \
-	        exit 1; \
-	    fi; \
-	    echo "[bare] booting in QEMU (OVMF, q35, PS/2 keyboard, std VGA)"; \
-	    $(QEMU) -M q35 -m 512 -smp 1 \
-	        -drive if=pflash,format=raw,readonly=on,file=$(OVMF_CODE) \
-	        -drive if=pflash,format=raw,file=$(OVMF_VARS) \
-	        -drive format=raw,file=$$ESP,if=ide \
-	        -vga std -boot menu=on -display gtk; \
-	    rc=$$?; rm -rf $$(dirname $$ESP); exit $$rc
-
-# --- phase 3: static Linux game ---------------------------------------------
-# One out-of-tree rule; the objects live under build/bare/game-linux/ so they
-# never collide with the freestanding UEFI objects.
-$(GL_SRC)/%.o: $(SRC)/%.c
+# --- static Linux game: i686 (32-bit) ----------------------------------------
+$(GL32_DIR)/%.o: $(SRC)/%.c
 	@mkdir -p $(dir $@)
-	@$(CC) $(GL_CFLAGS) -c $< -o $@
-	@echo "  CC  $*"
+	@$(CC_I686) $(GL32_CFLAGS) -c $< -o $@
+	@echo "  CC32 $*"
 
-# The initramfs init (static) and the static game binary.
+$(GAME32): $(GL32_OBJS) $(SDL2_LIB_A_32)
+	@mkdir -p $(dir $@)
+	$(CC_I686) -static -s $(GL32_OBJS) $(SDL2_LIBS_I686) $(ALSA_LIBS_I686) -lm -lpthread -ldl -o $@
+	@echo "  LD32 $(GAME32)"
+
+game-i686: $(GAME32)
+
+# --- shared initramfs init (32-bit i686 static: runs on both kernels) --------
 $(INIT_BIN): $(HERE)/iso/init.c
 	@mkdir -p $(dir $@)
-	$(CC) -O2 -std=gnu11 -static -DMINICRAFT_BIN='"/usr/bin/minicraft"' $< -o $@
-	@echo "  LD  $(INIT_BIN)"
+	$(CC_I686) -O2 -std=gnu11 -Wall -Wextra -Werror -static -s \
+	    -DMINICRAFT_BIN_64='"/usr/bin/minicraft-x86_64"' \
+	    -DMINICRAFT_BIN_32='"/usr/bin/minicraft-i686"' \
+	    $< -o $@
+	@echo "  LD32 $(INIT_BIN)"
 
-$(GAME_BIN): $(GL_OBJS) $(SDL2_LIB_A)
-	@mkdir -p $(dir $@)
-	$(CC) -static $(GL_OBJS) $(SDL2_LIBS) $(ALSA_LIBS) -lm -lpthread -ldl -o $@
-	@echo "  LD  $(GAME_BIN)"
+init: $(INIT_BIN)
 
-game-linux: $(GAME_BIN)
-
-# --- phase 3: initramfs ------------------------------------------------------
-# A tiny rootfs: /init + /usr/bin/minicraft (both static). Packed with the
-# stdlib cpio tool (no `cpio` binary needed).
-$(IR): $(GAME_BIN) $(INIT_BIN)
+# --- shared initramfs (init + both game binaries + ALSA config) --------------
+$(IR): $(GAME64) $(GAME32) $(INIT_BIN)
 	@rm -rf $(IR_ROOT)
-	# /dev MUST exist in the initramfs: the initramfs root is not a block root,
-	# so the kernel skips prepare_namespace() and never mounts devtmpfs for us;
-	# the init mounts it on /dev, which needs /dev to exist as a mount point.
-	@mkdir -p $(IR_ROOT)/usr/bin $(IR_ROOT)/dev
+	@mkdir -p $(IR_ROOT)/usr/bin $(IR_ROOT)/etc $(IR_ROOT)/dev $(IR_ROOT)/proc $(IR_ROOT)/sys
 	@cp $(INIT_BIN) $(IR_ROOT)/init
-	@cp $(GAME_BIN) $(IR_ROOT)/usr/bin/minicraft
-	@chmod +x $(IR_ROOT)/init $(IR_ROOT)/usr/bin/minicraft
+	@cp $(GAME64) $(IR_ROOT)/usr/bin/minicraft-x86_64
+	@cp $(GAME32) $(IR_ROOT)/usr/bin/minicraft-i686
+	@chmod +x $(IR_ROOT)/init $(IR_ROOT)/usr/bin/minicraft-x86_64 $(IR_ROOT)/usr/bin/minicraft-i686
+	@if [ -n "$(ALSA_SHARE)" ] && [ -d "$(ALSA_SHARE)" ]; then \
+	    mkdir -p $(IR_ROOT)/usr/share/alsa; \
+	    cp -r $(ALSA_SHARE)/. $(IR_ROOT)/usr/share/alsa/; \
+	fi
+	@printf 'pcm.!default {\n    type plug\n    slave.pcm "hw:0,0"\n}\nctl.!default {\n    type hw\n    card 0\n}\n' > $(IR_ROOT)/etc/asound.conf
 	$(PYTHON) $(ROOT)/config/bare/mkinitramfs.py build $(IR_ROOT) $(IR)
 	$(PYTHON) $(ROOT)/config/bare/mkinitramfs.py check $(IR)
-	# The kernel embeds a PLAIN cpio (CONFIG_INITRAMFS_SOURCE); mkinitramfs.py
-	# only writes the gzipped one used by the ISO. Generate the plain archive
-	# from the same tree so the embedded initramfs matches (and has /dev).
-	@cd $(IR_ROOT) && find . -print0 | LC_ALL=C cpio -o -H newc --null --quiet > $(abspath $(BUILDDIR)/initramfs.cpio)
 
 initramfs: $(IR)
 
-# --- phase 3: minimal kernel -------------------------------------------------
-# The kernel embeds the initramfs (CONFIG_INITRAMFS_SOURCE), so it MUST be
-# built after the initramfs cpio exists. Depend on $(IR) to force that order;
-# without it a clean build embeds a stale/empty cpio and the kernel panics with
-# "VFS: Unable to mount root fs" (no /init).
-$(VMLINUZ): $(IR)
+# --- minimal Linux kernels (x86_64 and i686) ---------------------------------
+$(VMLINUZ64):
 	@if [ -z "$(KERNEL_SRC)" ] || [ ! -d "$(KERNEL_SRC)" ]; then \
-	    echo "[bare] kernel source not provisioned (KERNEL_SRC empty/missing)."; \
-	    echo "[bare] run config/bare/build.py (it downloads + unpacks the kernel)."; \
-	    exit 1; \
+	    echo "[bare] kernel source not provisioned (KERNEL_SRC empty/missing)." >&2; \
+	    echo "[bare] run config/bare/build.py first." >&2; exit 1; \
 	fi
-	@sh $(ROOT)/config/bare/kernel.sh $(KERNEL_SRC) $(BUILDDIR)/kernel
+	@ARCH=x86_64 CROSS_COMPILE="$(KERNEL_CC_X86_64)" \
+	    sh $(ROOT)/config/bare/kernel.sh $(KERNEL_SRC) $(BUILDDIR)/kernel
 
-kernel: $(VMLINUZ)
+$(VMLINUZ32):
+	@if [ -z "$(KERNEL_SRC)" ] || [ ! -d "$(KERNEL_SRC)" ]; then \
+	    echo "[bare] kernel source not provisioned (KERNEL_SRC empty/missing)." >&2; \
+	    echo "[bare] run config/bare/build.py first." >&2; exit 1; \
+	fi
+	@ARCH=i386 CROSS_COMPILE="$(KERNEL_CC_I686)" \
+	    sh $(ROOT)/config/bare/kernel.sh $(KERNEL_SRC) $(BUILDDIR)/kernel
 
-# --- phase 3: hybrid Limine ISO (BIOS + UEFI) --------------------------------
-iso: kernel initramfs
+kernel-x86_64: $(VMLINUZ64)
+kernel-i686: $(VMLINUZ32)
+kernels: $(VMLINUZ64) $(VMLINUZ32)
+
+# --- hybrid Limine ISO (BIOS + UEFI x64 + UEFI IA-32, CD + USB) --------------
+iso: kernels initramfs
 	@if [ -z "$(XORRISO)" ]; then \
-	    echo "[bare] xorriso not found; cannot assemble the ISO."; \
-	    echo "[bare] install xorriso (your package manager) and re-run."; exit 1; \
+	    echo "[bare] xorriso not found; cannot assemble the ISO." >&2; \
+	    echo "[bare] install xorriso and re-run." >&2; exit 1; \
 	fi
 	@if [ -z "$(LIMINE_DIR)" ] || [ ! -f "$(LIMINE_DIR)/limine-bios-cd.bin" ]; then \
-	    echo "[bare] Limine images not provisioned (LIMINE_DIR empty/missing)."; \
-	    echo "[bare] run config/bare/build.py (it downloads Limine v12.11.3)."; exit 1; \
+	    echo "[bare] Limine images not provisioned (LIMINE_DIR empty/missing)." >&2; \
+	    echo "[bare] run config/bare/build.py first." >&2; exit 1; \
 	fi
 	@rm -rf $(BUILDDIR)/iso
-	@mkdir -p $(BUILDDIR)/iso/boot/limine
+	@mkdir -p $(BUILDDIR)/iso/boot/limine $(BUILDDIR)/iso/EFI/BOOT
 	@cp $(LIMINE_DIR)/limine-bios-cd.bin $(BUILDDIR)/iso/boot/limine/
 	@cp $(LIMINE_DIR)/limine-uefi-cd.bin $(BUILDDIR)/iso/boot/limine/
-	@cp $(LIMINE_DIR)/limine-bios.sys   $(BUILDDIR)/iso/boot/limine/
-	@cp $(ROOT)/config/bare/limine.conf $(BUILDDIR)/iso/boot/limine/
-	@cp $(VMLINUZ) $(BUILDDIR)/iso/boot/vmlinuz
-	@cp $(IR) $(BUILDDIR)/iso/boot/initramfs.cpio.gz
-	@if [ -f "$(UEFI_BIN)" ]; then \
-	    cp $(UEFI_BIN) $(BUILDDIR)/iso/boot/minicraft.efi; \
-	else \
-	    echo "[bare] note: no $(UEFI_BIN); the ISO's UEFI-native entry is omitted."; \
+	@cp $(LIMINE_DIR)/limine-bios.sys    $(BUILDDIR)/iso/boot/limine/
+	@if [ -f "$(LIMINE_DIR)/BOOTX64.EFI" ]; then \
+	    cp $(LIMINE_DIR)/BOOTX64.EFI $(BUILDDIR)/iso/EFI/BOOT/; \
 	fi
+	@if [ -f "$(LIMINE_DIR)/BOOTIA32.EFI" ]; then \
+	    cp $(LIMINE_DIR)/BOOTIA32.EFI $(BUILDDIR)/iso/EFI/BOOT/; \
+	fi
+	@cp $(ROOT)/config/bare/limine.conf $(BUILDDIR)/iso/boot/limine/
+	@cp $(VMLINUZ64) $(BUILDDIR)/iso/boot/vmlinuz-x86-64
+	@cp $(VMLINUZ32) $(BUILDDIR)/iso/boot/vmlinuz-ia-32
+	@cp $(IR) $(BUILDDIR)/iso/boot/initramfs.cpio.gz
 	@mkdir -p $(PLATDIR)
 	@echo "[bare] assembling $(ISO)"
 	$(XORRISO) -as mkisofs -R -r -J \
 	    -b boot/limine/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 \
-	    -boot-info-table \
+	    -boot-info-table -hfsplus -apm-block-size 2048 \
 	    --efi-boot boot/limine/limine-uefi-cd.bin -efi-boot-part --efi-boot-image \
 	    --protective-msdos-label \
 	    -V MINICRAFT -o $(ISO) $(BUILDDIR)/iso
+	@if [ -n "$(LIMINE_TOOL)" ] && [ -x "$(LIMINE_TOOL)" ]; then \
+	    echo "[bare] installing hybrid BIOS MBR via limine bios-install"; \
+	    $(LIMINE_TOOL) bios-install $(ISO); \
+	fi
 	@echo "[bare] ISO ready: $(ISO)"
 
-# Boot the hybrid ISO in QEMU. Default is the UEFI path (OVMF); pass BIOS=1
-# for the SeaBIOS path (no OVMF needed).
-run-iso: iso
-	@if [ -z "$(QEMU)" ]; then \
-	    echo "[bare] qemu-system not resolved by build.py; cannot boot."; exit 1; \
-	fi
-	@if [ "$(BIOS)" = "1" ]; then \
-	    echo "[bare] booting the ISO in QEMU (SeaBIOS)"; \
-	    $(QEMU) -M q35 -m 512 -boot d -cdrom $(ISO) \
-	        -device ide-hd,bus=ide.0,drive=cd0 -drive id=cd0,if=none,media=cdrom,file=$(ISO) \
-	        -audiodev pa.out=pa0 -display gtk; \
+zip:
+	@if [ -f $(ISO) ]; then \
+	    $(PYTHON) $(ROOT)/config/mkzip.py $(PLATDIR) $(ROOT)/dist/$(ZIPNAME) \
+	        minicraft_$(VERSION)_$(ZTAG); \
 	else \
-	    if [ -z "$(OVMF_CODE)" ] || [ -z "$(OVMF_VARS)" ]; then \
-	        echo "[bare] OVMF not resolved by build.py; cannot boot the UEFI path." >&2; \
-	        exit 1; \
+	    echo "[bare] no $(ISO) to zip (build it first)." >&2; exit 1; \
+	fi
+
+# Boot the hybrid ISO in QEMU.
+#   make -C config/bare run              x86_64 (UEFI/OVMF if present, else BIOS)
+#   BIOS=1 make -C config/bare run       x86_64 under SeaBIOS
+#   ARCH=i686 make -C config/bare run    32-bit i686 CPU under SeaBIOS
+run: iso
+	@if [ "$(ARCH)" = "i686" ]; then \
+	    if [ -z "$(QEMU_I386)" ]; then \
+	        echo "[bare] qemu-system-i386 not found." >&2; exit 1; \
 	    fi; \
-	    echo "[bare] booting the ISO in QEMU (OVMF, q35, HDA audio)"; \
-	    $(QEMU) -M q35 -m 1024 -smp 1 -cdrom $(ISO) \
-	        -drive if=pflash,format=raw,readonly=on,file=$(OVMF_CODE) \
-	        -drive if=pflash,format=raw,file=$(OVMF_VARS) \
-	        -audiodev pa.out=pa0 -display gtk; \
-	fi
-
-# `run` boots the ISO (the phase-3 deliverable). The standalone-.efi boot is
-# preserved as `run-efi`.
-run: run-iso
-
-# Boot the standalone .efi in QEMU under OVMF (phase-2 behaviour, kept).
-run-efi: uefi
-	@if [ ! -f $(UEFI_BIN) ]; then \
-	    echo "[bare] no .efi to boot (link it first) -- cannot continue." >&2; exit 1; \
-	fi
-	@if [ -z "$(QEMU)" ] || [ -z "$(OVMF_CODE)" ] || [ -z "$(OVMF_VARS)" ]; then \
-	    echo "[bare] QEMU + OVMF not resolved by build.py; cannot boot." >&2; exit 1; \
-	fi
-	@ESP=$$(mktemp -d)/esp.img; dd if=/dev/zero of=$$ESP bs=1M count=32 status=none; \
-	    if command -v mformat >/dev/null 2>&1; then \
-	        mformat -i $$ESP -F :: && \
-	        mmd -i $$ESP ::/EFI && mmd -i $$ESP ::/EFI/BOOT && \
-	        mcopy -i $$ESP $(UEFI_BIN) ::/EFI/BOOT/BOOTX64.EFI; \
+	    echo "[bare] booting ISO in QEMU (i686 32-bit, SeaBIOS, std VGA, AC'97)"; \
+	    $(QEMU_I386) -m 512 -cdrom $(ISO) -vga std \
+	        -device AC97 -display gtk; \
+	else \
+	    if [ -z "$(QEMU_X86_64)" ]; then \
+	        echo "[bare] qemu-system-x86_64 not found." >&2; exit 1; \
+	    fi; \
+	    if [ "$(BIOS)" = "1" ] || [ -z "$(OVMF_CODE)" ] || [ -z "$(OVMF_VARS)" ]; then \
+	        echo "[bare] booting ISO in QEMU (x86_64, SeaBIOS, std VGA, HDA)"; \
+	        $(QEMU_X86_64) -M q35 -m 512 -cdrom $(ISO) -vga std \
+	            -device intel-hda -device hda-duplex -display gtk; \
 	    else \
-	        echo "[bare] mtools (mformat/mmd/mcopy) not found; cannot stage the ESP." >&2; \
-	        exit 1; \
+	        echo "[bare] booting ISO in QEMU (x86_64, OVMF UEFI, std VGA, HDA)"; \
+	        $(QEMU_X86_64) -M q35 -m 512 -cdrom $(ISO) -vga std \
+	            -drive if=pflash,format=raw,readonly=on,file=$(OVMF_CODE) \
+	            -drive if=pflash,format=raw,file=$(OVMF_VARS) \
+	            -device intel-hda -device hda-duplex -display gtk; \
 	    fi; \
-	    echo "[bare] booting the .efi in QEMU (OVMF, q35, PS/2 keyboard, std VGA)"; \
-	    $(QEMU) -M q35 -m 512 -smp 1 \
-	        -drive if=pflash,format=raw,readonly=on,file=$(OVMF_CODE) \
-	        -drive if=pflash,format=raw,file=$(OVMF_VARS) \
-	        -drive format=raw,file=$$ESP,if=ide \
-	        -vga std -boot menu=on -display gtk; \
-	    rc=$$?; rm -rf $$(dirname $$ESP); exit $$rc
+	fi
 
 clean:
-	@rm -rf $(ROOT)/$(BUILDDIR) $(PLATDIR) $(ROOT)/dist/$(ZIPNAME)
+	@rm -rf $(BUILDDIR) $(PLATDIR) $(ROOT)/dist/$(ZIPNAME)

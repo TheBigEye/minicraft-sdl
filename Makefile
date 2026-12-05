@@ -10,7 +10,7 @@
 #    make linux      every Linux variant      -> dist/minicraft_<v>_elf.zip
 #    make win        every Windows variant    -> dist/minicraft_<v>_exe.zip
 #    make mac        every macOS variant      -> dist/minicraft_<v>_app.zip
-#    make bare       UEFI app + bootable ISO  -> dist/minicraft_<v>_iso.zip
+#    make bare       bootable Linux ISO       -> dist/minicraft_<v>_iso.zip
 #                    (see config/bare/README.md; run `make bare-run` to boot
 #                     the result in QEMU)
 #    make clean      remove build/, dist/, local/ and every stray object
@@ -48,7 +48,7 @@ mac:
 bare:
 	@$(PYTHON) $(CONFIG_DIR)/bare/build.py $(EXTRA)
 
-# Build the firmware (UEFI app + ISO) and boot it in QEMU (config/bare).
+# Build the bootable multi-arch Linux ISO and boot it in QEMU (config/bare).
 bare-run:
 	@$(PYTHON) $(CONFIG_DIR)/bare/build.py --run
 
