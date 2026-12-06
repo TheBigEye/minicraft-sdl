@@ -58,10 +58,6 @@ so a bare machine with just a compiler can still produce the release:
 make linux    # every Linux target      -> dist/minicraft_<v>_linux-*.zip
 make win      # every Windows target    -> dist/minicraft_<v>_win-*.zip
 make mac      # every macOS target      -> dist/minicraft_<v>_mac-*.zip
-make haiku    # native x64 on Haiku, cross x86 on Linux
-make serenity # SerenityOS x64 (SDK + SDL2 Ports in Docker)
-make riscos   # RISC OS ARM32 (GCCSDK + SDL3 cross-build)
-make freedos  # FreeDOS x86 (DJGPP + SDL3, no audio)
 make bare     # bootable Linux ISO      -> dist/minicraft_<v>_iso-any.zip
 ```
 
@@ -243,11 +239,6 @@ minicraft_<v>_freebsd-arm64.zip FreeBSD ARM64  (SDL3)
 minicraft_<v>_openbsd-x64.zip   OpenBSD x86_64 (SDL3)
 minicraft_<v>_openbsd-arm64.zip OpenBSD ARM64  (SDL3)
 minicraft_<v>_netbsd-x64.zip    NetBSD x86_64  (SDL3)
-minicraft_<v>_haiku-x64.zip     Haiku x86_64 (SDL3)
-minicraft_<v>_haiku-x86.zip     Haiku x86 hybrid / GCC13 ABI (static SDL3)
-minicraft_<v>_serenity-x64.zip  SerenityOS x86_64 (SDL2 Ports, matching OS revision)
-minicraft_<v>_riscos-arm32.zip  RISC OS ARM32 (static SDL3)
-minicraft_<v>_freedos-x86.zip   FreeDOS x86 (DJGPP, static SDL3, no audio)
 minicraft_<v>_iso-any.zip       Bootable multi-arch Linux ISO (BIOS+UEFI, i686+x86_64)
 ```
 

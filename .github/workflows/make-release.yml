@@ -32,11 +32,6 @@
 #    OpenBSD   minicraft_<v>_openbsd-x64.zip   (x86_64,  SDL3)
 #              minicraft_<v>_openbsd-arm64.zip (aarch64, SDL3)
 #    NetBSD    minicraft_<v>_netbsd-x64.zip    (x86_64,  SDL3)
-#    Haiku     minicraft_<v>_haiku-x64.zip     (x86_64, SDL3)
-#              minicraft_<v>_haiku-x86.zip     (x86 secondary ABI, static SDL3)
-#    Serenity  minicraft_<v>_serenity-x64.zip  (x86_64, SDL2 Ports)
-#    RISC OS   minicraft_<v>_riscos-arm32.zip  (ARM32, static SDL3)
-#    FreeDOS   minicraft_<v>_freedos-x86.zip   (DJGPP, static SDL3, no sound)
 #    Bare/ISO  minicraft_<v>_iso-any.zip       (Limine BIOS+UEFI, i686+x86_64)
 #
 #  Speed and reuse across runs (details in .github/actions/build-variant):
@@ -209,7 +204,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # The i686 Windows job compiles SDL3 from source (a no-op once the build
     # cache is warm); a hard cap keeps a wedged job from holding the workflow.
-    timeout-minutes: ${{ matrix.kind == 'serenity' && 180 || 60 }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -364,39 +359,6 @@ jobs:
             cc: cc
             make_args: SDL=3
 
-          # ---- Alternative systems -----------------------------------------
-          - os: ubuntu-24.04
-            os_name: Haiku
-            kind: haiku-native
-            pkg_tag: haiku-x64
-            cc: gcc
-            make_args: SDL=3
-          - os: ubuntu-24.04
-            os_name: Haiku
-            kind: haiku-cross
-            pkg_tag: haiku-x86
-            cc: i586-pc-haiku-gcc
-            make_args: SDL=3
-          - os: ubuntu-24.04
-            os_name: SerenityOS
-            kind: serenity
-            pkg_tag: serenity-x64
-            cc: x86_64-serenity-gcc
-            make_args: SDL=2
-          - os: ubuntu-24.04
-            os_name: RISC OS
-            kind: riscos
-            pkg_tag: riscos-arm32
-            cc: arm-riscos-gnueabihf-gcc
-            make_args: SDL=3
-
-          - os: ubuntu-24.04
-            os_name: FreeDOS
-            kind: freedos
-            pkg_tag: freedos-x86
-            cc: i586-pc-msdosdjgpp-gcc
-            make_args: SDL=3 NO_AUDIO=1
-
           # ---- Bare / ISO (hybrid multi-arch Linux ISO) ---------------------
           # config/bare/build.py builds a hybrid Limine ISO (BIOS + UEFI x64 +
           # UEFI IA-32, CD + USB) carrying two minimal Linux kernels (x86_64
@@ -431,6 +393,7 @@ jobs:
           cc: ${{ matrix.cc }}
           make_args: ${{ matrix.make_args }}
           sdl_source_ref: ${{ matrix.sdl_source_ref }}
+          sdl_source_tarball: ${{ matrix.sdl_source_tarball }}
           file_version: ${{ needs.prepare.outputs.file_version }}
 
   publish:

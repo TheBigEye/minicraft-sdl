@@ -3,14 +3,10 @@
  */
 #include "utils.h"
 
-#if defined(__DJGPP__) && defined(USE_SDL3)
-#include <SDL3/SDL_timer.h>
-#else
 #include <sys/time.h>
 
 /* Scratch buffer for the clock reads below; both getters share it. */
 STATIC struct timeval tv;
-#endif
 
 
 /* In-place ASCII upper-casing of the first `size` bytes of `str`. */
@@ -25,21 +21,15 @@ PUBLIC void str_to_upper(char* str, int size) {
 }
 
 
-/* Microsecond timer used to pace ticks and to measure fps. */
+/* Wall clock in microseconds, used to pace ticks and to measure fps. */
 PUBLIC unsigned long long int get_time_us() {
-#if defined(__DJGPP__) && defined(USE_SDL3)
-    /* SDL's DOS backend uses DJGPP's PIT-backed high-resolution clock. */
-    return SDL_GetTicksNS() / 1000ULL;
-#else
     gettimeofday(&tv, 0);
 
-    /* Widen before multiplying on targets where time_t is 32-bit. */
-    return (unsigned long long)tv.tv_sec * 1000000ULL + (unsigned long long)tv.tv_usec;
-#endif
+    return (tv.tv_sec * 1000000) + (tv.tv_usec);
 }
 
 
-/* The same timer in milliseconds. */
+/* Wall clock in milliseconds. */
 PUBLIC unsigned long long int get_time_ms() {
     return get_time_us() / 1000;
 }
