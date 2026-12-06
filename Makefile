@@ -39,7 +39,7 @@ CONFIG_DIR = config
 
 # The platform targets. build.py exits with a clear message when the host
 # cannot (or may not) produce the platform in question.
-.PHONY: linux win mac freebsd openbsd netbsd bare bare-run
+.PHONY: linux win mac freebsd openbsd netbsd haiku serenity riscos freedos bare bare-run
 linux:
 	@$(PYTHON) $(CONFIG_DIR)/linux/build.py $(EXTRA)
 
@@ -57,6 +57,9 @@ openbsd:
 
 netbsd:
 	@$(PYTHON) $(CONFIG_DIR)/netbsd/build.py $(EXTRA)
+
+haiku serenity riscos freedos:
+	@$(PYTHON) $(CONFIG_DIR)/alternative.py $@ $(EXTRA)
 
 bare:
 	@$(PYTHON) $(CONFIG_DIR)/bare/build.py $(EXTRA)

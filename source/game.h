@@ -14,7 +14,11 @@
 
 #define HEIGHT 192  /* Internal screen height in pixels. */
 #define WIDTH 288   /* Internal screen width in pixels. */
+#if defined(__DJGPP__) && defined(USE_SDL3)
+#define SCALE 2     /* Fit the DOS software surface inside 640x480 VBE. */
+#else
 #define SCALE 3     /* Window scale factor per internal pixel. */
+#endif
 
 /* The single player entity. Java: `public Player player` */
 extern Player* game_player;

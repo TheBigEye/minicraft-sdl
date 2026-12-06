@@ -22,6 +22,9 @@ sys.path.insert(0, HERE)
 from engine import Host, die  # noqa: E402
 
 host = Host.detect()
+if host.family == "haiku":
+    sys.exit(subprocess.call([sys.executable, os.path.join(HERE, "alternative.py"),
+                              "haiku", "--run"] + sys.argv[1:]))
 target = {
     "linux": "linux",
     "darwin": "mac",
