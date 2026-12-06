@@ -728,12 +728,12 @@ runs:
     - name: Restore cached SerenityOS SDK image
       id: serenity-cache
       if: inputs.kind == 'serenity'
-      uses: actions/cache@v4
+      uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/minicraft-serenity-sdk.tar.zst
         key: serenity-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('config/serenity/Dockerfile') }}-v1
 
-    - name: Build (SerenityOS SDL2 Ports)
+    - name: Prepare SerenityOS SDK image
       if: inputs.kind == 'serenity'
       shell: bash
       env:
@@ -742,11 +742,23 @@ runs:
         set -euo pipefail
         if [[ -s "$SDK_IMAGE" ]]; then
           zstd -dc "$SDK_IMAGE" | docker load
-        fi
-        bash config/serenity/cross.sh
-        if [[ ! -s "$SDK_IMAGE" ]]; then
+        else
+          bash config/serenity/cross.sh --prepare-sdk
           docker save "$(bash config/serenity/cross.sh --image-name)" | zstd -T0 -o "$SDK_IMAGE"
         fi
+
+    # Save now, so a later game compile or packaging failure does not discard the SDK.
+    - name: Save SerenityOS SDK image
+      if: inputs.kind == 'serenity' && steps.serenity-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/minicraft-serenity-sdk.tar.zst
+        key: ${{ steps.serenity-cache.outputs.cache-primary-key }}
+
+    - name: Build (SerenityOS SDL2 Ports)
+      if: inputs.kind == 'serenity'
+      shell: bash
+      run: bash config/serenity/cross.sh
 
     - name: Build (RISC OS GCCSDK)
       if: inputs.kind == 'riscos'

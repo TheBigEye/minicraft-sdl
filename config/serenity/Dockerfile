@@ -22,6 +22,13 @@ RUN git init && git remote add origin https://github.com/SerenityOS/serenity.git
 RUN Meta/serenity.sh install x86_64 GNU
 ENV PATH=/opt/serenity/Toolchain/Local/cmake/bin:$PATH
 RUN cd Ports/SDL2 && ./package.sh
+# BuildGNU links libc headers to the checkout; CMake's install can leave
+# those links intact. Materialize them before copying the sysroot alone.
+RUN set -eu; \
+    include=/opt/serenity/Build/x86_64/Root/usr/include; \
+    cp -aL "$include" "$include.real"; \
+    rm -rf "$include"; \
+    mv "$include.real" "$include"
 RUN git rev-parse HEAD > /opt/serenity/SERENITY-REVISION.txt
 
 # Do not cache the source checkout, build intermediates, or ports tarballs.
