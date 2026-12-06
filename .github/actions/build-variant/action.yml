@@ -30,7 +30,7 @@ description: Checkout, toolchain, SDL, game build, per-target zip packaging and 
 
 inputs:
   kind:
-    description: Toolchain kind - msys2, linux-native, linux-cross, macos, freebsd, openbsd, netbsd or bare (bootable Linux ISO).
+    description: Toolchain kind - msys2, linux-native, linux-cross, macos, freebsd, openbsd, netbsd, haiku-native, haiku-cross, serenity, riscos, freedos or bare (bootable Linux ISO).
     required: true
   pkg_tag:
     description: Release zip target tag (e.g. win-x64, mac-arm64, linux-x64, freebsd-x64, openbsd-x64, netbsd-x64, iso-any).
@@ -702,6 +702,72 @@ runs:
           exit 1
         fi
 
+    - name: Build (Haiku x64 VM)
+      if: inputs.kind == 'haiku-native'
+      uses: vmactions/haiku-vm@v1.1.6
+      with:
+        release: r1beta6
+        arch: x86_64
+        sync: tar
+        copyback: true
+        cache-after-prepare: true
+        prepare: |
+          set -eu
+          pkgman install -y make pkgconf libsdl3_devel cmd:gcc haiku_devel
+        run: |
+          set -eu
+          sh config/haiku/build-native.sh
+          rm -rf build/haiku-x64
+
+    - name: Build (Haiku x86 secondary ABI)
+      if: inputs.kind == 'haiku-cross'
+      shell: bash
+      run: bash config/haiku/cross.sh
+
+    - name: Restore cached SerenityOS SDK image
+      id: serenity-cache
+      if: inputs.kind == 'serenity'
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/minicraft-serenity-sdk.tar.zst
+        key: serenity-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('config/serenity/Dockerfile') }}-v1
+
+    - name: Build (SerenityOS SDL2 Ports)
+      if: inputs.kind == 'serenity'
+      shell: bash
+      env:
+        SDK_IMAGE: ${{ runner.temp }}/minicraft-serenity-sdk.tar.zst
+      run: |
+        set -euo pipefail
+        if [[ -s "$SDK_IMAGE" ]]; then
+          zstd -dc "$SDK_IMAGE" | docker load
+        fi
+        bash config/serenity/cross.sh
+        if [[ ! -s "$SDK_IMAGE" ]]; then
+          docker save "$(bash config/serenity/cross.sh --image-name)" | zstd -T0 -o "$SDK_IMAGE"
+        fi
+
+    - name: Build (RISC OS GCCSDK)
+      if: inputs.kind == 'riscos'
+      shell: bash
+      run: bash config/riscos/build.sh
+
+    - name: Build (FreeDOS DJGPP)
+      if: inputs.kind == 'freedos'
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y libfl2
+        bash config/freedos/build.sh
+
+    - name: Verify alternative system binary
+      if: inputs.kind == 'haiku-native' || inputs.kind == 'haiku-cross' || inputs.kind == 'serenity' || inputs.kind == 'riscos' || inputs.kind == 'freedos'
+      shell: bash
+      env:
+        TARGET: ${{ inputs.pkg_tag }}
+      run: bash config/verify-alternative.sh "$TARGET"
+
     # ======================================================================
     # Packaging (one zip per target: minicraft_<v>_<pkg_tag>.zip)
     # ======================================================================
@@ -786,6 +852,7 @@ runs:
         PKG_NAME: minicraft_${{ inputs.file_version }}_${{ inputs.pkg_tag }}
         FILE_VERSION: ${{ inputs.file_version }}
         KIND: ${{ inputs.kind }}
+        TARGET: ${{ inputs.pkg_tag }}
       run: |
         set -euo pipefail
         mkdir -p "$PKG_NAME"
@@ -803,6 +870,10 @@ runs:
           fi
           cp "${isos[0]}" "$PKG_NAME/minicraft-${FILE_VERSION}-linux.iso"
           zip -r -q "${PKG_NAME}.zip" "$PKG_NAME"
+        elif [[ "$KIND" == haiku-* || "$KIND" == serenity || "$KIND" == riscos || "$KIND" == freedos ]]; then
+          PLATFORM="${TARGET%-*}"
+          cp -a "dist/$PLATFORM/$TARGET/." "$PKG_NAME/"
+          zip -r -q -X "${PKG_NAME}.zip" "$PKG_NAME"
         else
           cp game "$PKG_NAME/minicraft"
           chmod +x "$PKG_NAME/minicraft"

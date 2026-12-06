@@ -13,7 +13,7 @@
 /* Upper-cases the first `size` bytes of `str` in place (ASCII letters only). */
 PUBLIC void str_to_upper(char* str, int size);
 
-/* Microseconds since the epoch; drives the main loop timing. */
+/* Microseconds; drives the main loop timing (monotonic on DOS/SDL3). */
 PUBLIC unsigned long long int get_time_us();
 
 /* The same clock, in milliseconds. */

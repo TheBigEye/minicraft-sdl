@@ -34,6 +34,11 @@
 /* The SDL 1.2 / SDL2 / SDL3 differences are absorbed in one place. */
 #include "sdlcompat.h"
 
+#if defined(__DJGPP__) && defined(USE_SDL3)
+/* The DOS SDL_RunApp wrapper enables DPMI near pointers for VGA/VESA. */
+#include <SDL3/SDL_main.h>
+#endif
+
 
 /* Prints the available SDL video drivers, which is what you want to see on
  * embedded, RISC-V or otherwise headless systems. */
@@ -829,7 +834,11 @@ int main(int argc, char** argv) {
                     /* Convert the palette index into a 32-bit colour. */
                     Uint32 mapped_color = SDL_MAP_RGB(surface, sdl_colors[screen_px].r, sdl_colors[screen_px].g, sdl_colors[screen_px].b);
 
-                    #if SCALE == 1
+                    /* DOS VBE can expose 24- or 16-bit surfaces. Use the
+                     * format-aware fill rather than the 32-bit fast path. */
+                    #if defined(__DJGPP__)
+                        SDL_FILL_RECT(surface, &pixel, mapped_color);
+                    #elif SCALE == 1
                         ((Uint32*)surface->pixels)[ y * (surface->pitch / 4) + x] = mapped_color;
                     #elif SCALE == 2
                         for (int sub_y = 0; sub_y < SCALE; sub_y++) {

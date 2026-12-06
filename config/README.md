@@ -56,3 +56,20 @@ make bare  EXTRA=--run --keep-local
 | `platform.mk`         | skeleton shared by the platform Makefiles        |
 | `mkzip.py`            | deterministic stdlib zipping                     |
 | `win/ linux/ mac/ freebsd/ openbsd/ netbsd/ bare/` | one folder per platform: `build.py` + `Makefile` + `README.md` |
+
+## Haiku, SerenityOS, RISC OS and FreeDOS
+
+`make haiku`, `make serenity`, `make riscos` and `make freedos` use the same per-platform
+build scripts as the release and snapshot jobs. Targets and host constraints:
+
+| Target | Build host | Details |
+|---|---|---|
+| `haiku-x64` | Native Haiku x86-64 | [Haiku](haiku/README.md) |
+| `haiku-x86` | Linux x86-64 + Docker | [Haiku hybrid](haiku/README.md) |
+| `serenity-x64` | Linux x86-64 + Docker or prepared matching Serenity SDK | [SerenityOS](serenity/README.md) |
+| `riscos-arm32` | Linux x86-64 | [RISC OS](riscos/README.md) |
+| `freedos-x86` | Linux x86-64 | [FreeDOS](freedos/README.md) |
+
+Use `EXTRA=--no-zip` to stage only the payload, or select explicitly with
+`EXTRA=--variants=haiku-x86`. The cold SerenityOS SDK build takes much longer
+than the game build. Both CI workflows share the SDK image cache.
