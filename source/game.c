@@ -37,6 +37,8 @@
 #if defined(__DJGPP__) && defined(USE_SDL3)
 /* The DOS SDL_RunApp wrapper enables DPMI near pointers for VGA/VESA. */
 #include <SDL3/SDL_main.h>
+#include "gfx/viewport.h"
+#define DOS_VIEWPORT 1
 #endif
 
 
@@ -592,6 +594,12 @@ int main(int argc, char** argv) {
     SDL_Event event;
     SDL_KeyboardEvent* keyEvent = (SDL_KeyboardEvent*) &event;
     SDL_Rect pixel = {0, 0, SCALE, SCALE};
+#ifdef DOS_VIEWPORT
+    /* DOS exposes a VBE surface whose size can differ from the request. */
+    int dos_x[WIDTH + 1], dos_y[HEIGHT + 1];
+    bool dos_refresh = true;
+    bool dos_full_frame = false;
+#endif
 
     game_init();
 
@@ -783,6 +791,12 @@ int main(int argc, char** argv) {
                 case GAME_EV_KEY_DOWN:
                     input_toggle(GAME_KEYCODE(keyEvent), 1);
                     break;
+#ifdef DOS_VIEWPORT
+                case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                case SDL_EVENT_WINDOW_EXPOSED:
+                    dos_refresh = true;
+                    break;
+#endif
                 case GAME_EV_QUIT:
                     running = false;
                     break;
@@ -805,19 +819,62 @@ int main(int argc, char** argv) {
             }
         }
 
+#ifdef DOS_VIEWPORT
+        dos_full_frame = dos_refresh;
+        if (dos_refresh) {
+            /* A mode change invalidates the old SDL window surface. Clear
+             * every pixel, including the bars and any prior menu contents. */
+            surface = SDL_GetWindowSurface(window);
+            if (!surface || surface->w <= 0 || surface->h <= 0) {
+                LOG_ERROR("failed to refresh DOS surface: %s", SDL_GetError());
+                ret = 1;
+                goto QUIT;
+            }
+            Viewport view = viewport_fit(WIDTH, HEIGHT, surface->w, surface->h);
+            for (int x = 0; x <= WIDTH; ++x)
+                dos_x[x] = view.x + viewport_edge(x, WIDTH, view.w);
+            for (int y = 0; y <= HEIGHT; ++y)
+                dos_y[y] = view.y + viewport_edge(y, HEIGHT, view.h);
+            if (!SDL_FILL_RECT(surface, null, SDL_MAP_RGB(surface, 0, 0, 0))) {
+                LOG_ERROR("failed to clear DOS surface: %s", SDL_GetError());
+                ret = 1;
+                goto QUIT;
+            }
+            flipXMin = surface->w;
+            flipYMin = surface->h;
+            dos_refresh = false;
+        }
+#endif
+
         ++frames;
         game_render();
 
         for (int y = 0; y < game_screen.h; ++y) {
+#ifdef DOS_VIEWPORT
+            pixel.y = dos_y[y];
+            pixel.h = dos_y[y + 1] - pixel.y;
+            if (!pixel.h) continue;
+#else
             pixel.y = y * SCALE;
+#endif
 
             for (int x = 0; x < game_screen.w; ++x) {
+#ifdef DOS_VIEWPORT
+                pixel.x = dos_x[x];
+                pixel.w = dos_x[x + 1] - pixel.x;
+                if (!pixel.w) continue;
+#else
                 pixel.x = x * SCALE;
+#endif
 
                 int index = y * game_screen.w + x;
                 int screen_px = game_screen.pixels[index];
 
-                if (screen_px != prevBuf[index]) {
+                if (screen_px != prevBuf[index]
+#ifdef DOS_VIEWPORT
+                    || dos_full_frame
+#endif
+                ) {
                     prevBuf[index] = screen_px;
                     needsFlip = true;
 
@@ -857,6 +914,12 @@ int main(int argc, char** argv) {
         }
 
     SKIP_RENDER:
+#ifdef DOS_VIEWPORT
+        if (needsFlip && dos_full_frame) {
+            SDL_UpdateWindowSurface(window);
+            needsFlip = false;
+        }
+#endif
         /* Update the window surface, but only the rectangle that changed. */
         if (needsFlip) {
 #ifdef USE_SDL1
