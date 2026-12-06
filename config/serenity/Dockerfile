@@ -12,7 +12,7 @@ FROM dependencies AS sdk
 USER ubuntu
 WORKDIR /opt/serenity
 ENV CC=gcc-14 CXX=g++-14 MAKEJOBS=4
-ARG SERENITY_REV=358eb9316dbdd2adcc61fdfcd0bccdf4b706f
+ARG SERENITY_REV=358eb9316dbdd2adcc61fdfcd0bccdf4b706b76f
 RUN git init && git remote add origin https://github.com/SerenityOS/serenity.git \
     && git fetch --depth 1 origin "${SERENITY_REV}" && git checkout --detach FETCH_HEAD
 RUN Meta/serenity.sh install x86_64 GNU

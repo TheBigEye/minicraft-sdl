@@ -713,7 +713,8 @@ runs:
         cache-after-prepare: true
         prepare: |
           set -eu
-          pkgman install -y make pkgconf libsdl3_devel cmd:gcc haiku_devel
+          # Accept the VM's existing pkg-config provider instead of forcing pkgconf.
+          pkgman install -y make cmd:pkg_config libsdl3_devel cmd:gcc haiku_devel
         run: |
           set -eu
           sh config/haiku/build-native.sh
