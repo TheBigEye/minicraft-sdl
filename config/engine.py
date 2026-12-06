@@ -212,9 +212,8 @@ def single_dir(path):
 # SDL availability and local builds
 # -----------------------------------------------------------------------------
 
-# Per-version facts. Source pins mirror the release matrix: SDL 1.2.15 from
-# libsdl.org, SDL2 from release-2.32.10, SDL3 from release-3.4.20 (both of
-# the SDL tags are the ones the CI builds from source).
+# Per-version source pins for local builds. CI and dedicated platform
+# scripts manage their own SDL pins separately.
 SDL = {
     1: {
         "tag": "SDL-1.2.15",
@@ -231,8 +230,8 @@ SDL = {
         "config": ["--disable-examples", "--disable-tests"],
     },
     3: {
-        "tag": "SDL3-3.4.20",
-        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz",
+        "tag": "SDL3-3.4.22",
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz",
         "pc": "sdl3",
         "header": "SDL3/SDL.h",
         "config": None,              # CMake only
@@ -346,7 +345,8 @@ def sdl_link_found(cc_args, ver):
 
 
 def sdl_local_dir(host, tc_tag, ver):
-    return os.path.join(LOCAL, "sdl%d-%s-%s" % (ver, tc_tag, host.arch))
+    # Include the source tag so --keep-local cannot reuse an older SDL.
+    return os.path.join(LOCAL, "%s-%s-%s" % (SDL[ver]["tag"], tc_tag, host.arch))
 
 
 def prepare_linux_cross_sysroot(sysroot):
@@ -464,8 +464,8 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
         info("SDL%d ready (local, %s)" % (ver, tc_tag))
         return prefix
 
-    info("building SDL%d locally into local/sdl%d-%s-%s (compiler: %s)"
-         % (ver, ver, tc_tag, host.arch, " ".join(cc_args)))
+    info("building SDL%d locally into %s (compiler: %s)"
+         % (ver, os.path.relpath(prefix, ROOT), " ".join(cc_args)))
     os.makedirs(LOCAL, exist_ok=True)
     spec = SDL[ver]
     ball = os.path.join(LOCAL, "deps", os.path.basename(spec["url"]))

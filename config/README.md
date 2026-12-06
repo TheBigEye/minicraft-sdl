@@ -33,8 +33,9 @@ make bare  EXTRA=--run --keep-local
    Apple clang...), and per-variant features. What the host cannot build is
    skipped with the exact missing piece named.
 3. **SDL is resolved per variant**: system install first; otherwise the
-   source (same pins as the CI: SDL 1.2.15, SDL2 2.32.10, SDL3 3.4.20) is
-   downloaded into **`local/`**, built for that variant's compiler
+   source pinned by the local engine (SDL 1.2.15, SDL2 2.32.10, SDL3 3.4.22;
+   CI and dedicated platform scripts have separate pins) is downloaded into
+   **`local/`**, built for that variant's compiler
    (`--host` taken from the compiler itself, so cross builds are correct;
    CMake for SDL3 is fetched the same way when missing) and stamped.
 4. Everything resolved is written to **`local/env-<platform>.mk`** and the

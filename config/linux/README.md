@@ -26,7 +26,7 @@ python3 config/linux/build.py --run       # build the host target and play
 ```
 
 The script checks the host first (`make`, compilers) and downloads + builds
-static SDL3 (`release-3.4.20`) into `local/` for each selected target, then
+static SDL3 (`release-3.4.22`) into `local/` for each selected target, then
 deletes `local/` when done (`--keep-local` keeps the local SDL3 builds for the
 next run).
 
