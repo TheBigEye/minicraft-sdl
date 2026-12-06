@@ -12,8 +12,8 @@
 #define SOURCE_VERSION_H_
 
 #define MAJOR 1
-#define MINOR 1
-#define PATCH 3
+#define MINOR 2
+#define PATCH 0
 
 /* VERSION is built from MAJOR/MINOR/PATCH via stringification, e.g.
  * "1" "." "0" "." "0" concatenates into "1.0.0". */
