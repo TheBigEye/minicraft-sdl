@@ -534,9 +534,58 @@ runs:
         fi
 
     - name: Build (MSYS2)
-      if: inputs.kind == 'msys2'
+      if: inputs.kind == 'msys2' && runner.arch != 'ARM64'
       shell: msys2 {0}
-      run: make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
+      run: |
+        set -euo pipefail
+        make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
+
+    # On windows-11-arm, MSYS2's own /usr/bin tools (bash, make, sh, nproc)
+    # are still x86_64 binaries under emulation; only /clangarm64 is native
+    # ARM64. Under parallel fork+exec (make -j spawning sh.exe, plus the
+    # Makefile's $(shell ...) probes) the emulated runtime intermittently
+    # dies at the OS level with no stderr, surfacing as a silent 4 / 127 /
+    # signal / NTSTATUS (msys2/msys2-runtime#356). Native ARM64 PowerShell
+    # survives those child deaths, so drive msys2.cmd from pwsh and retry
+    # only those transient codes: make resumes from the objects already
+    # compiled. Real build errors (make exit 2) fail immediately.
+    - name: Build (MSYS2 ARM64, retry emulated-runtime crashes)
+      if: inputs.kind == 'msys2' && runner.arch == 'ARM64'
+      shell: pwsh
+      env:
+        MC_CC: ${{ inputs.cc }}
+        MC_MAKE_ARGS: ${{ inputs.make_args }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $jobs = [Math]::Max(1, [Environment]::ProcessorCount)
+        $cmd = "set -euo pipefail; make CC='$env:MC_CC' $env:MC_MAKE_ARGS -j$jobs"
+
+        function Test-TransientMsysDeath([int]$code) {
+            # 4: low byte of 0x40010004; 127: unmapped NTSTATUS via the Cygwin
+            # exit stub (not bash's "command not found", which prints stderr);
+            # 132/134/139: 128 + SIGILL/SIGABRT/SIGSEGV; 2816: 11 << 8 (SIGSEGV).
+            if (@(4, 127, 132, 134, 139, 2816, 1073807364) -contains $code) { return $true }
+            # Raw NTSTATUS 0xC0000000..0xC0000FFF as signed Int32: access
+            # violation (0xC0000005), DLL init failed (0xC0000142), stack
+            # overflow (0xC00000FD), fail-fast (0xC0000409), ...
+            return ($code -ge -1073741824 -and $code -le -1073737729)
+        }
+
+        $maxAttempts = 3
+        for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            & msys2.cmd -c $cmd
+            $rc = $LASTEXITCODE
+            if ($rc -eq 0) {
+                exit 0
+            }
+            if (-not (Test-TransientMsysDeath $rc) -or $attempt -eq $maxAttempts) {
+                Write-Host "::error::MSYS2 ARM64 build failed with exit code $rc (attempt $attempt/$maxAttempts)"
+                [Environment]::Exit($rc)
+            }
+            Write-Host "::warning::Emulated MSYS2 runtime died silently with code $rc on windows-11-arm (attempt $attempt/$maxAttempts; msys2/msys2-runtime#356). Retrying; make resumes from existing objects."
+            & taskkill.exe /F /FI "MODULES eq msys-2.0.dll" 2>$null | Out-Null
+            Start-Sleep -Seconds 2
+        }
 
     # PKG_CONFIG_LIBDIR isolates pkg-config to our statically built SDL3
     # prefix so Homebrew packages can never leak into the build.
