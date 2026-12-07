@@ -13,11 +13,11 @@
 /* Upper-cases the first `size` bytes of `str` in place (ASCII letters only). */
 PUBLIC void str_to_upper(char* str, int size);
 
-/* Microseconds; drives the main loop timing (monotonic on DOS/SDL3). */
-PUBLIC unsigned long long int get_time_us();
+/* Monotonic microseconds; drives the main loop timing and seeds the RNGs. */
+PUBLIC unsigned long long int get_time_us(void);
 
 /* The same clock, in milliseconds. */
-PUBLIC unsigned long long int get_time_ms();
+PUBLIC unsigned long long int get_time_ms(void);
 
 /* Absolute value of a double. */
 PUBLIC double dabs(double d);

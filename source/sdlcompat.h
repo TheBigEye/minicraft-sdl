@@ -26,18 +26,21 @@
 
 
 /*
- * Did an SDL initialisation call succeed?
+ * Did an SDL call succeed?
  *
  * SDL 1.2 and SDL2 return 0 on success and a negative code on failure; SDL3
  * returns true on success and false on failure. The two tests are exact
  * opposites, which is an easy way to turn a perfectly good build into a
- * mysterious "SDL_Init failed" with an empty SDL_GetError().
+ * mysterious "SDL_Init failed" with an empty SDL_GetError(). SDL_Init and
+ * the window-surface update calls both follow this convention.
  */
 #ifdef USE_SDL3
-    #define SDL_INIT_SUCCEEDED(call) ((call) != false)
+    #define SDL_OP_SUCCEEDED(call)   ((call) != false)
 #else
-    #define SDL_INIT_SUCCEEDED(call) ((call) == 0)
+    #define SDL_OP_SUCCEEDED(call)   ((call) == 0)
 #endif
+
+#define SDL_INIT_SUCCEEDED(call) SDL_OP_SUCCEEDED(call)
 
 
 /* --- window ------------------------------------------------------------ */
@@ -123,8 +126,34 @@
          ((ev)->window.event == GAME_EV_FOCUS_GAINED))
 #endif
 
+/*
+ * The window surface may have been lost or replaced: exposed after being
+ * covered or minimised, a mode change (DOS VBE), or a KMSDRM VT switch that
+ * dropped and re-acquired DRM master. The dirty-rect history cannot be
+ * trusted across any of these, so the next frame must repaint everything.
+ */
+#ifdef USE_SDL3
+    #define GAME_NEEDS_SURFACE_REFRESH(ev)                              \
+        ((ev)->type == SDL_EVENT_WINDOW_EXPOSED ||                      \
+         (ev)->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+#elif defined(USE_SDL1)
+    #define GAME_NEEDS_SURFACE_REFRESH(ev)  ((ev)->type == SDL_VIDEOEXPOSE)
+#else
+    #define GAME_NEEDS_SURFACE_REFRESH(ev)                              \
+        ((ev)->type == SDL_WINDOWEVENT &&                               \
+         ((ev)->window.event == SDL_WINDOWEVENT_EXPOSED ||              \
+          (ev)->window.event == SDL_WINDOWEVENT_SIZE_CHANGED))
+#endif
+
 
 /* --- pixels ------------------------------------------------------------ */
+
+/* Bytes per pixel of a surface (the 32-bit fast paths must check this). */
+#ifdef USE_SDL3
+    #define GAME_SURFACE_BPP(surface)   SDL_BYTESPERPIXEL((surface)->format)
+#else
+    #define GAME_SURFACE_BPP(surface)   ((surface)->format->BytesPerPixel)
+#endif
 
 /*
  * SDL3 split the pixel format in two: the surface stores an SDL_PixelFormat

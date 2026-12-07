@@ -61,6 +61,34 @@ PUBLIC void input_tick(void) {
 
 
 /*
+ * Drops the held state and any pending press of one key, so nothing fires
+ * or keeps moving when focus comes back. Resetting presses and absorbs
+ * together keeps presses - absorbs at zero without letting either counter
+ * grow while the window sits in the background.
+ */
+PRIVATE void key_release(Key* this) {
+    this->presses = 0;
+    this->absorbs = 0;
+    this->down = false;
+    this->clicked = false;
+}
+
+
+/*
+ * C-only: InputHandler.releaseAll(). Called on focus loss and on every
+ * unfocused tick (some drivers can still queue key events without focus).
+ */
+PUBLIC void input_release_all(void) {
+    key_release(&up);
+    key_release(&down);
+    key_release(&left);
+    key_release(&right);
+    key_release(&attack);
+    key_release(&menu);
+}
+
+
+/*
  * Routes one SDL keysym to its action. Aliases per action:
  *
  *   move up    : W / up arrow

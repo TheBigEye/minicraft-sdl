@@ -335,7 +335,7 @@ PRIVATE void game_tick(void) {
     ++tickCount;
 
     if (!game_hasfocus) {
-        /* TODO release all keys */
+        input_release_all();
     } else {
         if (isingame) {
             if (!game_player->mob.entity.removed && !game_hasWon) {
@@ -582,6 +582,14 @@ int main(int argc, char** argv) {
     int winWidth = WIDTH * SCALE;
     boolean needsFlip = false;
     int flipXMin = 0, flipXMax = 0, flipYMin = 0, flipYMax = 0;
+    /* Repaint the whole surface on the first frame and after expose/mode changes. */
+    boolean refresh_surface = true;
+    boolean full_redraw = false;
+#if !defined(__DJGPP__) && SCALE <= 2
+    boolean surface_32bpp = false;
+#endif
+    /* The 256 palette indices mapped once for the current surface format. */
+    Uint32 mapped_colors[256];
 
 #ifdef USE_SDL1
     /* In SDL1 the "window" is the video surface itself. */
@@ -597,8 +605,6 @@ int main(int argc, char** argv) {
 #ifdef DOS_VIEWPORT
     /* DOS exposes a VBE surface whose size can differ from the request. */
     int dos_x[WIDTH + 1], dos_y[HEIGHT + 1];
-    bool dos_refresh = true;
-    bool dos_full_frame = false;
 #endif
 
     game_init();
@@ -750,8 +756,15 @@ int main(int argc, char** argv) {
         goto QUIT;
     }
 
+    /*
+     * -1 is outside the 0..255 palette range. 0 is a real colour (near
+     * black), so seeding prevBuf with 0 made every black pixel of the first
+     * frame look "already drawn" and left SDL's uninitialized surface pixels
+     * untouched (heap garbage, boot console text, or pure #000000 instead of
+     * sdl_colors[0]), which showed up as ghosting on KMSDRM / framebuffer.
+     */
     for (int i = 0; i < prev_buf_count; ++i) {
-        prevBuf[i] = 0x000000;
+        prevBuf[i] = -1;
     }
 
     game_hasfocus = true;
@@ -768,19 +781,25 @@ int main(int argc, char** argv) {
 
         while (SDL_PollEvent(&event)) {
             /*
-             * Focus first, because the three libraries report it in three
-             * unrelated ways - SDL1 with an SDL_ACTIVEEVENT and a state
-             * mask, SDL2 with a window event plus a sub-type, SDL3 with two
-             * events of its own - and only the last of those fits a switch
-             * on event.type. sdlcompat.h folds them into these two tests.
+             * Focus and surface-lifetime events first, because the three
+             * libraries report them in three unrelated ways - SDL1 with an
+             * SDL_ACTIVEEVENT / SDL_VIDEOEXPOSE, SDL2 with a window event plus
+             * a sub-type, SDL3 with individual events - and only SDL3's fit a
+             * switch on event.type. sdlcompat.h folds them into these tests.
              */
             if (GAME_IS_FOCUS_LOST(&event)) {
                 game_hasfocus = false;
+                input_release_all();
                 continue;
             }
 
             if (GAME_IS_FOCUS_GAINED(&event)) {
                 game_hasfocus = true;
+                continue;
+            }
+
+            if (GAME_NEEDS_SURFACE_REFRESH(&event)) {
+                refresh_surface = true;
                 continue;
             }
 
@@ -791,12 +810,6 @@ int main(int argc, char** argv) {
                 case GAME_EV_KEY_DOWN:
                     input_toggle(GAME_KEYCODE(keyEvent), 1);
                     break;
-#ifdef DOS_VIEWPORT
-                case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-                case SDL_EVENT_WINDOW_EXPOSED:
-                    dos_refresh = true;
-                    break;
-#endif
                 case GAME_EV_QUIT:
                     running = false;
                     break;
@@ -806,9 +819,10 @@ int main(int argc, char** argv) {
         }
 
         needsFlip = false;
-        flipXMin = winWidth;
+        full_redraw = false;
+        flipXMin = surface->w;
         flipXMax = 0;
-        flipYMin = winHeight;
+        flipYMin = surface->h;
         flipYMax = 0;
 
         if (MAX_FPS >= 30) {
@@ -819,17 +833,39 @@ int main(int argc, char** argv) {
             }
         }
 
-#ifdef DOS_VIEWPORT
-        dos_full_frame = dos_refresh;
-        if (dos_refresh) {
-            /* A mode change invalidates the old SDL window surface. Clear
-             * every pixel, including the bars and any prior menu contents. */
+        /*
+         * First frame, expose after being covered/minimised, or a mode / VT
+         * change (KMSDRM, DOS VBE): re-acquire the surface if SDL invalidated
+         * it, remap the palette for its format and reset every prevBuf entry
+         * so the whole window is painted and presented, not just the pixels
+         * that differ from before the surface was lost.
+         */
+        if (refresh_surface) {
+#ifndef USE_SDL1
             surface = SDL_GetWindowSurface(window);
+#endif
             if (!surface || surface->w <= 0 || surface->h <= 0) {
-                LOG_ERROR("failed to refresh DOS surface: %s", SDL_GetError());
-                ret = 1;
-                goto QUIT;
+                /* Transient while a KMSDRM VT switch has not returned DRM
+                 * master yet: retry on the next frame instead of dying. */
+                LOG_TRACE("window surface unavailable, retrying: %s", SDL_GetError());
+                goto SKIP_RENDER;
             }
+
+            if (SDL_SURFACE_PALETTE(surface) != null) {
+                SDL_SET_PALETTE_COLORS(surface, sdl_colors, 0, 256);
+            }
+
+            for (int i = 0; i < 256; ++i) {
+                mapped_colors[i] = SDL_MAP_RGB(surface, sdl_colors[i].r, sdl_colors[i].g, sdl_colors[i].b);
+            }
+
+#if !defined(__DJGPP__) && SCALE <= 2
+            surface_32bpp = GAME_SURFACE_BPP(surface) == 4 && (surface->pitch & 3) == 0;
+#endif
+
+#ifdef DOS_VIEWPORT
+            /* Clear every pixel, including the VBE letterbox bars and any
+             * prior menu contents, then refit the playfield to the surface. */
             Viewport view = viewport_fit(WIDTH, HEIGHT, surface->w, surface->h);
             for (int x = 0; x <= WIDTH; ++x)
                 dos_x[x] = view.x + viewport_edge(x, WIDTH, view.w);
@@ -840,11 +876,17 @@ int main(int argc, char** argv) {
                 ret = 1;
                 goto QUIT;
             }
+#endif
+
+            for (int i = 0; i < prev_buf_count; ++i) {
+                prevBuf[i] = -1;
+            }
+
             flipXMin = surface->w;
             flipYMin = surface->h;
-            dos_refresh = false;
+            refresh_surface = false;
+            full_redraw = true;
         }
-#endif
 
         ++frames;
         game_render();
@@ -870,67 +912,74 @@ int main(int argc, char** argv) {
                 int index = y * game_screen.w + x;
                 int screen_px = game_screen.pixels[index];
 
-                if (screen_px != prevBuf[index]
-#ifdef DOS_VIEWPORT
-                    || dos_full_frame
-#endif
-                ) {
+                if (screen_px != prevBuf[index]) {
                     prevBuf[index] = screen_px;
                     needsFlip = true;
 
                     int xmin = pixel.x;
-                    int xmax = xmin + SCALE;
+                    int xmax = xmin + pixel.w;
                     int ymin = pixel.y;
-                    int ymax = ymin + SCALE;
+                    int ymax = ymin + pixel.h;
 
                     if (xmin < flipXMin) flipXMin = xmin;
                     if (xmax > flipXMax) flipXMax = xmax;
                     if (ymin < flipYMin) flipYMin = ymin;
                     if (ymax > flipYMax) flipYMax = ymax;
 
-                    /* Convert the palette index into a 32-bit colour. */
-                    Uint32 mapped_color = SDL_MAP_RGB(surface, sdl_colors[screen_px].r, sdl_colors[screen_px].g, sdl_colors[screen_px].b);
+                    Uint32 mapped_color = mapped_colors[screen_px];
 
-                    /* DOS VBE can expose 24- or 16-bit surfaces. Use the
-                     * format-aware fill rather than the 32-bit fast path. */
-                    #if defined(__DJGPP__)
-                        SDL_FILL_RECT(surface, &pixel, mapped_color);
-                    #elif SCALE == 1
-                        ((Uint32*)surface->pixels)[ y * (surface->pitch / 4) + x] = mapped_color;
-                    #elif SCALE == 2
-                        for (int sub_y = 0; sub_y < SCALE; sub_y++) {
-                            for (int sub_x = 0; sub_x < SCALE; sub_x++) {
-                                int dest_x = x * SCALE + sub_x;
-                                int dest_y = y * SCALE + sub_y;
+                    /*
+                     * Framebuffers (DOS VBE, KMSDRM) can expose 24- or 16-bit
+                     * surfaces; the direct Uint32 writes below are only valid
+                     * on a 32-bpp surface with 4-byte-aligned rows.
+                     */
+#if !defined(__DJGPP__) && SCALE <= 2
+                    if (surface_32bpp) {
+                        for (int sub_y = 0; sub_y < pixel.h; ++sub_y) {
+                            Uint32* row = (Uint32*) ((Uint8*) surface->pixels
+                                    + (size_t) (pixel.y + sub_y) * (size_t) surface->pitch) + pixel.x;
 
-                                ((Uint32*)surface->pixels)[ dest_y * (surface->pitch / 4) + dest_x] = mapped_color;
+                            for (int sub_x = 0; sub_x < pixel.w; ++sub_x) {
+                                row[sub_x] = mapped_color;
                             }
                         }
-                    #else
+                    } else
+#endif
+                    {
                         SDL_FILL_RECT(surface, &pixel, mapped_color);
-                    #endif
+                    }
                 }
             }
         }
 
     SKIP_RENDER:
-#ifdef DOS_VIEWPORT
-        if (needsFlip && dos_full_frame) {
-            SDL_UpdateWindowSurface(window);
-            needsFlip = false;
-        }
-#endif
-        /* Update the window surface, but only the rectangle that changed. */
+        /*
+         * Present the window surface: the whole window when it was just
+         * re-acquired or cleared, otherwise only the rectangle that changed.
+         * A failed present (e.g. KMSDRM lost DRM master on a VT switch)
+         * leaves the back buffer out of sync with prevBuf, so schedule a
+         * full repaint for when the surface becomes usable again.
+         */
         if (needsFlip) {
+            boolean presented;
+
 #ifdef USE_SDL1
             /* SDL1: a plain double buffer flip of the whole display. */
-            SDL_Flip(surface);
+            presented = SDL_OP_SUCCEEDED(SDL_Flip(surface));
 #else
-            /* Only the rectangle that changed. */
-            SDL_Rect updateRect = { flipXMin, flipYMin, flipXMax - flipXMin, flipYMax - flipYMin };
+            if (full_redraw) {
+                presented = SDL_OP_SUCCEEDED(SDL_UpdateWindowSurface(window));
+            } else {
+                SDL_Rect updateRect = { flipXMin, flipYMin, flipXMax - flipXMin, flipYMax - flipYMin };
 
-            SDL_UpdateWindowSurfaceRects(window, &updateRect, 1);
+                presented = SDL_OP_SUCCEEDED(SDL_UpdateWindowSurfaceRects(window, &updateRect, 1));
+            }
 #endif
+
+            if (!presented) {
+                LOG_TRACE("surface present failed, scheduling full redraw: %s", SDL_GetError());
+                refresh_surface = true;
+            }
         }
 
         if (now - lastPrinted > 1000000) {

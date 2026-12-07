@@ -47,4 +47,11 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed);
 /* Ticks all six keys; called once per game tick. Java: InputHandler.tick() */
 PUBLIC void input_tick(void);
 
+/*
+ * Releases all six keys and drops any unconsumed presses. C-only: called
+ * when the window loses focus, because SDL never delivers the KEY_UP of a
+ * key that was released in another window while this one had no focus.
+ */
+PUBLIC void input_release_all(void);
+
 #endif /* INPUTHANDLER_H_ */
