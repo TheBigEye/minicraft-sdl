@@ -84,6 +84,42 @@ PUBLIC void airwizard_tick(AirWizard* this) {
         return;
     }
 
+    /*
+     * Chase/flee: outside the random walk, the wizard steers relative to the
+     * player. Closer than 32 px it backs away, farther than 80 px it closes
+     * in, and in between it keeps whatever direction it already had.
+     *
+     * The signs are inverted between the two branches on purpose: Java sets
+     * `xa = +1` when `xd < 0` to run away (the player is to the left, so it
+     * moves right) and `xa = -1` when `xd < 0` to close in. Getting this
+     * backwards turns the boss into one that runs at you when it should
+     * retreat; it is not a typo to "clean up".
+     *
+     * `randomWalkTime == 0`, not `>= 0`: while the wizard is in a random
+     * walk it ignores the player entirely.
+     */
+    if (game_player && game_player->mob.entity.level == this->mob.entity.level
+            && this->randomWalkTime == 0) {
+        int xd = game_player->mob.entity.x - this->mob.entity.x;
+        int yd = game_player->mob.entity.y - this->mob.entity.y;
+
+        if (xd * xd + yd * yd < 32 * 32) {
+            this->xa = 0;
+            this->ya = 0;
+            if (xd < 0) this->xa = +1;
+            if (xd > 0) this->xa = -1;
+            if (yd < 0) this->ya = +1;
+            if (yd > 0) this->ya = -1;
+        } else if (xd * xd + yd * yd > 80 * 80) {
+            this->xa = 0;
+            this->ya = 0;
+            if (xd < 0) this->xa = -1;
+            if (xd > 0) this->xa = +1;
+            if (yd < 0) this->ya = -1;
+            if (yd > 0) this->ya = +1;
+        }
+    }
+
     int speed = (this->mob.tickTime % 4) == 0 ? 0 : 1;
 
     if (!mob_move(&this->mob, this->xa * speed, this->ya * speed)

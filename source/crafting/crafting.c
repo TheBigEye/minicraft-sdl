@@ -192,31 +192,31 @@ PUBLIC void crafting_init(void) {
     recipe = new(Recipe);
     toolrecipe_create(recipe, SWORD, 4);
     recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &gem, 5);
+    recipe_add_cost(recipe, &gem, 50);
     anvilRecipes.add(&anvilRecipes, recipe);
 
     recipe = new(Recipe);
     toolrecipe_create(recipe, AXE, 4);
     recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &gem, 5);
+    recipe_add_cost(recipe, &gem, 50);
     anvilRecipes.add(&anvilRecipes, recipe);
 
     recipe = new(Recipe);
     toolrecipe_create(recipe, HOE, 4);
     recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &gem, 5);
+    recipe_add_cost(recipe, &gem, 50);
     anvilRecipes.add(&anvilRecipes, recipe);
 
     recipe = new(Recipe);
     toolrecipe_create(recipe, PICKAXE, 4);
     recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &gem, 5);
+    recipe_add_cost(recipe, &gem, 50);
     anvilRecipes.add(&anvilRecipes, recipe);
 
     recipe = new(Recipe);
     toolrecipe_create(recipe, SHOVEL, 4);
     recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &gem, 5);
+    recipe_add_cost(recipe, &gem, 50);
     anvilRecipes.add(&anvilRecipes, recipe);
 
     /* --- furnace --- */
