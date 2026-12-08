@@ -241,8 +241,14 @@ PUBLIC void game_reset(void) {
     game_hasWon = false;
 
     /*
-     * The first time around the levels have never been built (the array is
-     * all zeroes), so each one is freed only if it had been created before.
+     * `free` doubles as the liveness flag, so this test is not defensive
+     * coding: the levels only exist once game_reset() has run with `isingame`
+     * set, and this function is also called once from game_init() while
+     * `isingame` is still false. On that first call the array is all zeroes,
+     * there is nothing to free, and calling through a null `free` would
+     * crash. The invariant that keeps the test honest is the memset() below:
+     * every level that gets built is built after it, so `free` is null again
+     * exactly when the level is gone.
      */
     for (int i = 0; i < 5; ++i) {
         if (game_levels[i].free) {
@@ -671,10 +677,17 @@ int main(int argc, char** argv) {
     /* -DLEVELGENTEST, only supported on SDL2 for now. */
     #if defined(LEVELGENTEST) && !defined(USE_SDL1)
     {
-        #define set_px(x, y, color) {             \
-            pixel.x = (x)*SCALE;                  \
-            pixel.y = (y)*SCALE;                  \
-            SDL_FILL_RECT(surface, &pixel, color); \
+        /*
+         * Fills one map cell in the SECOND window, not in the game's own
+         * surface: the map goes to genSurface and this is the only thing
+         * that draws into it.
+         */
+        SDL_Surface* genSurface = null;
+
+        #define set_px(x, y, color) {                 \
+            pixel.x = (x)*SCALE;                      \
+            pixel.y = (y)*SCALE;                      \
+            SDL_FILL_RECT(genSurface, &pixel, color); \
         }
 
         int w = 128;
@@ -690,7 +703,23 @@ int main(int argc, char** argv) {
 
         /* A second window shows the generated map. */
         SDL_Window* genWindow = SDL_CREATE_WINDOW("LevelGen Test", w * SCALE, h * SCALE, 0);
-        SDL_Surface* genSurface = SDL_GetWindowSurface(genWindow);
+
+        /*
+         * The map is drawn on the surface of this second window, so that
+         * surface has to be realised before the first rectangle is filled.
+         * Getting it and dropping the result (which is what this used to do
+         * with a `genSurface` variable that was never read) left the window
+         * empty: the loop below painted the map over the game's own window
+         * and then SDL_UpdateWindowSurface() presented a surface that had
+         * never been written to.
+         */
+        genSurface = SDL_GetWindowSurface(genWindow);
+        if (!genSurface) {
+            LOG_ERROR("failed to get level generator surface: %s", SDL_GetError());
+            free(map);
+            free(data);
+            goto QUIT;
+        }
 
         for (int y = 0; y < h; ++y) {
             for (int x = 0; x < w; ++x) {
@@ -720,6 +749,8 @@ int main(int argc, char** argv) {
                 }
             }
         }
+
+        #undef set_px
 
         free(map);
         free(data);

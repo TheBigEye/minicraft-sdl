@@ -48,7 +48,13 @@ PUBLIC void powergloveitem_render_icon(Item* this, Screen* screen, int x, int y)
 /* Java: PowerGloveItem.renderInventory(Screen, int, int) */
 PUBLIC void powergloveitem_render_inventory(Item* this, Screen* screen, int x, int y) {
     screen->render(screen, x, y, powergloveitem_get_sprite(this), powergloveitem_get_color(this), 0);
-    font_draw(powergloveitem_get_name(this), strlen(name), screen, x + 8, y, get_color4(-1, 555, 555, 555));
+
+    /* The length has to come from the same string that is drawn: reading the
+     * file-scope `name` here would silently disagree the day the getter
+     * starts returning anything else. */
+    String glove = powergloveitem_get_name(this);
+
+    font_draw(glove, strlen(glove), screen, x + 8, y, get_color4(-1, 555, 555, 555));
 }
 
 

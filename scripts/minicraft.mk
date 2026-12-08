@@ -418,6 +418,15 @@ endif
 #   -Wno-unused-but-set-global: Clang 22+ enables this under -Wall and flags
 #     g_ticks / g_frames in source/game.c on release builds (LOG < 4), where
 #     the LOG_TRACE call that reads them compiles away.
+#
+# -Wcast-function-type is deliberate: the port installs its "virtual methods"
+# by casting a subclass function to the base signature (see the method tables
+# in source/entity/*.c and source/level/level.c). That is only sound because
+# every class keeps its base struct first, so the receiver pointer means the
+# same thing to both signatures. The warning does not fire today; keeping it
+# on means a future cast that changes the ARGUMENT LIST - rather than just the
+# name of the first pointer - gets flagged instead of silently corrupting the
+# stack. GCC 8+ and every Clang have it; the probe below drops it elsewhere.
 WARNINGS ?= \
     -Wall -Wextra \
     -Wundef \
@@ -426,6 +435,7 @@ WARNINGS ?= \
     -Wjump-misses-init \
     -Wunused-macros \
     -Wformat=2 \
+    -Wcast-function-type \
     -Wno-alloc-size-larger-than \
     -Wno-unused-but-set-global
 

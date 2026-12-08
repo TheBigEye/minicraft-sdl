@@ -73,17 +73,25 @@ PUBLIC void toolitem_render_icon(Item* this, Screen* screen, int x, int y) {
 }
 
 
-/* Java: ToolItem.renderInventory(Screen, int, int) */
+/*
+ * Java: ToolItem.renderInventory(Screen, int, int)
+ *
+ * The name lives on the stack: it is consumed by font_draw() before this
+ * returns, and this runs once per visible item per frame, so a heap
+ * allocation here was the only allocation on the render path.
+ *
+ * 32 bytes is more than enough: toolitem_get_name() writes
+ * "<level> <type>", and the longest pairing of the two tables is
+ * "Rock Workbench", 15 bytes including the terminator. The getter is the
+ * only writer and reads nothing else.
+ */
 PUBLIC void toolitem_render_inventory(Item* this, Screen* screen, int x, int y) {
     screen->render(screen, x, y, toolitem_get_sprite(this), toolitem_get_color(this), 0);
 
-    /* XXX ew: the name has to outlive the call, so it is heap-allocated. */
-    String name = new_array(char, 32);
+    char name[32];
 
     toolitem_get_name(this, name);
     font_draw(name, strlen(name), screen, x + 8, y, GETCOLOR4(-1, 555, 555, 555));
-
-    delete(name);
 }
 
 

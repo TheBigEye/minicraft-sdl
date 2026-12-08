@@ -89,50 +89,97 @@ PUBLIC Furniture* entity_create_furniture(EntityId id) {
 
 
 /*
- * Builds an independent copy of a furniture instance, used when a
- * furniture item is placed back into the world.
+ * Copies an instance so it can leave the level: the power glove picks a
+ * piece of furniture up, and what goes into the item has to be a copy,
+ * because the original is about to be removed and freed by the level.
+ *
+ * The copy is built by hand, not with memcpy(). A flat copy would carry two
+ * things it must not:
+ *
+ *   - the owned `name`, which furniture_free() deletes and which the
+ *     original's destructor is about to delete as well (so the copy would
+ *     have to steal it, leaving the original in a state its own destructor
+ *     does not expect); and
+ *   - the embedded Inventory of a Chest, whose growing array would then be
+ *     shared by two destructors.
+ *
+ * Everything else is plain data. The defaults come from furniture_create(),
+ * then each subclass's constructor, and the per-instance fields are copied
+ * one by one, so a field added to Furniture later cannot be silently
+ * dropped the way memcpy() would silently carry it.
  */
 PUBLIC Furniture* furniture_create_copy(Furniture* old) {
-    size_t size;
+    Furniture* copy;
 
+    /*
+     * One constructor per subclass, because each one installs its own method
+     * table and its own destructor; only Chest also carries extra state.
+     * Every other subclass is a typedef of Furniture, so the pointer comes
+     * straight back.
+     */
     switch (old->entity.type) {
-        case WORKBENCH: size = sizeof(Workbench); break;
-        case LANTERN:   size = sizeof(Lantern);   break;
-        case OVEN:      size = sizeof(Oven);      break;
-        case FURNACE:   size = sizeof(Furnace);   break;
-        case ANVIL:     size = sizeof(Anvil);     break;
-        case CHEST:     size = sizeof(Chest);     break;
+        case WORKBENCH:
+            copy = new(Furniture);
+            workbench_create(copy);
+            break;
+
+        case LANTERN:
+            copy = new(Furniture);
+            lantern_create(copy);
+            break;
+
+        case OVEN:
+            copy = new(Furniture);
+            oven_create(copy);
+            break;
+
+        case FURNACE:
+            copy = new(Furniture);
+            furnace_create(copy);
+            break;
+
+        case ANVIL:
+            copy = new(Furniture);
+            anvil_create(copy);
+            break;
+
+        case CHEST: {
+            Chest* c = new(Chest);
+            chest_create(c);
+            copy = &c->furniture;
+            break;
+        }
 
         default:
             return null;
     }
 
-    Furniture* copy = malloc(size);
-
     if (!copy) return null;
 
-    memcpy(copy, old, size);
+    /* Plain data first. */
+    copy->entity.x          = old->entity.x;
+    copy->entity.y          = old->entity.y;
+    copy->entity.xr         = old->entity.xr;
+    copy->entity.yr         = old->entity.yr;
+    copy->entity.removed    = old->entity.removed;
+    copy->entity.level      = old->entity.level;
+    copy->pushTime          = old->pushTime;
+    copy->pushDir           = old->pushDir;
+    copy->col               = old->col;
+    copy->sprite            = old->sprite;
 
-    /* Ownership of the name moves to the copy, without freeing it. */
-    old->name = null;
+    /* The name is owned, so the copy takes a copy of it. */
+    if (old->name) {
+        delete(copy->name);
 
-    if (old->entity.type == CHEST) {
-        Chest* chest = (Chest*) copy;
-        Chest* oldc = (Chest*) old;
-
-        inventory_create(&chest->inventory);
-
-        for (int e = 0; e < oldc->inventory.items.size; ++e) {
-            Item* itm = oldc->inventory.items.elements[e];
-
-            inventory_add(&chest->inventory, itm);
-
-            if (itm->id == FURNITURE) {
-                itm->add.furniture.furniture = null;
-            }
-        }
+        copy->name = new_array(char, strlen(old->name) + 1);
+        strcpy(copy->name, old->name);
     }
 
+    /*
+     * A picked-up chest is empty: what it held stays with the original, and
+     * its items were already detached from it when it was placed.
+     */
     return copy;
 }
 
@@ -167,13 +214,21 @@ PUBLIC void furniture_tick(Furniture* this) {
         Item* item = this->shouldTake->activeItem;
 
         if (item && item->id == POWERGLOVE) {
-            Furniture* cp = furniture_create_copy(this);   /* XXX ew */
-            entity_remove(&this->entity);
-            inventory_add_no_copy(&this->shouldTake->inventory, 0, item);
+            Furniture* cp = furniture_create_copy(this);
 
-            item = new(Item);
-            furnitureitem_create(item, cp);
-            this->shouldTake->activeItem = item;
+            /*
+             * If the copy could not be made, the furniture stays in the
+             * world: removing it here would destroy a chest and its contents
+             * for a failed allocation.
+             */
+            if (cp) {
+                entity_remove(&this->entity);
+                inventory_add_no_copy(&this->shouldTake->inventory, 0, item);
+
+                item = new(Item);
+                furnitureitem_create(item, cp);
+                this->shouldTake->activeItem = item;
+            }
         }
 
         this->shouldTake = null;

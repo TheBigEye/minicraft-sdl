@@ -18,10 +18,20 @@
 /*
  * The constants of java.util.Random's LCG:
  * state = (state * 0x5DEECE66D + 0xB) mod 2^48
+ *
+ * They are unsigned because the algorithm is modular, not arithmetic: Java's
+ * `long` silently wraps at 64 bits and the masking then keeps the low 48, so
+ * the multiply overflows on every single call. In C a signed overflow is
+ * undefined behaviour (UBSan reports "signed integer overflow: 23849013802 *
+ * 25214903917"), so the same value is carried as unsigned long long, where
+ * the wrap is defined and the result is bit-for-bit what Java produces.
+ *
+ * The low 48 bits are all that is ever used, which also makes the behaviour
+ * independent of the width of `unsigned long long` beyond 48 bits.
  */
-STATIC FINAL long long int multiplier = 0x5DEECE66D;
-STATIC FINAL long long int mask       = ((long long int) 1 << 48) - 1;
-STATIC FINAL long long int addend     = 0xB;
+STATIC FINAL unsigned long long int multiplier = 0x5DEECE66DULL;
+STATIC FINAL unsigned long long int mask       = (1ULL << 48) - 1;
+STATIC FINAL unsigned long long int addend     = 0xBULL;
 
 
 /* Constructor: installs the methods. */
@@ -40,20 +50,30 @@ PUBLIC void random_create(Random* this) {
 }
 
 
-/* Java's setSeed(): mixes the seed with the multiplier and masks to 48 bits. */
+/*
+ * Java's setSeed(): mixes the seed with the multiplier and masks to 48 bits.
+ *
+ * Java's `(seed ^ multiplier)` takes the long `multiplier` and widens the int
+ * seed to 64 bits by sign extension, so a negative seed arrives with its top
+ * 32 bits set — and those bits land in the 48-bit state after the XOR. The
+ * cast below does the same widening, on an unsigned type.
+ */
 PUBLIC void random_set_seed(Random* this, int seed) {
-    this->seed = (seed ^ multiplier) & mask;
+    this->seed = ((unsigned long long int) (long long int) seed ^ multiplier) & mask;
     this->haveNextNextGaussian = false;
 }
 
 
-/* Core of the generator: one LCG step, returning the highest `bits` bits. */
+/*
+ * Core of the generator: one LCG step, returning the highest `bits` bits.
+ *
+ * The step wraps modulo 2^64 (defined, because the operands are unsigned)
+ * and the mask then keeps the low 48 bits, which is exactly what Java does.
+ */
 PUBLIC int random_next(Random* this, int bits) {
-    long long int seed = this->seed;
+    this->seed = (this->seed * multiplier + addend) & mask;
 
-    this->seed = (seed * multiplier + addend) & mask;
-
-    return (int) ((unsigned long long int) this->seed >> (48 - bits));
+    return (int) (this->seed >> (48 - bits));
 }
 
 
@@ -108,7 +128,14 @@ PUBLIC int random_next_int(Random* this, int bound) {
         }
 
     } else {
-        r = (int) ((bound * ((long long int) r)) >> 31);
+        /*
+         * The product is unsigned: `bound * r` can reach 2^31 * 2^31, which
+         * does not fit in a signed long long's positive range, and Java only
+         * gets away with it because its `long` wraps. `>> 31` of the unsigned
+         * product is the same value Java's arithmetic shift produces, because
+         * the high bit is clear after the multiply.
+         */
+        r = (int) (((unsigned long long int) bound * (unsigned long long int) r) >> 31);
     }
 
     return r;

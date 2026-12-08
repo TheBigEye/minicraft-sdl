@@ -44,8 +44,14 @@ struct Random {
 
     /* --- data --- */
 
-    /* State of the 48-bit LCG. */
-    long long int seed;
+    /*
+     * State of the 48-bit LCG.
+     *
+     * Unsigned on purpose: the step multiplies by 0x5DEECE66D and wraps
+     * modulo 2^64 before masking to 48 bits, and a signed wrap is undefined
+     * behaviour. See the constants at the top of javarandom.c.
+     */
+    unsigned long long int seed;
     /* The second sample of the Box-Muller pair. */
     float nextNextGaussian;
     /* Whether the cached sample is valid. */
