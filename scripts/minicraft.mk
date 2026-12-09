@@ -419,14 +419,24 @@ endif
 #     g_ticks / g_frames in source/game.c on release builds (LOG < 4), where
 #     the LOG_TRACE call that reads them compiles away.
 #
-# -Wcast-function-type is deliberate: the port installs its "virtual methods"
-# by casting a subclass function to the base signature (see the method tables
-# in source/entity/*.c and source/level/level.c). That is only sound because
-# every class keeps its base struct first, so the receiver pointer means the
-# same thing to both signatures. The warning does not fire today; keeping it
-# on means a future cast that changes the ARGUMENT LIST - rather than just the
-# name of the first pointer - gets flagged instead of silently corrupting the
-# stack. GCC 8+ and every Clang have it; the probe below drops it elsewhere.
+# -Wcast-function-type is deliberate, with one clang-only subtraction:
+#
+#   -Wcast-function-type
+#     ABI-level check (GCC's semantics, and clang's
+#     -Wcast-function-type-mismatch): arity, widths and return type. Kept,
+#     because a cast that changes the argument list would corrupt the stack.
+#   -Wno-cast-function-type-strict
+#     clang's exact-type variant. The port installs its "virtual methods" by
+#     casting a subclass function to the base signature (see the method
+#     tables in source/entity/*.c and source/level/level.c), which is sound
+#     because every class keeps its base struct first, but the two function
+#     types are not C-compatible: `void (*)(Player*)` is not `void
+#     (*)(Entity*)`. Clang 16 added that check as a subgroup of
+#     -Wcast-function-type, and 19 split the group in two, so on macOS,
+#     FreeBSD, OpenBSD and MSYS2 CLANGARM64 every one of those assignments
+#     became a -Werror failure, while GCC, which only has
+#     the ABI check, built fine. GCC ignores the unknown -Wno- quietly; the
+#     probe below drops it on clangs older than 16.
 WARNINGS ?= \
     -Wall -Wextra \
     -Wundef \
@@ -436,6 +446,7 @@ WARNINGS ?= \
     -Wunused-macros \
     -Wformat=2 \
     -Wcast-function-type \
+    -Wno-cast-function-type-strict \
     -Wno-alloc-size-larger-than \
     -Wno-unused-but-set-global
 
