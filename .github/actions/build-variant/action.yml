@@ -106,7 +106,23 @@ runs:
       uses: msys2/setup-msys2@v2
       with:
         msystem: ${{ inputs.msystem }}
-        update: true
+        #
+        # update: false, deliberately.
+        #
+        # `update: true` runs a full `pacman -Syu` before anything else. On
+        # MSYS2 that can replace the runtime itself mid-job, which needs a
+        # second pass and sometimes a shell restart - the documented reason
+        # CI systems are told to run `pacman -Syu` twice. When it happens
+        # here the step ends in a bare exit 1 with nothing in the log that
+        # points at a cause, which is exactly what the win-x86 row was doing:
+        # 1m 42s and then "Process completed with exit code 1".
+        #
+        # The setup action ships a recent tarball, and the packages below are
+        # installed with --needed against that tarball's database, so the
+        # environment is coherent without a full system upgrade. This is also
+        # what the MSYS2 maintainers recommend: only update when you actually
+        # need a newer core package.
+        update: false
         # The action caches the MSYS2 environment itself (keyed by msystem
         # and package list), so a warm re-trigger skips the whole pacman
         # install. git and curl are listed here, not in the row's package
@@ -450,11 +466,61 @@ runs:
       shell: msys2 {0}
       run: |
         set -euo pipefail
-        git clone --depth 1 --branch "${{ inputs.sdl_source_ref }}" https://github.com/libsdl-org/SDL.git sdl
+
+        #
+        # Win-x86 (MINGW32) is the only row that gets here: MSYS2 stopped
+        # shipping SDL3 for the 32-bit x86 subsystem, so it has to be built
+        # from source. Everything below is about making that build explain
+        # itself when it fails, because a cmake or compiler failure inside
+        # this step used to reach the job log as a bare exit code.
+        #
+        echo "=== environment ==="
+        echo "MSYSTEM=${MSYSTEM:-<unset>}"
+        echo "MINGW_PREFIX=${MINGW_PREFIX:-<unset>}"
+        echo "MSYSTEM_CARCH=${MSYSTEM_CARCH:-unset} MSYSTEM_CHOST=${MSYSTEM_CHOST:-unset}"
+        echo "nproc=$(nproc)"
+        cc --version | head -1 || { echo "::error::No C compiler on PATH in the MSYS2 environment"; exit 1; }
+        cmake --version | head -1 || { echo "::error::No cmake on PATH - the MSYS2 install step did not provide mingw-w64-i686-cmake"; exit 1; }
+
+        # A compiler that cannot produce an i686 object will waste minutes
+        # inside cmake and then fail with an unrelated-looking error.
+        #
+        # No -m32 here: inside MINGW32 the toolchain is already 32-bit, and
+        # asking an i686-target built gcc for -m32 is at best a no-op and at
+        # worst an error depending on how it was configured. Compiling the
+        # trivial file plain is the honest test - if cc works at all in this
+        # shell, it produces the target object cmake is about to need.
+        tmpc="$(mktemp -d)"
+        printf 'int main(void){return 0;}\n' > "$tmpc/t.c"
+        if ! cc "$tmpc/t.c" -o "$tmpc/t.exe" 2>"$tmpc/err"; then
+          echo "::error::The MSYS2 compiler cannot build anything; MINGW32 is misconfigured"
+          cat "$tmpc/err"
+          exit 1
+        fi
+        echo "toolchain OK: compiled a test binary ($(wc -c < "$tmpc/t.exe") bytes)"
+        rm -rf "$tmpc"
+
+        echo "=== cloning SDL ${{ inputs.sdl_source_ref }} ==="
+        if ! git clone --depth 1 --branch "${{ inputs.sdl_source_ref }}" https://github.com/libsdl-org/SDL.git sdl; then
+          echo "::error::Could not clone SDL at ${{ inputs.sdl_source_ref }} - check the tag and the mirror state"
+          exit 1
+        fi
+
+        echo "=== configuring ==="
+        # The flags are the ones this row already used, plus the two that
+        # only skip work a game does not need (docs, examples) and the one
+        # that stops a warning in SDL's own sources from failing the build
+        # on a compiler that grew a new diagnostic. No subsystem is disabled:
+        # changing what SDL contains would be a behaviour change, and this
+        # step is here to fix a red build, not to alter one.
         cmake -S sdl -B sdl/build \
           -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_INSTALL_PREFIX="$MINGW_PREFIX" \
-          -DSDL_SHARED=ON -DSDL_STATIC=ON -DSDL_TESTS=OFF
+          -DSDL_SHARED=ON -DSDL_STATIC=ON -DSDL_TESTS=OFF \
+          -DSDL_EXAMPLES=OFF \
+          -DSDL_INSTALL_DOCS=OFF \
+          -DSDL_WERROR=OFF
+        echo "=== building (this is the multi-minute part on MINGW32) ==="
         cmake --build sdl/build --parallel "$(nproc)"
 
     - name: Install SDL into the prefix (MSYS2)
@@ -616,9 +682,39 @@ runs:
     - name: Build (MSYS2)
       if: inputs.kind == 'msys2' && runner.arch != 'ARM64'
       shell: msys2 {0}
+      env:
+        MC_CC: ${{ inputs.cc }}
+        MC_ARGS: ${{ inputs.make_args }}
       run: |
         set -euo pipefail
-        make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
+
+        #
+        # Print what the Makefile is about to detect, before it decides.
+        #
+        # The build's SDL detection walks pkg-config and then the compiler's
+        # own header search, and picks the newest version it finds. When that
+        # picks the wrong one the failure surfaces much later, as dozens of
+        # undefined references to SDL symbols. One line of "which SDL did you
+        # find" turns that into a two-second read.
+        #
+        echo "=== toolchain ==="
+        echo "MSYSTEM=${MSYSTEM:-<unset>}  MINGW_PREFIX=${MINGW_PREFIX:-<unset>}"
+        ${MC_CC} --version | head -1
+        echo "=== SDL as the Makefile will see it ==="
+        for v in 3 2 1; do
+          if pkg-config --exists "sdl$v" 2>/dev/null; then
+            echo "  sdl$v: pkg-config OK -> $(pkg-config --modversion "sdl$v")  libs: $(pkg-config --libs "sdl$v")"
+          else
+            echo "  sdl$v: not in pkg-config"
+          fi
+        done
+        if [ -f "${MINGW_PREFIX:-}/include/SDL3/SDL.h" ]; then
+          echo "  headers: ${MINGW_PREFIX}/include/SDL3/SDL.h present"
+        else
+          echo "  headers: ${MINGW_PREFIX:-<no prefix>}/include/SDL3/SDL.h MISSING"
+        fi
+
+        make CC="${MC_CC}" ${MC_ARGS} -j"$(nproc)"
 
     # On windows-11-arm, MSYS2's own /usr/bin tools (bash, make, sh, nproc)
     # are still x86_64 binaries under emulation; only /clangarm64 is native
