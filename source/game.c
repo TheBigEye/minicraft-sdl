@@ -16,6 +16,7 @@
 #include "game.h"
 #include "gfx/color.h"
 #include "gfx/font.h"
+#include "gfx/3d/render3d.h"
 #include "gfx/spritesheet.h"
 #include "inputhandler.h"
 #include "item/item.h"
@@ -172,6 +173,16 @@ PRIVATE const int MAX_FPS = -1;
 PRIVATE char CLICK_TO_FOCUS[] = "Click to focus!";
 
 
+/* The level stack, by index; see game.h. Read-only, for the 3D mode. */
+PUBLIC Level* game_levels_get(int index) {
+    if (index < 0 || index >= 5) return null;
+
+    if (game_levels[index].tiles == null) return null;
+
+    return &game_levels[index];
+}
+
+
 /*
  * Java: Game.setMenu(Menu). Runs the incoming screen's init hook.
  *
@@ -220,6 +231,30 @@ PUBLIC void game_change_level(int dir) {
 }
 
 
+/*
+ * -DGODMODE: jump straight to another level, no stairs and no transition
+ * screen. dir > 0 goes up (toward the sky), dir < 0 goes down; the call is
+ * clamped at both ends of the stack so a held key cannot walk off it.
+ *
+ * Returns true when the level actually changed, so the caller can tell a
+ * real jump from a bump against the last floor.
+ */
+#ifdef GODMODE
+PUBLIC boolean game_debug_jump_level(int dir) {
+    /* The stack is deepest-first: index 0 is depth -3, index 4 is the sky,
+     * so going up means adding. game_change_level() takes the same signed
+     * step, which keeps the two in agreement. */
+    int next = game_currentLevel + (dir > 0 ? 1 : -1);
+
+    if (next < 0 || next > 4) return false;
+    if (game_levels[next].tiles == null) return false;
+
+    game_change_level(next - game_currentLevel);
+    return true;
+}
+#endif /* GODMODE */
+
+
 /* Java: Game.won(). Starts the three-second win countdown. */
 PUBLIC void game_won(void) {
     game_wonTimer = 60 * 3;
@@ -234,6 +269,14 @@ PUBLIC void game_won(void) {
  * five-level stack (sky down to depth 3), respawns the player on the surface
  * and populates every level with mobs.
  */
+/*
+ * True when the last game_render() produced a first-person frame, so the
+ * blitter knows that index 255 on the palette screen means "take the
+ * pixel from the 3D buffer" rather than "transparent".
+ */
+PRIVATE boolean game_3dFrame = false;
+
+
 PUBLIC void game_reset(void) {
     game_playerDeadTime = 0;
     game_wonTimer = 0;
@@ -468,7 +511,7 @@ PRIVATE void game_render_gui(void) {
             }
         }
 
-        /* The item the player is holding. */
+        /* The item the player is holding. Part of the HUD, in both modes. */
         if (game_player->activeItem) {
             item_render_inventory(game_player->activeItem, &game_screen, 10 * 8, game_screen.h - 16);
         }
@@ -525,7 +568,19 @@ PRIVATE void game_render_focus_nagger(void) {
  * overlay, and finishes with the GUI.
  */
 PRIVATE void game_render(void) {
-    if (isingame) {
+    game_3dFrame = false;
+
+    if (render3d_frame(&game_screen) && isingame) {
+        /*
+         * The first-person view has its own 24-bit buffer. Clearing the
+         * palette screen to 255 - the sheet's "transparent" index - tells
+         * the blitter that those pixels come from render3d_rgb_at(),
+         * while the HUD and the menus drawn below stay ordinary palette
+         * pixels on top. The 2D world pass is skipped entirely.
+         */
+        game_screen.clear(&game_screen, 255);
+        game_3dFrame = true;
+    } else if (isingame) {
         int xScroll = game_player->mob.entity.x - game_screen.w / 2;
         int yScroll = game_player->mob.entity.y - (game_screen.h - 8) / 2;
 
@@ -568,6 +623,7 @@ PRIVATE void game_render(void) {
  * only updates the pixels changed since the last frame.
  */
 int main(int argc, char** argv) {
+
     (void) argc;
     (void) argv;
 
@@ -582,6 +638,12 @@ int main(int argc, char** argv) {
     int ticks = 0, frames = 0;
 
     int* prevBuf = null;
+    /*
+     * The last truecolor value written for each pixel, for the same reason as
+     * prevBuf: the incremental blit only redraws what changed, and in the
+     * first-person view what changed is a 24-bit colour, not a palette index.
+     */
+    Uint32* prevRGB = null;
     int prev_buf_count = 0;   /* game_screen.w * game_screen.h, set later */
     int ret = 0;
     int winHeight = HEIGHT * SCALE;
@@ -781,6 +843,13 @@ int main(int argc, char** argv) {
     }
 
     prevBuf = new_array(int, prev_buf_count);
+    prevRGB = new_array(Uint32, prev_buf_count);
+
+    if (!prevRGB) {
+        LOG_ERROR("failed to allocate the 3D colour cache");
+        ret = 1;
+        goto QUIT;
+    }
     if (!prevBuf) {
         LOG_ERROR("failed to allocate prevBuf memory");
         ret = 1;
@@ -807,6 +876,13 @@ int main(int argc, char** argv) {
         while (unprocessed >= 1) {
             ++ticks;
             game_tick();
+            /*
+             * The first-person camera and walk advance here, on the
+             * fixed sixty-a-second step, so that turning and walking
+             * take the same time on every machine. Doing it in the
+             * renderer would tie them to the frame rate.
+             */
+            render3d_tick();
             --unprocessed;
         }
 
@@ -943,8 +1019,36 @@ int main(int argc, char** argv) {
                 int index = y * game_screen.w + x;
                 int screen_px = game_screen.pixels[index];
 
-                if (screen_px != prevBuf[index]) {
+                /*
+                 * In the first-person view the palette screen holds 255
+                 * wherever the 3D picture is, and the HUD on top of it is
+                 * ordinary palette indices. prevBuf carries -2 for the
+                 * former so that both a truecolor change and a switch back
+                 * to two dimensions force a repaint of that pixel.
+                 */
+                boolean pixel_changed;
+                Uint32 mapped_color;
+
+                if (game_3dFrame && screen_px == 255
+                    && y < render3d_view_height() && x < render3d_view_width()) {
+                    uint32_t rgb = render3d_rgb_at(x, y);
+
+                    mapped_color = SDL_MAP_RGB(surface,
+                            (int) ((rgb >> 16) & 255u),
+                            (int) ((rgb >> 8) & 255u),
+                            (int) (rgb & 255u));
+                    pixel_changed = prevBuf[index] != -2
+                                    || prevRGB[index] != mapped_color;
+                    prevRGB[index] = mapped_color;
+                    prevBuf[index] = -2;
+                } else {
+                    if (screen_px == 255) screen_px = 0;
+                    mapped_color = mapped_colors[screen_px];
+                    pixel_changed = screen_px != prevBuf[index];
                     prevBuf[index] = screen_px;
+                }
+
+                if (pixel_changed) {
                     needsFlip = true;
 
                     int xmin = pixel.x;
@@ -957,7 +1061,6 @@ int main(int argc, char** argv) {
                     if (ymin < flipYMin) flipYMin = ymin;
                     if (ymax > flipYMax) flipYMax = ymax;
 
-                    Uint32 mapped_color = mapped_colors[screen_px];
 
                     /*
                      * Framebuffers (DOS VBE, KMSDRM) can expose 24- or 16-bit
@@ -1041,6 +1144,9 @@ QUIT:
      * menu is up, game_reset() returns before creating them and their free
      * pointer is still null, hence the check.
      */
+    /* The 3D mode's buffers and texture cache, if it was ever switched on. */
+    render3d_free();
+
     for (int i = 0; i < 5; ++i) {
         if (game_levels[i].free) {
             game_levels[i].free(game_levels + i);

@@ -41,6 +41,8 @@ PUBLIC void entity_create(Entity* this) {
 
     this->x = this->y = 0;
     this->xr = this->yr = 6;
+    /* Not in any bucket until level_add() puts it in one. */
+    this->tileX = this->tileY = -1;
     this->removed = false;
     this->level = null;
     this->type = NONE;
@@ -59,8 +61,32 @@ PUBLIC boolean entity_interact(Entity* this, Player* player, Item* item, int att
 }
 
 
-/* Marks the entity for removal; the level drops it on the next pass. */
+/*
+ * Marks the entity for removal; the level drops it on the next pass.
+ *
+ * Java does the bucket bookkeeping here, in Entity.remove(): it looks the
+ * entity out of the bucket at (xTileO, zTileO) and then sets `removed`.
+ * Doing it eagerly is what makes the marker "idempotent": an entity can be
+ * removed by whoever touches it first - a pickup, a death, an expired
+ * lifetime - and the level's later pass still finds the buckets unchanged.
+ *
+ * That matters because the alternative, removing the entity from its bucket
+ * during the level's pass, has to reconstruct which bucket it is in, and by
+ * then the entity has usually already moved. A chest that gets taken is
+ * removed inside its own tick, before the pass gets to look at it; an item
+ * entity that expires is removed after its position has been integrated.
+ * Both end up in a bucket keyed by a position that no longer applies.
+ */
 PUBLIC void entity_remove(Entity* this) {
+    if (this->removed) return;
+
+    Level* level = this->level;
+
+    if (level && this->tileX >= 0) {
+        level->remove_entity(level, this->tileX, this->tileY, this);
+        this->tileX = this->tileY = -1;
+    }
+
     this->removed = true;
 }
 
@@ -249,6 +275,19 @@ PUBLIC boolean entity_move2(Entity* this, int xa, int ya) {
     int yt1 = (this->y + ya + this->yr) >> 4;
 
     boolean blocked = false;
+
+    /*
+     * Hard world edge, checked before the tiles.
+     *
+     * level_get_tile() answers ROCK out of bounds, which blocks a normal
+     * player but not a debug one: -DGODMODE makes rock passable, and then
+     * nothing stops the player from walking off the map into the void. The
+     * boundary is a rule of the world, not a property of a tile, so it is
+     * enforced here where no build flag can punch through it.
+     */
+    if (xt0 < 0 || yt0 < 0 || xt1 >= this->level->w || yt1 >= this->level->h) {
+        return false;
+    }
 
     /* Sweep the destination box; tiles already occupied are skipped. */
     for (int yt = yt0; yt <= yt1; ++yt) {

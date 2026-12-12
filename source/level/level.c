@@ -297,6 +297,10 @@ PUBLIC void level_insert_entity(Level* this, int x, int y, Entity* entity) {
 
     ArrayList* bucket = &this->entitiesInTiles[x + y * this->w];
     bucket->add(bucket, entity);
+
+    /* The entity remembers this: it is how it knows which bucket to leave. */
+    entity->tileX = x;
+    entity->tileY = y;
 }
 
 
@@ -314,14 +318,20 @@ PUBLIC void level_add(Level* this, Entity* entity) {
 }
 
 
-/* Removes the entity from the list and from its bucket. */
+/*
+ * Removes the entity from the list and from its bucket.
+ *
+ * The bucket is taken from the entity's own record of it, not from its
+ * position: the caller may well have moved it - or be about to - and the
+ * buckets are keyed by where it was registered.
+ */
 PUBLIC void level_remove(Level* this, Entity* e) {
     this->entities.remove_element(&this->entities, e);
 
-    int xto = e->x >> 4;
-    int yto = e->y >> 4;
-
-    this->remove_entity(this, xto, yto, e);
+    if (e->tileX >= 0) {
+        this->remove_entity(this, e->tileX, e->tileY, e);
+        e->tileX = e->tileY = -1;
+    }
 }
 
 
@@ -382,14 +392,20 @@ PUBLIC void level_tick(Level* this) {
     for (int i = 0; i < this->entities.size; ++i) {
         Entity* e = this->entities.elements[i];
 
-        int xto = e->x >> 4;
-        int yto = e->y >> 4;
-
         e->tick(e);
 
         if (e->removed) {
             this->entities.remove_at(&this->entities, i--);
-            this->remove_entity(this, xto, yto, e);
+
+            /*
+             * The bucket was already cleared by entity_remove(), at the
+             * tile the entity recorded when it was put in. Nothing to undo
+             * here now, so this is where the old code went wrong: it
+             * removed from the bucket of the position the entity had
+             * *before* its last tick, which is not the bucket it is in if
+             * the entity moved and was removed in the same tick.
+             */
+            e->tileX = e->tileY = -1;
 
             if (e->type != PLAYER) {
                 e->free(e);
@@ -400,8 +416,8 @@ PUBLIC void level_tick(Level* this) {
             int xt = e->x >> 4;
             int yt = e->y >> 4;
 
-            if (xto != xt || yto != yt) {
-                this->remove_entity(this, xto, yto, e);
+            if (e->tileX != xt || e->tileY != yt) {
+                if (e->tileX >= 0) this->remove_entity(this, e->tileX, e->tileY, e);
                 this->insert_entity(this, xt, yt, e);
             }
         }
@@ -478,4 +494,13 @@ PUBLIC void level_free(Level* this) {
 
         delete(this->entitiesInTiles);
     }
+
+    /*
+     * Clear the methods, so that `free` doubles as the liveness flag it is
+     * already tested as. game_reset() and the shutdown path both call this
+     * through `if (levels[i].free)`, which only works if a freed level stops
+     * looking alive: a second call would otherwise walk the buckets that
+     * were just deleted and free them again.
+     */
+    memset(this, 0, sizeof(*this));
 }

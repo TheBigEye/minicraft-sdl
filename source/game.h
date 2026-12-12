@@ -9,6 +9,7 @@
 #include "utils/javalang.h"
 
 #include "entity/player.h"
+#include "level/level.h"
 #include "gfx/spritesheet.h"
 #include "screen/menu.h"
 
@@ -41,6 +42,15 @@ extern Screen game_lightScreen;
 
 /* Frees and regenerates every level and the player. Java: Game.resetGame() */
 PUBLIC void game_reset(void);
+
+/*
+ * The level stack, by index (0 is the deepest cave, 4 the cloud level).
+ * C-only, and read-only: the 3D mode needs the cloud level over the
+ * surface and the surface under the cloud level, and those two are only
+ * reachable through game.c's own array. Returns null for a slot that has
+ * not been generated yet.
+ */
+PUBLIC Level* game_levels_get(int index);
 
 /*
  * Switches to a menu, the C counterpart of Java's Game.setMenu(Menu).
@@ -97,6 +107,12 @@ PUBLIC void game_won(void);
 /* Moves the player between levels in the given direction.
  * Java: Game.changeLevel(int) */
 PUBLIC void game_change_level(int dir);
+
+#ifdef GODMODE
+/* Jump a whole level up (dir > 0) or down (dir < 0), clamped at the ends of
+ * the stack. Returns false when it could not move. */
+PUBLIC boolean game_debug_jump_level(int dir);
+#endif
 
 
 #endif /* GAME_H */

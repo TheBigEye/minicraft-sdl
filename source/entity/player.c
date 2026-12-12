@@ -182,12 +182,20 @@ PUBLIC void player_create(Player* this) {
  * stamina drain with drowning damage, and the attack/menu keys.
  */
 PUBLIC void player_tick(Player* this) {
+#ifdef GODMODE
+    /* Ticks left before the level jump repeats while Shift+W/S is held. */
+    static int debugJumpHold = 0;
+    /* What the jump keys were doing last tick, to spot the press edge: the
+     * game consumes `clicked` in input_tick(), which runs before this. */
+    static boolean debugWasUp = false, debugWasDown = false;
+#endif
     mob_tick(&this->mob);   /* super.tick() */
 
     /* -DGODMODE */
     #ifdef GODMODE
         this->mob.health = this->mob.maxHealth;
         this->stamina = this->maxStamina;
+
     #endif
 
     if (this->invulnerableTime > 0) --this->invulnerableTime;
@@ -213,6 +221,47 @@ PUBLIC void player_tick(Player* this) {
     } else {
         if (this->onStairDelay > 0) --this->onStairDelay;
     }
+
+#ifdef GODMODE
+    /*
+     * Shift+W climbs a level, Shift+S drops one, so debugging a floor does
+     * not mean hunting for stairs.
+     *
+     * This sits below the stair block on purpose: that block returns early
+     * when the player stands on a staircase, and a debug jump can land on
+     * one. Running first would make the second jump of a held pair vanish.
+     *
+     * One jump per press, plus auto-repeat every twenty ticks while the pair
+     * stays held. The edge is detected here rather than through `clicked`
+     * because input_tick() consumes that at the top of the game tick, well
+     * before the player runs.
+     */
+    {
+        boolean upEdge = walk_forward.down && !debugWasUp;
+        boolean downEdge = walk_back.down && !debugWasDown;
+        int jumpDir = 0;
+
+        debugWasUp = walk_forward.down;
+        debugWasDown = walk_back.down;
+
+        if (shift_key.down) {
+            if (upEdge) {
+                debugJumpHold = 20;
+                jumpDir = +1;
+            } else if (downEdge) {
+                debugJumpHold = 20;
+                jumpDir = -1;
+            } else if (debugJumpHold > 0 && --debugJumpHold == 0) {
+                jumpDir = walk_forward.down ? +1 : (walk_back.down ? -1 : 0);
+                debugJumpHold = 20;
+            }
+
+            if (jumpDir != 0) game_debug_jump_level(jumpDir);
+        } else {
+            debugJumpHold = 0;
+        }
+    }
+#endif
 
     /* Stamina floor reached: wait a bit before recharging at all. */
     if (this->stamina <= 0 && this->staminaRechargeDelay == 0 && this->staminaRecharge == 0) {

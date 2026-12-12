@@ -171,6 +171,16 @@ PUBLIC void screen_render_light(Screen* this, int x, int y, int r) {
 
 
 /* Destructor: frees the pixel buffer. The struct itself belongs to the caller. */
+/*
+ * Releases the pixel buffer and clears the pointer.
+ *
+ * Clearing it matters: the screen struct lives as long as whatever owns it
+ * - the two global screens live for the whole process - and a freed-but-set
+ * pointer is how a use-after-free starts. A second screen_free() on a
+ * cleared screen is a no-op.
+ */
 PUBLIC void screen_free(Screen* this) {
     free(this->pixels);
+    this->pixels = null;
+    this->pixelsSize = 0;
 }

@@ -29,6 +29,36 @@ struct Key {
  * Java: `public Key up, down, left, right, attack, menu` */
 extern Key up, down, left, right, attack, menu;
 
+/*
+ * The same keys, split by what the finger physically pressed, for the 3D
+ * mode only.
+ *
+ * In two dimensions A and D walk sideways and the arrows walk in four
+ * directions, and both feed `left`/`right` exactly as the original game
+ * does. The first-person mode needs A and D to turn the camera and the
+ * vertical arrows to walk, which is the same key set read differently -
+ * so the physical presses are kept apart here, while `left` and `right`
+ * keep mirroring both halves and no 2D behaviour changes.
+ */
+extern Key turn_left, turn_right, walk_forward, walk_back;
+
+/*
+ * F7, the first-person view's toggle. It is fed from the event loop like
+ * every other key so that the renderer never has to ask SDL anything
+ * directly - the three SDL generations disagree about how.
+ */
+extern Key toggle_key;
+
+/*
+ * -DGODMODE: left/right Shift, held down as a modifier for the level-jump
+ * keys. It is a plain Key of its own rather than an event modifier mask
+ * because SDL1, SDL2 and SDL3 disagree about where the mask lives, and
+ * because reading it here keeps the event loop ignorant of build flags.
+ * Only the debug builds look at it; in a normal build it is registered and
+ * never read.
+ */
+extern Key shift_key;
+
 /* Registers a press (true) or a release (false); counts the press for this
  * tick. Java: Key.toggle(boolean pressed) */
 PUBLIC void key_toggle(Key* this, boolean pressed);
@@ -46,6 +76,13 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed);
 
 /* Ticks all six keys; called once per game tick. Java: InputHandler.tick() */
 PUBLIC void input_tick(void);
+
+
+/*
+ * Switches the movement keys between their flat meaning (arrows walk and
+ * strafe) and their first-person meaning (vertical walks, horizontal turns).
+ */
+PUBLIC void input_set_first_person(boolean on);
 
 /*
  * Releases all six keys and drops any unconsumed presses. C-only: called

@@ -107,6 +107,20 @@ struct Entity {
     /* Half the bounding box, in pixels. Java: `protected int xr, yr`. */
     int xr, yr;
     struct Level* level;
+    /*
+     * The tile whose bucket this entity is registered in, in tiles, not
+     * pixels. Java keeps exactly the same pair (xTileO, zTileO) inside the
+     * entity, for exactly the same reason: the level's tile buckets are
+     * keyed by position, and the position is already stale by the time an
+     * entity is being removed, so the entity is the only thing that can
+     * reliably say which bucket it is in.
+     *
+     * Guessing from x/y instead - which is what level_remove() and the
+     * compaction in level_tick() used to do - leaves the entity in a stale
+     * bucket whenever it was moved before being removed. The stale pointer
+     * is then a dangling read a moment later, once the entity is freed.
+     */
+    int tileX, tileY;
     /* Java: `public boolean removed` */
     boolean removed;
 };

@@ -18,6 +18,30 @@ Key right;
 Key attack;
 Key menu;
 
+/* The physical split the 3D mode reads; see inputhandler.h. */
+Key turn_left;
+Key turn_right;
+Key walk_forward;
+Key walk_back;
+
+/* -DGODMODE level-jump modifier; see inputhandler.h. */
+Key shift_key;
+
+/*
+ * Which of the two meanings the movement keys have.
+ *
+ * Nearly every movement physical key carries two meanings: W is "walk
+ * north" in the flat game and "walk forward" in the first-person view, A is
+ * "walk west" and "turn left". Both meanings are registered, and this flag
+ * says which one is live, so that only one system ever moves the player.
+ *
+ * It is a flag here rather than a test inside each reader because this is
+ * the layer that knows about physical keys; the game and the renderer only
+ * see the intents they care about.
+ */
+PRIVATE boolean firstPerson = false;
+Key toggle_key;
+
 
 /* Java: Key.toggle(boolean pressed). Registers a press or a release, and
  * counts the press for this tick. */
@@ -50,6 +74,23 @@ PUBLIC void key_tick(Key* this) {
 
 /* Java: InputHandler.tick(). Advances the press and consume state of all
  * six actions. */
+/*
+ * Tells the input layer which meaning movement keys have. Called by the 3D
+ * mode when it is switched on and off.
+ *
+ * Releasing everything on the way in and out is deliberate: the key that is
+ * held while the mode changes has one meaning on either side, and carrying
+ * that press across would start the player walking the moment the view
+ * appears, or keep them turning after it goes away.
+ */
+PUBLIC void input_set_first_person(boolean on) {
+    if (firstPerson == on) return;
+
+    input_release_all();
+    firstPerson = on;
+}
+
+
 PUBLIC void input_tick(void) {
     key_tick(&up);
     key_tick(&down);
@@ -57,6 +98,11 @@ PUBLIC void input_tick(void) {
     key_tick(&right);
     key_tick(&attack);
     key_tick(&menu);
+    key_tick(&turn_left);
+    key_tick(&turn_right);
+    key_tick(&walk_forward);
+    key_tick(&walk_back);
+    key_tick(&toggle_key);
 }
 
 
@@ -80,6 +126,11 @@ PRIVATE void key_release(Key* this) {
  */
 PUBLIC void input_release_all(void) {
     key_release(&up);
+    key_release(&turn_left);
+    key_release(&turn_right);
+    key_release(&walk_forward);
+    key_release(&walk_back);
+    key_release(&toggle_key);
     key_release(&down);
     key_release(&left);
     key_release(&right);
@@ -110,33 +161,74 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
      * their spelling, so only the five letters below need the pair.
      */
     switch (key) {
+        /*
+         * The arrows and A/D. In the flat game these walk and strafe; in the
+         * first-person view the vertical pair walks and the horizontal pair
+         * turns. Only the live meaning is set. Handing both to their readers
+         * is what used to make the player strafe while turning, and cancel
+         * its own walk when W was held.
+         */
+        case SDLK_UP:
+            if (firstPerson) key_toggle(&walk_forward, pressed);
+            else key_toggle(&up, pressed);
+            break;
+        case SDLK_DOWN:
+            if (firstPerson) key_toggle(&walk_back, pressed);
+            else key_toggle(&down, pressed);
+            break;
+        case SDLK_LEFT:
+            key_toggle(firstPerson ? &turn_left : &left, pressed);
+            break;
+        case SDLK_6:
+        case SDLK_RIGHT:
+            key_toggle(firstPerson ? &turn_right : &right, pressed);
+            break;
+        /*
+         * A and D. In two dimensions these walk sideways, which is what the
+         * original game used them for; in the first-person view they turn
+         * the camera. Both meanings are registered here and each mode reads
+         * the half it wants, so neither has to know about the other.
+         */
+#ifdef USE_SDL3
+        case SDLK_A:
+#else
+        case SDLK_a:
+#endif
+            key_toggle(firstPerson ? &turn_left : &left, pressed);
+            break;
+#ifdef USE_SDL3
+        case SDLK_D:
+#else
+        case SDLK_d:
+#endif
+            key_toggle(firstPerson ? &turn_right : &right, pressed);
+            break;
+        /*
+         * W and S. The vertical arrows already walk, so these are the same
+         * action under the keys a first-person player reaches for.
+         */
 #ifdef USE_SDL3
         case SDLK_W:
 #else
         case SDLK_w:
 #endif
-        case SDLK_UP:
-            key_toggle(&up, pressed);
+            if (firstPerson) key_toggle(&walk_forward, pressed);
+            else key_toggle(&up, pressed);
             break;
 #ifdef USE_SDL3
         case SDLK_S:
 #else
         case SDLK_s:
 #endif
-        case SDLK_DOWN:
-            key_toggle(&down, pressed);
+            if (firstPerson) key_toggle(&walk_back, pressed);
+            else key_toggle(&down, pressed);
             break;
-#ifdef USE_SDL3
-        case SDLK_A:
-#else
-        case SDLK_a:
-#endif
-        case SDLK_LEFT:
-            key_toggle(&left, pressed);
+        case SDLK_F7:
+            key_toggle(&toggle_key, pressed);
             break;
-        case SDLK_6:
-        case SDLK_RIGHT:
-            key_toggle(&right, pressed);
+        case SDLK_LSHIFT:
+        case SDLK_RSHIFT:
+            key_toggle(&shift_key, pressed);
             break;
         case SDLK_TAB:
         case SDLK_LALT:
