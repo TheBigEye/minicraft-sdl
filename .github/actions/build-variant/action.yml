@@ -85,7 +85,18 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v4
+    # ======================================================================
+    # NOTE: no checkout here.
+    #
+    # This composite used to start with its own actions/checkout@v4, on top
+    # of the one every calling job already ran. Checking the repository out
+    # twice in the same job is not a harmless repeat: the second run resets
+    # the working tree and, on the rows that need a release tag or a
+    # submodule-ref, can resurrect state the first checkout had already
+    # cleaned. Every caller (make-release.yml, make-snapshot.yml) checks the
+    # repository out itself before invoking this action, so the composite
+    # can rely on the workspace already being there.
+    # ======================================================================
 
     # ======================================================================
     # Toolchain
@@ -160,7 +171,28 @@ runs:
         CACHE_HIT: ${{ steps.linux-sdl-cache.outputs.cache-hit }}
       run: |
         set -euo pipefail
-        sudo apt-get update
+
+        #
+        # apt-get exits with 100 when it cannot satisfy the request, and on a
+        # hosted runner that can happen for reasons that have nothing to do
+        # with this repository: a mirror that has not synced yet, a package
+        # that was renamed, a transient "Failed to fetch". A bare exit code
+        # 100 from this step is then indistinguishable from a real packaging
+        # bug, which is why the armv7 and riscv64 rows kept failing in ~25
+        # seconds with nothing to read.
+        #
+        # Two changes make that visible and survivable:
+        #
+        #   1. APT_ARGS retries the network side instead of giving up on the
+        #      first hiccup.
+        #   2. The package list is installed in one call, but if that call
+        #      fails the packages are retried one by one so the log names the
+        #      exact package apt refuses, instead of one opaque "100".
+        #
+        APT_ARGS="-o Acquire::Retries=5 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60"
+
+        sudo apt-get $APT_ARGS update
+
         PKGS="pkg-config ${{ inputs.apt }}"
         if [ "$CACHE_HIT" != "true" ]; then
           PKGS="${PKGS} cmake ninja-build \
@@ -171,8 +203,21 @@ runs:
             libasound2-dev libpulse-dev \
             libgl-dev libgles-dev libegl-dev"
         fi
+
         # shellcheck disable=SC2086
-        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ${PKGS}
+        if ! sudo DEBIAN_FRONTEND=noninteractive apt-get $APT_ARGS install -y ${PKGS}; then
+          echo "::warning::apt-get could not install the full set; retrying one by one to name the culprit"
+          FAILED=""
+          for pkg in ${PKGS}; do
+            if ! sudo DEBIAN_FRONTEND=noninteractive apt-get $APT_ARGS install -y "$pkg"; then
+              FAILED="${FAILED} ${pkg}"
+            fi
+          done
+          if [ -n "$FAILED" ]; then
+            echo "::error::apt-get could not install:${FAILED}"
+            exit 1
+          fi
+        fi
 
     # macOS compiles SDL3 statically from source (both arm64 and x86_64 on
     # Apple Silicon runners) so Minicraft.app is completely self-contained
@@ -289,6 +334,41 @@ runs:
               "$pc" > "$SYSROOT/lib/pkgconfig/$(basename "$pc")"
           done
         done
+
+        #
+        # Sanity check the sysroot before the expensive part starts.
+        #
+        # The SDL3 configure below is a multi-minute cmake + ninja run, and
+        # when the sysroot is subtly wrong it fails deep inside a compiler
+        # error that says nothing about the real cause. Three things have to
+        # be true and all three are cheap to test:
+        #
+        #   - the cross compiler exists and can run at all;
+        #   - the multimedia headers actually landed in the sysroot;
+        #   - the rewritten pkg-config files do not still point at host
+        #     paths, which is the failure a shallow sed leaves behind when a
+        #     package ships an absolute path this script did not match.
+        #
+        # Failing here, with the list, is worth twenty minutes of decoding
+        # a linker error about the wrong architecture.
+        #
+        if ! "${TARGET_CC%% *}" --version >/dev/null 2>&1; then
+          echo "::error::Cross compiler '${TARGET_CC%% *}' is not runnable; the apt step that installs it must have failed"
+          exit 1
+        fi
+
+        if [ ! -d "$SYSROOT/include/X11" ] && [ ! -d "$SYSROOT/include/alsa" ]; then
+          echo "::error::Cross sysroot is empty (no X11 and no ALSA headers under $SYSROOT/include); the host -dev packages did not install"
+          exit 1
+        fi
+
+        STALE="$(grep -rlE '^(prefix|libdir|includedir)=/usr' "$SYSROOT/lib/pkgconfig" 2>/dev/null || true)"
+        if [ -n "$STALE" ]; then
+          echo "::error::Cross pkg-config files still point at host paths:"
+          printf '%s\n' "$STALE"
+          printf '%s\n' "$STALE" | while read -r f; do echo "--- $f"; head -20 "$f"; done
+          exit 1
+        fi
 
         # Split TARGET_CC into compiler executable + extra flags (e.g. "gcc -m32").
         read -r -a CC_ARR <<< "$TARGET_CC"

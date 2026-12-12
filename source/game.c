@@ -196,6 +196,13 @@ PUBLIC void game_set_menu_id(menu_id menu) {
     if (current_menu) {
         current_menu->init(current_menu);
     }
+
+    /*
+     * The input layer has to know a menu is up: in the first-person view the
+     * arrows otherwise keep driving the camera and the player, and the menu
+     * gets nothing. See input_set_menu_open().
+     */
+    input_set_menu_open(current_menu != null);
 }
 
 
@@ -209,6 +216,8 @@ PUBLIC void game_set_menu_obj(void* menu) {
     if (current_menu) {
         current_menu->init(current_menu);
     }
+
+    input_set_menu_open(current_menu != null);
 }
 
 

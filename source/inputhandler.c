@@ -42,6 +42,26 @@ Key shift_key;
 PRIVATE boolean firstPerson = false;
 Key toggle_key;
 
+/*
+ * Whether a menu is up, in which case the movement keys mean "move the
+ * selection" and nothing may walk the player.
+ *
+ * In the flat game this flag did not need to exist: the arrows were always
+ * routed to `up`/`down`/`left`/`right`, those are the keys the menus read,
+ * and a menu being open simply stopped Player.tick() from running. The
+ * first-person mode broke that in a way nobody noticed until a crafting
+ * table was used from the 3D view: the arrows are routed to walk_* and
+ * turn_*, which no menu reads, so up and down did nothing in every menu -
+ * and the walk that was supposed to be idle kept running, so holding the
+ * key moved the player around behind the open menu instead.
+ *
+ * Two things have to be true while a menu is up: the keys must reach the
+ * keys the menus read, and the first-person controller must not be allowed
+ * to move anybody. This flag carries the first; render3d_tick() asks
+ * input_menu_open() and does nothing for the second.
+ */
+PRIVATE boolean menuOpen = false;
+
 
 /* Java: Key.toggle(boolean pressed). Registers a press or a release, and
  * counts the press for this tick. */
@@ -69,6 +89,48 @@ PUBLIC void key_tick(Key* this) {
     } else {
         this->clicked = false;
     }
+}
+
+
+/*
+ * Which set of keys the movement keys mean this tick.
+ *
+ * Three states, not two, because the first-person view is the only one that
+ * takes the arrows away from the menus:
+ *
+ *   flat game, no menu   -> up/down/left/right   (menus agree, so it works)
+ *   flat game, menu      -> up/down/left/right   (menus read these)
+ *   first person, no menu-> walk and turn keys   (the controller reads these)
+ *   first person, menu   -> up/down/left/right   (menus read these)
+ *
+ * So the walk meaning is live only when the first-person mode is on AND no
+ * menu is up. Everything else is the flat meaning, which is also the menu
+ * meaning. That single condition is what makes a crafting table usable from
+ * the 3D view.
+ */
+PRIVATE boolean usingWalkKeys(void) {
+    return firstPerson && !menuOpen;
+}
+
+
+/*
+ * Tells the input layer a menu was opened or closed. Called from
+ * game_set_menu(), which is the one place that knows.
+ *
+ * The press and absorb counters are cleared on the way in so the key that
+ * opened the menu cannot also count as a click inside it - the same reason
+ * input_set_first_person() releases everything.
+ */
+PUBLIC void input_set_menu_open(boolean open) {
+    if (menuOpen == open) return;
+
+    menuOpen = open;
+    input_release_all();
+}
+
+
+PUBLIC boolean input_menu_open(void) {
+    return menuOpen;
 }
 
 
@@ -169,19 +231,19 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
          * its own walk when W was held.
          */
         case SDLK_UP:
-            if (firstPerson) key_toggle(&walk_forward, pressed);
+            if (usingWalkKeys()) key_toggle(&walk_forward, pressed);
             else key_toggle(&up, pressed);
             break;
         case SDLK_DOWN:
-            if (firstPerson) key_toggle(&walk_back, pressed);
+            if (usingWalkKeys()) key_toggle(&walk_back, pressed);
             else key_toggle(&down, pressed);
             break;
         case SDLK_LEFT:
-            key_toggle(firstPerson ? &turn_left : &left, pressed);
+            key_toggle(usingWalkKeys() ? &turn_left : &left, pressed);
             break;
         case SDLK_6:
         case SDLK_RIGHT:
-            key_toggle(firstPerson ? &turn_right : &right, pressed);
+            key_toggle(usingWalkKeys() ? &turn_right : &right, pressed);
             break;
         /*
          * A and D. In two dimensions these walk sideways, which is what the
@@ -194,14 +256,14 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
 #else
         case SDLK_a:
 #endif
-            key_toggle(firstPerson ? &turn_left : &left, pressed);
+            key_toggle(usingWalkKeys() ? &turn_left : &left, pressed);
             break;
 #ifdef USE_SDL3
         case SDLK_D:
 #else
         case SDLK_d:
 #endif
-            key_toggle(firstPerson ? &turn_right : &right, pressed);
+            key_toggle(usingWalkKeys() ? &turn_right : &right, pressed);
             break;
         /*
          * W and S. The vertical arrows already walk, so these are the same
@@ -212,7 +274,7 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
 #else
         case SDLK_w:
 #endif
-            if (firstPerson) key_toggle(&walk_forward, pressed);
+            if (usingWalkKeys()) key_toggle(&walk_forward, pressed);
             else key_toggle(&up, pressed);
             break;
 #ifdef USE_SDL3
@@ -220,7 +282,7 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
 #else
         case SDLK_s:
 #endif
-            if (firstPerson) key_toggle(&walk_back, pressed);
+            if (usingWalkKeys()) key_toggle(&walk_back, pressed);
             else key_toggle(&down, pressed);
             break;
         case SDLK_F7:

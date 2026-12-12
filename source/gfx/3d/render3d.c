@@ -146,6 +146,24 @@ PUBLIC int render3d_view_height(void) {
 PUBLIC void render3d_tick(void) {
     if (!render3d.active || !render3d.ready || !game_player) return;
 
+    /*
+     * A menu pauses the world, and that has to include this controller.
+     *
+     * game_tick() stops ticking the level while a menu is up, so nothing
+     * else moves - but this function is called from the main loop, outside
+     * game_tick(), and used to walk the player regardless. Holding a key
+     * with a crafting table open therefore slid the player around behind
+     * the menu while the menu itself received no input at all, because in
+     * this mode the arrows go to the walk keys and not to the keys the
+     * menus read.
+     *
+     * Both halves are fixed: input_set_menu_open() reroutes the arrows to
+     * the menu keys, and this early return stops the controller. Turning is
+     * left out too - the view should sit still while the player is reading
+     * a menu, exactly as the flat game does.
+     */
+    if (input_menu_open()) return;
+
     view3d_player_tick(game_player);
 }
 

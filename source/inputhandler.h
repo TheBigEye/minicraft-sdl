@@ -85,6 +85,20 @@ PUBLIC void input_tick(void);
 PUBLIC void input_set_first_person(boolean on);
 
 /*
+ * Tells the input layer whether a menu is up.
+ *
+ * While one is, the movement keys go to the keys the menus read
+ * (up/down/left/right) instead of driving the first-person controller, and
+ * render3d_tick() leaves the player alone. Without this, using a crafting
+ * table from the 3D view gave a menu that could not be navigated with the
+ * arrows, while the arrows walked the player around behind it.
+ */
+PUBLIC void input_set_menu_open(boolean open);
+
+/* True while a menu is up. Read by the 3D mode to stay out of the way. */
+PUBLIC boolean input_menu_open(void);
+
+/*
  * Releases all six keys and drops any unconsumed presses. C-only: called
  * when the window loses focus, because SDL never delivers the KEY_UP of a
  * key that was released in another window while this one had no focus.
