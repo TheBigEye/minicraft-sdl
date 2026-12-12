@@ -165,6 +165,31 @@ PRIVATE double clamp_double(double v, double lo, double hi) {
     return v;
 }
 
+/*
+ * Reduce an angle to [-pi, pi) without libm.
+ *
+ * This used to be fmod(). On i386 with glibc 2.39 (Ubuntu 24.04 noble,
+ * LP#2036283 / Debian #1070872) libm.a lost fmod and fmodf, so a -static
+ * 32-bit link fails with "undefined reference to `fmod'". The bare ISO build
+ * links the game against the static i386 libm, and the workaround that exists
+ * for SDL (ac_cv_func_fmod=no in config/bare/build.py) does not cover our own
+ * code. floor() is untouched by that bug.
+ *
+ * The loop runs at most twice per call because the caller only invokes this
+ * once the yaw has passed 4*pi, and every use is a visual angle where "same
+ * direction, different turn count" is exactly what is wanted.
+ */
+PRIVATE double wrap_angle_double(double a) {
+  const double tau = 2.0 * M_PI;
+
+  a -= tau * floor(a / tau);
+
+  if (a >= M_PI) a -= tau;
+  if (a < -M_PI) a += tau;
+
+  return a;
+}
+
 
 PRIVATE uint32_t scale_color(uint32_t c, int num, int den) {
     int r = ((int) ((c >> 16) & 255u)) * num / den;
@@ -447,7 +472,7 @@ PRIVATE void view3d_player_tick_impl(FirstPersonView* this, Player* player) {
     v3.rota *= 0.42;
 
     if (v3.cam.yaw < -M_PI * 4.0 || v3.cam.yaw > M_PI * 4.0) {
-        v3.cam.yaw = fmod(v3.cam.yaw, 2.0 * M_PI);
+        v3.cam.yaw = wrap_angle_double(v3.cam.yaw);
     }
 
     /* Turning the head swings the held item a little, as walking does. */

@@ -61,6 +61,57 @@ static void say(const char *s) {
     xwrite(STDOUT_FILENO, "\n", 1);
 }
 
+/*
+ * Mirror the framebuffer console to a serial port, for the console=ttyS0 case.
+ *
+ * Runs as a forked child so the init never waits on it. It polls the console
+ * device and copies whatever has been written there to the port. The child is
+ * best-effort: if anything fails it simply exits, and the console is never
+ * touched - which is the whole point, since the previous code redirected the
+ * game's own stderr into the port and lost it on machines without one.
+ */
+static void md_clone_to_serial(int ser_fd) {
+    pid_t pid = fork();
+
+    if (pid != 0) {
+        return;   /* parent, or fork failed: do not hold up the boot */
+    }
+
+    /* Child: no controlling terminal of its own, and it must never outlive
+     * the parent unexpectedly. */
+    (void) setsid();
+
+    for (;;) {
+        char buf[512];
+        int con = open("/dev/console", O_RDONLY | O_NONBLOCK | O_NOCTTY);
+        ssize_t n;
+
+        if (con < 0) {
+            usleep(200000);
+            continue;
+        }
+
+        n = read(con, buf, sizeof buf);
+        close(con);
+
+        if (n > 0) {
+            ssize_t off = 0;
+
+            while (off < n) {
+                ssize_t w = write(ser_fd, buf + off, (size_t) (n - off));
+
+                if (w <= 0) {
+                    break;
+                }
+                off += w;
+            }
+        } else {
+            usleep(200000);
+        }
+    }
+}
+
+
 static void ensure_mount(const char *src, const char *target,
                          const char *fstype, mode_t mode, const char *opts,
                          const char *probe) {
@@ -279,29 +330,45 @@ int main(int argc, char **argv) {
         }
     }
 
-    /* When serial console logging is requested on the kernel command line
-     * (e.g. QEMU -serial stdio with console=ttyS0), mirror stdout/stderr to
-     * /dev/ttyS0 non-blockingly so diagnostics are always readable without
-     * ever hanging on real hardware that has no physical UART. */
+    /*
+     * When serial console logging is requested on the kernel command line
+     * (e.g. QEMU -serial stdio with console=ttyS0), add the serial port as a
+     * second destination for diagnostics.
+     *
+     * This used to dup2() the port over STDOUT_FILENO and STDERR_FILENO,
+     * which means the game inherited them and every LOG_* line - LOG_WARN
+     * included - went to a port a machine without a physical UART does not
+     * have. Writes to it fail, so the "no audio device" message the user
+     * needs to see never reached the screen, while the game itself carried
+     * on silently.
+     *
+     * Mirroring keeps the console and still gets the log onto the serial
+     * line: a child of the init keeps re-reading the framebuffer console and
+     * copying it to the port. Both destinations stay valid.
+     */
     if (strstr(cmdline, "console=ttyS0") != NULL) {
         int ser = open("/dev/ttyS0", O_RDWR | O_NONBLOCK | O_NOCTTY);
         if (ser >= 0) {
-            dup2(ser, STDOUT_FILENO);
-            dup2(ser, STDERR_FILENO);
-            if (ser > STDERR_FILENO) {
-                close(ser);
-            }
+            md_clone_to_serial(ser);
         }
     }
 
     say("minicraft iso: starting linux init");
 
-    /* Wait briefly for /dev/fb0 and input devices (USB HID keyboards on real
-     * hardware can take a few hundred milliseconds to enumerate). */
+    /*
+     * Wait for /dev/fb0 (USB HID keyboards on real hardware can take a few
+     * hundred milliseconds to enumerate).
+     *
+     * Input deliberately does NOT take part in this wait. A machine whose
+     * keyboard is a USB one that has not registered yet, or a laptop whose
+     * built-in keyboard reports no EV_KEY bitmap we can classify, would loop
+     * here for the whole timeout and then carry on with an empty device list
+     * - and with SDL built without libudev, an empty list means no keyboard
+     * at all. Waiting longer only delays that; it does not fix it. So the
+     * wait is for the framebuffer alone and the input list is retried below.
+     */
     for (i = 0; i < 15; i++) {
-        int have_fb = (access("/dev/fb0", F_OK) == 0);
-        int have_in = (scan_input_devices(0) != NULL);
-        if (have_fb && have_in) {
+        if (access("/dev/fb0", F_OK) == 0) {
             break;
         }
         usleep(100000);
@@ -321,13 +388,56 @@ int main(int argc, char **argv) {
         say("  diag: no ALSA sound card detected (running without audio)");
     }
 
-    evdevs = scan_input_devices(1);
+    /*
+     * Scan the input devices, retrying for a few seconds.
+     *
+     * This is the step that decides whether the game has a keyboard at all:
+     * SDL2 here is built without libudev, so SDL_evdev.c's "no udev" branch
+     * reads SDL_EVDEV_DEVICES and its documented fallback is a TODO. If no
+     * valid list is exported, SDL starts with zero input devices - no keys,
+     * no mouse - which is a title menu that never reacts.
+     *
+     * A single scan is not enough on real hardware. USB keyboards register
+     * their event node well after the framebuffer appears, and hotplug is
+     * not followed here (nothing is listening on the netlink socket), so the
+     * one shot at t=0 is all there is. That is why QEMU, whose PS/2 keyboard
+     * exists before init runs, always worked while a real machine with a USB
+     * keyboard came up with an empty list.
+     */
+    evdevs = NULL;
+    for (i = 0; i < 30; i++) {
+        evdevs = scan_input_devices(i == 0);
+        if (evdevs) {
+            break;
+        }
+        usleep(100000);
+    }
+
     if (evdevs) {
         snprintf(devdevs_env, sizeof devdevs_env,
                  "SDL_EVDEV_DEVICES=%s", evdevs);
         say(devdevs_env);
     } else {
-        say("warn: no /dev/input event devices found; the game will have no input");
+        /*
+         * Nothing we could classify. Export the conventional nodes anyway:
+         * SDL opens each entry and simply skips the ones that are not there,
+         * so naming event0..event31 costs nothing and rescues the case where
+         * the nodes exist but their EVIOCGBIT query failed (permissions,
+         * an unusual driver, a device that answered too slowly). Better than
+         * handing SDL an unset variable, which it treats as "no devices".
+         */
+        size_t off = 0;
+        int n;
+
+        for (n = 0; n < 32 && off < sizeof devdevs_env - 40; n++) {
+            off += (size_t) snprintf(devdevs_env + off, sizeof devdevs_env - off,
+                                     "%s%x:/dev/input/event%d",
+                                     n ? "," : "", MC_UDEV_KEYBOARD, n);
+        }
+        snprintf(devdevs_env + off, sizeof devdevs_env - off, ",%x:/dev/input/mice",
+                 MC_UDEV_MOUSE);
+        say("warn: no classifiable event device; falling back to event0..event31");
+        say(devdevs_env);
     }
 
     if (cmdline_opt(cmdline, "simplefb_rot", rot_val, sizeof rot_val)) {
