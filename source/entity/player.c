@@ -10,6 +10,7 @@
 #include <stdlib.h>
 
 #include "../game.h"
+#include "../gfx/3d/render3d.h"
 #include "../gfx/color.h"
 #include "../inputhandler.h"
 #include "../item/furniture_item.h"
@@ -302,7 +303,21 @@ PUBLIC void player_tick(Player* this) {
     }
 
     if (this->staminaRechargeDelay % 2 == 0) {
+        /*
+         * In the first-person mode the walk is driven by the 3D controller,
+         * not by xa/ya: the flat game's arrow keys mean nothing while the
+         * camera is in charge, and the controller has already read this same
+         * gate so the two gaits stay at the flat speed.
+         *
+         * This call is skipped rather than passed zero. mob_move(0, 0) still
+         * advances swimTimer, and advancing it a second time per tick made
+         * the controller's own mob_move() always land on the wrong half of
+         * the swim cadence - every stroke went through and water was crossed
+         * at twice the flat speed.
+         */
+        if (!render3d_active()) {
         mob_move(&this->mob, xa, ya);
+        }
     }
 
     if (attack.clicked) {

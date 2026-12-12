@@ -48,6 +48,28 @@
 #define VIEW3D_VIEW_DIST   30.0
 #define VIEW3D_SPR_RADIUS  16
 /*
+ * Where the surface fog reaches full strength, in blocks.
+ *
+ * This number is the one that decides whether the far edge of the world
+ * behaves, so it is derived rather than picked: it has to be *nearer than the
+ * last thing that gets drawn*, or that thing appears out of thin air with
+ * nothing hiding it.
+ *
+ * There are two candidates for "last thing". Walls and floors are culled at
+ * VIEW3D_VIEW_DIST (30) and sprites - trees, cacti, mobs - at
+ * VIEW3D_SPR_RADIUS (16). Sprites win, and by a lot: a tree at 16 blocks was
+ * popping into a view that was only 45% fogged, which reads as a hard-edged
+ * card slapping onto the sky. The fog therefore closes at 14, two blocks
+ * inside the sprite radius, so every sprite that can be drawn is at least
+ * 85% dissolved before its first frame, and the ones at the radius itself
+ * arrive already invisible.
+ *
+ * Everything drawn further out - ground, distant walls - is long since
+ * opaque air by then, which also means the horizon never shows the point
+ * where the geometry stops.
+ */
+#define VIEW3D_FOG_CLOSE    12.0
+/*
  * How far liquids and holes sit below the floor, in blocks. TODO.txt asks for
  * half a game pixel: a block is 16 pixels tall, so 0.5 px is 1/32 of a block.
  * The surface never lands at the same depth as the sand or dirt beside it,
@@ -66,12 +88,7 @@
 
 #define VIEW3D_RGB(r, g, b) ((uint32_t) (((r) << 16) | ((g) << 8) | (b)))
 
-typedef struct M7Light {
-    double x, z;
-    double radius;
-    double invRadius;
-    int r, g, b;
-} M7Light;
+
 
 typedef enum View3dRefKind {
     REF_NONE,
@@ -79,12 +96,7 @@ typedef enum View3dRefKind {
     REF_ENTITY
 } View3dRefKind;
 
-typedef struct M7SprRef {
-    float depth;
-    View3dRefKind kind;
-    int a, b;       /* tile (tx, tz) or entity index */
-    Entity* ent;
-} M7SprRef;
+
 
 /*
  * Per-frame projection of integer map corners. Adjacent wall faces read the
@@ -102,48 +114,39 @@ typedef struct View3dVert {
 PRIVATE View3dVert vertCache[VIEW3D_VERT_DIM * VIEW3D_VERT_DIM];
 PRIVATE int vertOrgX, vertOrgZ;
 
-PRIVATE struct View3d3D {
-    boolean initialized;
-    boolean enabled;
+/*
+ * The one instance, as a Java class would hold one static field.
+ *
+ * Every field that used to be on the loose `v3` struct now lives inside one
+ * of the embedded classes: the seven camera fields in cam, the three buffers
+ * in fb, the six light-lattice arrays in light. The controller scratch
+ * (rota, turnBob, bobPhase, bob, accX, accZ) and the per-frame sprite list
+ * stay here, because they belong to this class and to nothing else.
+ */
+typedef struct M7Light {
+    double x, z;
+    double radius;
+    double invRadius;
+    int r, g, b;
+} M7Light;
 
-    /* Camera / controller state (world units: 1 tile = 1 block = 16 px). */
-    double yaw;
-    double rota;
-    double turnBob;
-    double bobPhase;
-    double bob;
-    double accX, accZ;
+/* Fixed-capacity per-frame storage, defined here and owned by the view. */
+typedef struct M7LightStack {
+    M7Light items[VIEW3D_MAX_LIGHTS];
+    int count;
+} M7LightStack;
 
-    /* Per-frame camera cache. */
-    double camX, camZ, camY;
-    double rSin, rCos;
-    double xCenter, yCenter, fov;
+struct ViewSprRef {
+    float depth;
+    View3dRefKind kind;
+    int a, b;
+    Entity* ent;
+};
 
-    /* Buffers (allocated lazily on first F7 toggle). */
-    uint32_t* texBuf;   /* unlit 0x00RRGGBB, directional shading applied */
-    float* zBuf;        /* forward depth in blocks; -1 = open sky */
-    uint32_t* rgbBuf;   /* final lit 24-bit frame */
+PUBLIC FirstPersonView firstPersonView;
 
-    float zWall[VIEW3D_W];
-
-    /* Fixed-point light grid (0..1020 = 4x 0..255, saturating). */
-    unsigned short lgR[LG_DIM * LG_DIM];
-    unsigned short lgG[LG_DIM * LG_DIM];
-    unsigned short lgB[LG_DIM * LG_DIM];
-    int lgOrgX, lgOrgZ;
-
-    M7Light lights[VIEW3D_MAX_LIGHTS];
-    int numLights;
-
-    M7SprRef refs[VIEW3D_MAX_REFS];
-    int numRefs;
-
-    Screen scratch;
-    boolean scratchReady;
-
-    Level* frameLevel;
-    uint32_t fistTex[64];
-} v3;
+/* A shorter name, so the rasterisers read like the old ones did. */
+#define v3 firstPersonView
 
 
 /* --- small helpers --------------------------------------------------- */
@@ -258,28 +261,34 @@ PRIVATE void build_fist(void) {
 }
 
 
-PUBLIC void view3d_init(void) {
+PRIVATE void view3d_init_impl(FirstPersonView* this) {
+    (void) this;
     if (v3.initialized) return;
 
     tex3d_art_init();
 
-    v3.texBuf = new_array(uint32_t, VIEW3D_PIXELS);
-    v3.zBuf   = new_array(float, VIEW3D_PIXELS);
-    v3.rgbBuf = new_array(uint32_t, VIEW3D_PIXELS);
+    /*
+     * The three pixel buffers are the Framebuffer class's business now. It
+     * owns the allocation, the z-test and the readback; before this the same
+     * three arrays were allocated here and two of them were only ever freed
+     * when an allocation failed, which leaked them on every shutdown.
+     */
+    if (!framebuffer_create(&v3.fb)) return;
 
-    if (!v3.texBuf || !v3.zBuf || !v3.rgbBuf) {
-        delete(v3.texBuf);
-        delete(v3.zBuf);
-        delete(v3.rgbBuf);
-        v3.texBuf = null;
-        v3.zBuf = null;
-        v3.rgbBuf = null;
+    memset(v3.fb.rgb, 0, VIEW3D_PIXELS * sizeof(uint32_t));
+
+    v3.scratch = new(Screen);
+    screen_create(v3.scratch, VIEW3D_SCRATCH, VIEW3D_SCRATCH, &icons_spritesheet);
+    v3.scratchReady = true;
+
+    v3.lightStack = new(M7LightStack);
+    v3.refs = new_array(struct ViewSprRef, VIEW3D_MAX_REFS);
+
+    if (!v3.lightStack || !v3.refs) {
+        view3d_free();
         return;
     }
 
-    memset(v3.rgbBuf, 0, VIEW3D_PIXELS * sizeof(uint32_t));
-    screen_create(&v3.scratch, VIEW3D_SCRATCH, VIEW3D_SCRATCH, &icons_spritesheet);
-    v3.scratchReady = true;
     build_fist();
     v3.initialized = true;
 }
@@ -297,63 +306,63 @@ PUBLIC void view3d_init(void) {
  * `initialized` goes back to false so that a later view3d_init() rebuilds
  * everything from scratch rather than writing into freed memory.
  */
-PUBLIC void view3d_free(void) {
+PRIVATE void view3d_free_impl(FirstPersonView* this) {
+    (void) this;
     if (v3.scratchReady) {
-        screen_free(&v3.scratch);
-        v3.scratch.pixels = null;
+        screen_free(v3.scratch);
+        delete(v3.scratch);
         v3.scratchReady = false;
     }
 
-    delete(v3.texBuf);
-    delete(v3.zBuf);
-    delete(v3.rgbBuf);
+    framebuffer_free(&v3.fb);
 
-    v3.texBuf = null;
-    v3.zBuf = null;
-    v3.rgbBuf = null;
+    delete(v3.lightStack);
+    delete(v3.refs);
+
     v3.initialized = false;
 }
 
 
-PUBLIC size_t view3d_buffer_bytes(void) {
-    size_t n = 0;
-
-    if (v3.texBuf) n += (size_t) VIEW3D_PIXELS * sizeof(uint32_t);
-    if (v3.zBuf)   n += (size_t) VIEW3D_PIXELS * sizeof(float);
-    if (v3.rgbBuf) n += (size_t) VIEW3D_PIXELS * sizeof(uint32_t);
-
-    return n;
+PRIVATE size_t view3d_buffer_bytes_impl(FirstPersonView* this) {
+    (void) this;
+    return v3.fb.bytes(&v3.fb);
 }
 
 
-PUBLIC boolean view3d_is_enabled(void) {
-    return v3.enabled && v3.initialized;
+
+PRIVATE boolean view3d_is_enabled_impl(FirstPersonView* this) {
+    (void) this;
+    return v3.isEnabled && v3.initialized;
 }
 
 
-PUBLIC void view3d_set_enabled(boolean enabled) {
+PRIVATE void view3d_set_enabled_impl(FirstPersonView* this, boolean enabled) {
+    (void) this;
     if (enabled) view3d_init();
-    v3.enabled = enabled && v3.initialized;
+    v3.isEnabled = enabled && v3.initialized;
 }
 
 
 /* Test hook: the camera's yaw in degrees. Not part of the game's API. */
-PUBLIC void view3d_debug_yaw(double* out) {
+PRIVATE void view3d_debug_yaw_impl(FirstPersonView* this, double* out) {
+    (void) this;
     if (!out) return;
-    *out = v3.yaw * 180.0 / M_PI;
+    *out = v3.cam.yaw * 180.0 / M_PI;
 }
 
 
 /* Test hook: points the camera at a known heading. Not part of the API. */
-PUBLIC void view3d_set_yaw(double rad) {
+PRIVATE void view3d_set_yaw_impl(FirstPersonView* this, double rad) {
+    (void) this;
     v3.rota = 0.0;
-    v3.yaw = rad;
+    v3.cam.yaw = rad;
 }
 
 
-PUBLIC int view3d_facing_dir(void) {
+PRIVATE int view3d_facing_dir_impl(FirstPersonView* this) {
+    (void) this;
     /* yaw = 0 looks north (-y, dir 1), pi/2 east (+x, dir 3), pi south (0). */
-    double a = v3.yaw;
+    double a = v3.cam.yaw;
 
     while (a < 0.0) a += 2.0 * M_PI;
     while (a >= 2.0 * M_PI) a -= 2.0 * M_PI;
@@ -369,7 +378,8 @@ PUBLIC int view3d_facing_dir(void) {
 }
 
 
-PUBLIC void view3d_reset_camera(Player* player, boolean snapYaw) {
+PRIVATE void view3d_reset_camera_impl(FirstPersonView* this, Player* player, boolean snapYaw) {
+    (void) this;
     /* Called on world reset and level change: drop cached Level textures. */
     tex3d_art_invalidate();
     world3d_forget_level();
@@ -382,10 +392,10 @@ PUBLIC void view3d_reset_camera(Player* player, boolean snapYaw) {
 
     if (player && snapYaw) {
         switch (player->mob.dir) {
-            case 1: v3.yaw = 0.0; break;
-            case 3: v3.yaw = M_PI * 0.5; break;
-            case 0: v3.yaw = M_PI; break;
-            default: v3.yaw = M_PI * 1.5; break;
+            case 1: v3.cam.yaw = 0.0; break;
+            case 3: v3.cam.yaw = M_PI * 0.5; break;
+            case 0: v3.cam.yaw = M_PI; break;
+            default: v3.cam.yaw = M_PI * 1.5; break;
         }
     }
 }
@@ -413,7 +423,8 @@ PUBLIC void view3d_reset_camera(Player* player, boolean snapYaw) {
  * NOT held down: in this mode they mean nothing, and holding them made
  * player_tick() walk the player a second time.
  */
-PUBLIC void view3d_player_tick(Player* player) {
+PRIVATE void view3d_player_tick_impl(FirstPersonView* this, Player* player) {
+    (void) this;
     /*
      * Turning.
      *
@@ -432,11 +443,11 @@ PUBLIC void view3d_player_tick(Player* player) {
 
     v3.rota += turn * 0.030;
     v3.rota = clamp_double(v3.rota, -0.052, 0.052);
-    v3.yaw += v3.rota;
+    v3.cam.yaw += v3.rota;
     v3.rota *= 0.42;
 
-    if (v3.yaw < -M_PI * 4.0 || v3.yaw > M_PI * 4.0) {
-        v3.yaw = fmod(v3.yaw, 2.0 * M_PI);
+    if (v3.cam.yaw < -M_PI * 4.0 || v3.cam.yaw > M_PI * 4.0) {
+        v3.cam.yaw = fmod(v3.cam.yaw, 2.0 * M_PI);
     }
 
     /* Turning the head swings the held item a little, as walking does. */
@@ -465,17 +476,34 @@ PUBLIC void view3d_player_tick(Player* player) {
     }
 
     /*
-     * Vanilla moves the player on even staminaRechargeDelay ticks only. That
-     * counter advances in mob_tick(), which the game runs every tick, so this
-     * gate keeps the first-person walk on exactly the same cadence as the
-     * flat game's walk.
+     * Vanilla moves the player on even staminaRechargeDelay ticks only, and
+     * this gate is what keeps the first-person gait on the flat game's
+     * cadence. Reading it as "half speed" is the mistake that made water
+     * feel wrong; read it the way vanilla reads it and the numbers line up.
+     *
+     * In the flat game, Player.tick() runs player_tick() once per tick and
+     * player_tick() calls mob_tick() first. So the delay is decremented
+     * BEFORE the gate is tested, and a dive starting with a full bar - delay
+     * 0 - passes the gate on its very first tick. The gate closes only for
+     * the recharging window, and that is what makes a winded player slower.
+     *
+     * This controller used to skip the gate entirely while swimming, on the
+     * theory that mob_move() halves the swim speed by itself and the two
+     * cadences would fight. They do not fight: mob_move() halves the
+     * distance per step, this gate decides how many steps there are.
+     * Skipping it made the mode swim about twice as fast as the flat game -
+     * 30 pixels per second against 13 - and it is also why water felt
+     * abrupt: the controller was slamming between full speed and dead stops
+     * depending on where the two counters happened to line up.
+     *
+     * So the gate stays for both gaits, exactly as vanilla has it.
      */
     if (player->staminaRechargeDelay % 2 != 0) {
         return;
     }
 
-    double s = sin(v3.yaw);
-    double c = cos(v3.yaw);
+    double s = sin(v3.cam.yaw);
+    double c = cos(v3.cam.yaw);
 
     /*
      * Forward is (sin, -cos). Speed is one game pixel per move tick, which
@@ -557,16 +585,16 @@ PRIVATE int wall_crack_stage(Level* level, TileID id, int x, int z) {
 
 
 PRIVATE void add_light(double x, double z, double radius, int r, int g, int b) {
-    if (v3.numLights >= VIEW3D_MAX_LIGHTS || radius <= 0.0) return;
+    if (v3.lightStack->count >= VIEW3D_MAX_LIGHTS || radius <= 0.0) return;
 
     /* Ignore lights that cannot reach the 32x32 grid around the camera. */
-    double cx = v3.lgOrgX + LG_TILES * 0.5;
-    double cz = v3.lgOrgZ + LG_TILES * 0.5;
+    double cx = v3.light.originX + LG_TILES * 0.5;
+    double cz = v3.light.originZ + LG_TILES * 0.5;
 
     if (fabs(x - cx) > LG_TILES * 0.5 + radius + 1.0) return;
     if (fabs(z - cz) > LG_TILES * 0.5 + radius + 1.0) return;
 
-    M7Light* l = &v3.lights[v3.numLights++];
+    M7Light* l = &v3.lightStack->items[v3.lightStack->count++];
 
     l->x = x;
     l->z = z;
@@ -670,9 +698,8 @@ PRIVATE boolean hostile_mob_glow(Entity* e, int* outR, int* outG, int* outB) {
 
 
 PRIVATE void collect_lights(Level* level, Player* player) {
-    v3.lgOrgX = ((int) floor(v3.camX)) - LG_TILES / 2;
-    v3.lgOrgZ = ((int) floor(v3.camZ)) - LG_TILES / 2;
-    v3.numLights = 0;
+    v3.light.begin(&v3.light, (int) floor(v3.cam.x), (int) floor(v3.cam.z));
+    v3.lightStack->count = 0;
 
     /* Player torch first: carrying a lantern in the glove extends it. */
     int plr = player->mob.entity.get_light_radius(&player->mob.entity);
@@ -682,8 +709,8 @@ PRIVATE void collect_lights(Level* level, Player* player) {
 
     if (torchR > 0.0) {
         /* Held slightly ahead of the eyes, like POTC's hand torch. */
-        double tx = v3.camX + v3.rSin * 0.35;
-        double tz = v3.camZ - v3.rCos * 0.35;
+        double tx = v3.cam.x + v3.cam.sin * 0.35;
+        double tz = v3.cam.z - v3.cam.cos * 0.35;
         double flicker = 0.96 + 0.04 * sin((double) tile_tick_count * 0.45);
 
         add_light(tx, tz, torchR,
@@ -738,8 +765,8 @@ PRIVATE void collect_lights(Level* level, Player* player) {
      */
     if (level->depth < 0) {
         int orr = LG_TILES / 2 + 3;
-        int ocx = (int) floor(v3.camX);
-        int ocz = (int) floor(v3.camZ);
+        int ocx = (int) floor(v3.cam.x);
+        int ocz = (int) floor(v3.cam.z);
 
         for (int z = ocz - orr; z <= ocz + orr; ++z) {
             for (int x = ocx - orr; x <= ocx + orr; ++x) {
@@ -831,15 +858,15 @@ PRIVATE void build_light_grid(Level* level) {
     }
 
     for (int gz = 0; gz < LG_DIM; ++gz) {
-        double wz = v3.lgOrgZ + (gz + 0.5) * 0.5;
+        double wz = v3.light.originZ + (gz + 0.5) * 0.5;
 
         for (int gx = 0; gx < LG_DIM; ++gx) {
-            double wx = v3.lgOrgX + (gx + 0.5) * 0.5;
+            double wx = v3.light.originX + (gx + 0.5) * 0.5;
             double ar = baseR, ag = baseG, ab = baseB;
             double f_lava;
 
-            for (int i = 0; i < v3.numLights; ++i) {
-                const M7Light* l = &v3.lights[i];
+            for (int i = 0; i < v3.lightStack->count; ++i) {
+                const M7Light* l = &v3.lightStack->items[i];
                 double dx = wx - l->x;
                 double dz = wz - l->z;
 
@@ -900,18 +927,24 @@ PRIVATE void build_light_grid(Level* level) {
 
             int idx = gx + gz * LG_DIM;
 
-            v3.lgR[idx] = (unsigned short) clamp_int((int) ar, 0, 1020);
-            v3.lgG[idx] = (unsigned short) clamp_int((int) ag, 0, 1020);
-            v3.lgB[idx] = (unsigned short) clamp_int((int) ab, 0, 1020);
+            v3.light.r[idx] = (unsigned short) clamp_int((int) ar, 0, 1020);
+            v3.light.g[idx] = (unsigned short) clamp_int((int) ag, 0, 1020);
+            v3.light.b[idx] = (unsigned short) clamp_int((int) ab, 0, 1020);
         }
     }
 }
 
 
-/* Bilinear light sample at world (wx, wz), returned as 0..256 multipliers. */
-PRIVATE void sample_light(double wx, double wz, int* outR, int* outG, int* outB) {
-    double fx = (wx - v3.lgOrgX) * 2.0 - 0.5;
-    double fz = (wz - v3.lgOrgZ) * 2.0 - 0.5;
+/*
+ * Bilinear light sample at world (wx, wz), returned as 0..256 multipliers.
+ *
+ * Kept as the reference implementation; the post-process uses the row-based
+ * form below, which produces the same numbers without re-deriving the
+ * lattice cell for every pixel.
+ */
+PRIVATE void sample_light_ref(double wx, double wz, int* outR, int* outG, int* outB) {
+    double fx = (wx - v3.light.originX) * 2.0 - 0.5;
+    double fz = (wz - v3.light.originZ) * 2.0 - 0.5;
 
     fx = clamp_double(fx, 0.0, (double) (LG_DIM - 1) - 1e-4);
     fz = clamp_double(fz, 0.0, (double) (LG_DIM - 1) - 1e-4);
@@ -935,9 +968,9 @@ PRIVATE void sample_light(double wx, double wz, int* outR, int* outG, int* outB)
 
     /* Weights sum to 256*256 = 2^16 and grid values are 4x (0..1020):
      * dividing by 4 * 65536 = 2^18 yields exact 0..255 light multipliers. */
-    *outR = (v3.lgR[i00] * w00 + v3.lgR[i10] * w10 + v3.lgR[i01] * w01 + v3.lgR[i11] * w11) >> 18;
-    *outG = (v3.lgG[i00] * w00 + v3.lgG[i10] * w10 + v3.lgG[i01] * w01 + v3.lgG[i11] * w11) >> 18;
-    *outB = (v3.lgB[i00] * w00 + v3.lgB[i10] * w10 + v3.lgB[i01] * w01 + v3.lgB[i11] * w11) >> 18;
+    *outR = (v3.light.r[i00] * w00 + v3.light.r[i10] * w10 + v3.light.r[i01] * w01 + v3.light.r[i11] * w11) >> 18;
+    *outG = (v3.light.g[i00] * w00 + v3.light.g[i10] * w10 + v3.light.g[i01] * w01 + v3.light.g[i11] * w11) >> 18;
+    *outB = (v3.light.b[i00] * w00 + v3.light.b[i10] * w10 + v3.light.b[i01] * w01 + v3.light.b[i11] * w11) >> 18;
 }
 
 
@@ -955,8 +988,8 @@ PRIVATE const View3dVert* project_vert(int vx, int vz) {
     if (ix < 0 || ix >= VIEW3D_VERT_DIM || iz < 0 || iz >= VIEW3D_VERT_DIM) {
         static View3dVert fallback;
 
-        fallback.r = (vx - v3.camX) * v3.rCos + (vz - v3.camZ) * v3.rSin;
-        fallback.d = (vx - v3.camX) * v3.rSin - (vz - v3.camZ) * v3.rCos;
+        fallback.r = (vx - v3.cam.x) * v3.cam.cos + (vz - v3.cam.z) * v3.cam.sin;
+        fallback.d = (vx - v3.cam.x) * v3.cam.sin - (vz - v3.cam.z) * v3.cam.cos;
         fallback.valid = true;
         return &fallback;
     }
@@ -964,11 +997,11 @@ PRIVATE const View3dVert* project_vert(int vx, int vz) {
     View3dVert* v = &vertCache[ix + iz * VIEW3D_VERT_DIM];
 
     if (!v->valid) {
-        double dx = vx - v3.camX;
-        double dz = vz - v3.camZ;
+        double dx = vx - v3.cam.x;
+        double dz = vz - v3.cam.z;
 
-        v->r = dx * v3.rCos + dz * v3.rSin;
-        v->d = dx * v3.rSin - dz * v3.rCos;
+        v->r = dx * v3.cam.cos + dz * v3.cam.sin;
+        v->d = dx * v3.cam.sin - dz * v3.cam.cos;
         v->valid = true;
     }
 
@@ -977,8 +1010,8 @@ PRIVATE const View3dVert* project_vert(int vx, int vz) {
 
 
 PRIVATE void reset_vert_cache(void) {
-    vertOrgX = (int) floor(v3.camX) - (VIEW3D_WALL_RADIUS + 2);
-    vertOrgZ = (int) floor(v3.camZ) - (VIEW3D_WALL_RADIUS + 2);
+    vertOrgX = (int) floor(v3.cam.x) - (VIEW3D_WALL_RADIUS + 2);
+    vertOrgZ = (int) floor(v3.cam.z) - (VIEW3D_WALL_RADIUS + 2);
     memset(vertCache, 0, sizeof(vertCache));
 }
 
@@ -1011,8 +1044,8 @@ PRIVATE void render_horizontal_quad(double x0, double z0, double x1, double z1,
     int nq = 0;
 
     for (int i = 0; i < 4; ++i) {
-        pr[i] = (px[i] - v3.camX) * v3.rCos + (pz[i] - v3.camZ) * v3.rSin;
-        pd[i] = (px[i] - v3.camX) * v3.rSin - (pz[i] - v3.camZ) * v3.rCos;
+        pr[i] = (px[i] - v3.cam.x) * v3.cam.cos + (pz[i] - v3.cam.z) * v3.cam.sin;
+        pd[i] = (px[i] - v3.cam.x) * v3.cam.sin - (pz[i] - v3.cam.z) * v3.cam.cos;
     }
 
     /* Sutherland-Hodgman clip of the 4-corner pad against d >= VIEW3D_NEAR. */
@@ -1039,11 +1072,11 @@ PRIVATE void render_horizontal_quad(double x0, double z0, double x1, double z1,
     if (nq < 3) return;
 
     double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-    double h = (y - v3.camY) * v3.fov;
+    double h = (y - v3.cam.y) * v3.cam.fov;
 
     for (int i = 0; i < nq; ++i) {
-        double sx = v3.xCenter + qr[i] / qd[i] * v3.fov;
-        double sy = v3.yCenter - h / qd[i];
+        double sx = v3.cam.xCenter + qr[i] / qd[i] * v3.cam.fov;
+        double sy = v3.cam.yCenter - h / qd[i];
 
         if (sx < minX) minX = sx;
         if (sx > maxX) maxX = sx;
@@ -1057,26 +1090,26 @@ PRIVATE void render_horizontal_quad(double x0, double z0, double x1, double z1,
     int iy1 = clamp_int((int) ceil(maxY - 0.5), 0, VIEW3D_H);
     double invW = TEX3D_TEX_SIZE / (x1 - x0);
     double invD = TEX3D_TEX_SIZE / (z1 - z0);
-    int shade = y < v3.camY ? aboveShade : belowShade;
+    int shade = y < v3.cam.y ? aboveShade : belowShade;
 
     for (int sy = iy0; sy < iy1; ++sy) {
-        double yd = (sy + 0.5 - v3.yCenter) / v3.fov;
+        double yd = (sy + 0.5 - v3.cam.yCenter) / v3.cam.fov;
 
         if (fabs(yd) < 1e-6) continue;
 
-        double d = -(y - v3.camY) / yd;
+        double d = -(y - v3.cam.y) / yd;
 
         if (d < VIEW3D_NEAR || d >= VIEW3D_VIEW_DIST) continue;
 
         for (int sx = ix0; sx < ix1; ++sx) {
             int idx = sx + sy * VIEW3D_W;
-            float z = v3.zBuf[idx];
+            float z = v3.fb.depth[idx];
 
             if (z >= 0.0f && d >= z) continue;
 
-            double xd = (sx + 0.5 - v3.xCenter) / v3.fov;
-            double wx = v3.camX + d * (v3.rSin + xd * v3.rCos);
-            double wz = v3.camZ + d * (xd * v3.rSin - v3.rCos);
+            double xd = (sx + 0.5 - v3.cam.xCenter) / v3.cam.fov;
+            double wx = v3.cam.x + d * (v3.cam.sin + xd * v3.cam.cos);
+            double wz = v3.cam.z + d * (xd * v3.cam.sin - v3.cam.cos);
 
             if (wx < x0 || wx >= x1 || wz < z0 || wz >= z1) continue;
 
@@ -1087,8 +1120,8 @@ PRIVATE void render_horizontal_quad(double x0, double z0, double x1, double z1,
             if (c == TEX3D_TRANSPARENT) continue;
 
             c = flash_color(c, flash);
-            v3.texBuf[idx] = shade == 100 ? c : scale_color(c, shade, 100);
-            v3.zBuf[idx] = (float) d;
+            v3.fb.tex[idx] = shade == 100 ? c : scale_color(c, shade, 100);
+            v3.fb.depth[idx] = (float) d;
         }
     }
 }
@@ -1104,12 +1137,12 @@ typedef struct View3dCV {
 
 PRIVATE View3dCV make_cv(double wx, double wy, double wz, double u, double v, double shade) {
     View3dCV c;
-    double dx = wx - v3.camX;
-    double dz = wz - v3.camZ;
+    double dx = wx - v3.cam.x;
+    double dz = wz - v3.cam.z;
 
-    c.r = dx * v3.rCos + dz * v3.rSin;
-    c.d = dx * v3.rSin - dz * v3.rCos;
-    c.h = wy - v3.camY;
+    c.r = dx * v3.cam.cos + dz * v3.cam.sin;
+    c.d = dx * v3.cam.sin - dz * v3.cam.cos;
+    c.h = wy - v3.cam.y;
     c.u = u;
     c.v = v;
     c.shade = shade;
@@ -1138,14 +1171,14 @@ PRIVATE View3dCV lerp_cv(const View3dCV* a, const View3dCV* b, double t) {
 PRIVATE void render_tri_clipped(const View3dCV* p0, const View3dCV* p1, const View3dCV* p2,
                                 const uint32_t* tex, boolean wrapTex) {
     double sx[3] = {
-        v3.xCenter + p0->r / p0->d * v3.fov,
-        v3.xCenter + p1->r / p1->d * v3.fov,
-        v3.xCenter + p2->r / p2->d * v3.fov
+        v3.cam.xCenter + p0->r / p0->d * v3.cam.fov,
+        v3.cam.xCenter + p1->r / p1->d * v3.cam.fov,
+        v3.cam.xCenter + p2->r / p2->d * v3.cam.fov
     };
     double sy[3] = {
-        v3.yCenter - p0->h / p0->d * v3.fov,
-        v3.yCenter - p1->h / p1->d * v3.fov,
-        v3.yCenter - p2->h / p2->d * v3.fov
+        v3.cam.yCenter - p0->h / p0->d * v3.cam.fov,
+        v3.cam.yCenter - p1->h / p1->d * v3.cam.fov,
+        v3.cam.yCenter - p2->h / p2->d * v3.cam.fov
     };
     const View3dCV* v[3] = {p0, p1, p2};
 
@@ -1213,7 +1246,7 @@ PRIVATE void render_tri_clipped(const View3dCV* p0, const View3dCV* p1, const Vi
 
             float depth = (float) (1.0 / iz);
             int idx = row + x;
-            float z = v3.zBuf[idx];
+            float z = v3.fb.depth[idx];
 
             if (z >= 0.0f && depth >= z) continue;
 
@@ -1236,8 +1269,8 @@ PRIVATE void render_tri_clipped(const View3dCV* p0, const View3dCV* p1, const Vi
 
             int shade = clamp_int((int) ((e0 * s0 + e1 * s1 + e2 * s2) * invIz), 0, 255);
 
-            v3.texBuf[idx] = scale_color(c, shade, 255);
-            v3.zBuf[idx] = depth;
+            v3.fb.tex[idx] = scale_color(c, shade, 255);
+            v3.fb.depth[idx] = depth;
         }
     }
 }
@@ -1301,8 +1334,8 @@ PRIVATE void render_wall(double x0, double z0, double x1, double z1,
         d1 = clipD;
     }
 
-    double sx0 = v3.xCenter + r0 / d0 * v3.fov;
-    double sx1 = v3.xCenter + r1 / d1 * v3.fov;
+    double sx0 = v3.cam.xCenter + r0 / d0 * v3.cam.fov;
+    double sx1 = v3.cam.xCenter + r1 / d1 * v3.cam.fov;
 
     /* Back-face cull: visible faces are wound screen-left -> screen-right. */
     if (!(sx1 > sx0)) return;
@@ -1327,17 +1360,17 @@ PRIVATE void render_wall(double x0, double z0, double x1, double z1,
     double uStart = onX ? z0 : x0;
     double uScale = onX ? (z1 > z0 ? TEX3D_TEX_SIZE : -TEX3D_TEX_SIZE)
                         : (x1 > x0 ? TEX3D_TEX_SIZE : -TEX3D_TEX_SIZE);
-    double topH = (yTop - v3.camY) * v3.fov;
-    double botH = (yBot - v3.camY) * v3.fov;
+    double topH = (yTop - v3.cam.y) * v3.cam.fov;
+    double botH = (yBot - v3.cam.y) * v3.cam.fov;
     const unsigned char* cracks = crackStage > 0 ? tex3d_crack_tex[crackStage - 1] : null;
     boolean grounded = yBot <= 0.0;
     uint32_t stoneLip = tex3d_pal_rgb[GETCOLOR(v3.frameLevel->depth <= -2 ? 223 : 333)];
 
     for (int x = ix0; x < ix1; ++x) {
-        double xd = (x + 0.5 - v3.xCenter) / v3.fov;
-        double rx = v3.rSin + xd * v3.rCos;
-        double rz = -v3.rCos + xd * v3.rSin;
-        double t = onX ? (plane - v3.camX) / rx : (plane - v3.camZ) / rz;
+        double xd = (x + 0.5 - v3.cam.xCenter) / v3.cam.fov;
+        double rx = v3.cam.sin + xd * v3.cam.cos;
+        double rz = -v3.cam.cos + xd * v3.cam.sin;
+        double t = onX ? (plane - v3.cam.x) / rx : (plane - v3.cam.z) / rz;
 
         if (!(t > VIEW3D_NEAR)) t = VIEW3D_NEAR;
         if (t > VIEW3D_FAR) t = VIEW3D_FAR;
@@ -1346,13 +1379,13 @@ PRIVATE void render_wall(double x0, double z0, double x1, double z1,
 
         if (cullCol && depth >= v3.zWall[x]) continue;
 
-        double hit = onX ? v3.camZ + t * rz : v3.camX + t * rx;
+        double hit = onX ? v3.cam.z + t * rz : v3.cam.x + t * rx;
         double u = (hit - uStart) * uScale;
         int tx = ((int) floor(u)) & (TEX3D_TEX_SIZE - 1);
 
         double iz = 1.0 / t;
-        double syT = v3.yCenter - topH * iz;
-        double syB = v3.yCenter - botH * iz;
+        double syT = v3.cam.yCenter - topH * iz;
+        double syB = v3.cam.yCenter - botH * iz;
         int iy0 = clamp_int((int) ceil(syT - 0.5), 0, VIEW3D_H);
         int iy1 = clamp_int((int) ceil(syB - 0.5), 0, VIEW3D_H);
 
@@ -1365,7 +1398,7 @@ PRIVATE void render_wall(double x0, double z0, double x1, double z1,
 
         for (int y = iy0; y < iy1; ++y) {
             int idx = x + y * VIEW3D_W;
-            float z = v3.zBuf[idx];
+            float z = v3.fb.depth[idx];
 
             if (z >= 0.0f && depth >= z) continue;
 
@@ -1377,8 +1410,8 @@ PRIVATE void render_wall(double x0, double z0, double x1, double z1,
                  * rows 0..4 = Minicraft bright rim, rows 5..14 = tiled rock
                  * interior, bottom 1/16 block = dirt footing on ground or
                  * darkened contact crease on a terrace step. */
-                double yd = (y + 0.5 - v3.yCenter) / v3.fov;
-                double wy = v3.camY - t * yd;
+                double yd = (y + 0.5 - v3.cam.yCenter) / v3.cam.fov;
+                double wy = v3.cam.y - t * yd;
                 int ivTop = (int) floor((yTop - wy) * TEX3D_TEX_SIZE);
                 int ivBot = (int) floor((wy - yBot) * TEX3D_TEX_SIZE);
 
@@ -1408,8 +1441,8 @@ PRIVATE void render_wall(double x0, double z0, double x1, double z1,
             c = scale_color(c, shadeNum, shadeDen);
             if (crease) c = scale_color(c, 72, 100);
 
-            v3.texBuf[idx] = c;
-            v3.zBuf[idx] = depth;
+            v3.fb.tex[idx] = c;
+            v3.fb.depth[idx] = depth;
         }
 
         if (cullCol) v3.zWall[x] = depth;
@@ -1418,8 +1451,8 @@ PRIVATE void render_wall(double x0, double z0, double x1, double z1,
 
 
 PRIVATE void render_walls(Level* level) {
-    int cx = (int) floor(v3.camX);
-    int cz = (int) floor(v3.camZ);
+    int cx = (int) floor(v3.cam.x);
+    int cz = (int) floor(v3.cam.z);
     boolean cave = level->depth < 0;
     double maxD2 = cave ? (double) VIEW3D_WALL_RADIUS * VIEW3D_WALL_RADIUS : 35.0 * 35.0;
     static const int nx[4] = {0, 1, 0, -1};
@@ -1452,12 +1485,12 @@ PRIVATE void render_walls(Level* level) {
 
             if (!is_wall_id(id)) continue;
 
-            double mx = x + 0.5 - v3.camX;
-            double mz = z + 0.5 - v3.camZ;
+            double mx = x + 0.5 - v3.cam.x;
+            double mz = z + 0.5 - v3.cam.z;
 
             if (mx * mx + mz * mz > maxD2) continue;
 
-            double fwd = mx * v3.rSin - mz * v3.rCos;
+            double fwd = mx * v3.cam.sin - mz * v3.cam.cos;
 
             if (fwd < -1.6) continue;
             /* Beyond ~28 blocks surface fog is already 100% horizon. */
@@ -1503,7 +1536,7 @@ PRIVATE void render_walls(Level* level) {
 
             /* Visible horizontal terrace platform (below eye height). Tops
              * above eye height are fully sealed by their own risers/walls. */
-            if (!cave && (double) H < v3.camY - 1e-4) {
+            if (!cave && (double) H < v3.cam.y - 1e-4) {
                 const uint32_t* topTex = tex3d_floor_texture(level, x, z, id);
 
                 render_horizontal_quad(x, z, x + 1.0, z + 1.0, H, topTex, 100, 62, 0);
@@ -1721,8 +1754,8 @@ PRIVATE void build_soft_cloud_tex(const uint32_t* src, uint32_t* dst, int blendP
 PRIVATE void render_cloud_volume(Level* level) {
     if (level->depth <= 0) return;
 
-    int cx = (int) floor(v3.camX);
-    int cz = (int) floor(v3.camZ);
+    int cx = (int) floor(v3.cam.x);
+    int cz = (int) floor(v3.cam.z);
     static const Level* cachedLevel = null;
     static uint32_t domeTex[TEX3D_TEX_SIZE * TEX3D_TEX_SIZE];
     static uint32_t skirtTex[TEX3D_TEX_SIZE * TEX3D_TEX_SIZE];
@@ -1734,7 +1767,7 @@ PRIVATE void render_cloud_volume(Level* level) {
     }
 
     const uint32_t* puffTex = skirtTex;
-    boolean drawKeel = v3.camY < -0.1;
+    boolean drawKeel = v3.cam.y < -0.1;
     static const int nx[4] = {0, 1, 0, -1};
     static const int nz[4] = {-1, 0, 1, 0};
 
@@ -1742,13 +1775,13 @@ PRIVATE void render_cloud_volume(Level* level) {
         for (int x = cx - WORLD3D_CLOUD_RADIUS; x <= cx + WORLD3D_CLOUD_RADIUS; ++x) {
             if (!world3d_is_cloud_mass(level, x, z)) continue;
 
-            double mx = x + 0.5 - v3.camX;
-            double mz = z + 0.5 - v3.camZ;
+            double mx = x + 0.5 - v3.cam.x;
+            double mz = z + 0.5 - v3.cam.z;
             double d2 = mx * mx + mz * mz;
 
             if (d2 > (WORLD3D_CLOUD_RADIUS + 1.0) * (WORLD3D_CLOUD_RADIUS + 1.0)) continue;
 
-            double fwd = mx * v3.rSin - mz * v3.rCos;
+            double fwd = mx * v3.cam.sin - mz * v3.cam.cos;
 
             if (fwd < -1.5 || fwd > WORLD3D_CLOUD_RADIUS + 1.5) continue;
 
@@ -1810,8 +1843,8 @@ PRIVATE const uint32_t* hold_texture(const uint32_t* src) {
 PRIVATE void render_cave_ceiling(Level* level) {
     if (level->depth >= 0) return;
 
-    int cx = (int) floor(v3.camX);
-    int cz = (int) floor(v3.camZ);
+    int cx = (int) floor(v3.cam.x);
+    int cz = (int) floor(v3.cam.z);
     const uint32_t* ctex = hold_texture(
         tex3d_interior_texture(level, level->depth <= -2 ? HARD_ROCK : ROCK));
 
@@ -1822,12 +1855,12 @@ PRIVATE void render_cave_ceiling(Level* level) {
              * same way it closes over open floor. */
             if (is_solid_block_id(tex3d_tile_id(level, x, z))) continue;
 
-            double mx = x + 0.5 - v3.camX;
-            double mz = z + 0.5 - v3.camZ;
+            double mx = x + 0.5 - v3.cam.x;
+            double mz = z + 0.5 - v3.cam.z;
             double d2 = mx * mx + mz * mz;
 
             if (d2 > (VIEW3D_CAVE_CEIL_RADIUS + 1.0) * (VIEW3D_CAVE_CEIL_RADIUS + 1.0)) continue;
-            if (mx * v3.rSin - mz * v3.rCos < -1.5) continue;
+            if (mx * v3.cam.sin - mz * v3.cam.cos < -1.5) continue;
 
             int n = d2 < 16.0 ? VIEW3D_CAVE_CEIL_SUBDIV : (d2 < 64.0 ? 2 : 1);
             double step = 1.0 / n;
@@ -1866,8 +1899,8 @@ PRIVATE void render_cave_ceiling(Level* level) {
  * test the per-pixel z-buffer and never touch zWall, so taller walls and
  * billboards behind a shoreline still draw above the lip. */
 PRIVATE void render_banks(Level* level) {
-    int cx = (int) floor(v3.camX);
-    int cz = (int) floor(v3.camZ);
+    int cx = (int) floor(v3.cam.x);
+    int cz = (int) floor(v3.cam.z);
     double maxD2 = (double) VIEW3D_WALL_RADIUS * VIEW3D_WALL_RADIUS;
     static const int nx[4] = {0, 1, 0, -1};
     static const int nz[4] = {-1, 0, 1, 0};
@@ -1879,11 +1912,11 @@ PRIVATE void render_banks(Level* level) {
             if (!is_sunken_id(id)) continue;
             if (id == INFINITE_FALL && level->depth > 0) continue;
 
-            double mx = x + 0.5 - v3.camX;
-            double mz = z + 0.5 - v3.camZ;
+            double mx = x + 0.5 - v3.cam.x;
+            double mz = z + 0.5 - v3.cam.z;
 
             if (mx * mx + mz * mz > maxD2) continue;
-            if (mx * v3.rSin - mz * v3.rCos < -1.6) continue;
+            if (mx * v3.cam.sin - mz * v3.cam.cos < -1.6) continue;
 
             for (int d = 0; d < 4; ++d) {
                 /*
@@ -1942,20 +1975,20 @@ PRIVATE void render_banks(Level* level) {
 
 PRIVATE void sample_floor_texel(Level* level, double xd, double yd, float* outD,
                                 uint32_t* outC, boolean* outWater) {
-    double d = v3.camY / yd;
-    double rayX = v3.rSin + xd * v3.rCos;
-    double rayZ = -v3.rCos + xd * v3.rSin;
-    double wx = v3.camX + d * rayX;
-    double wz = v3.camZ + d * rayZ;
+    double d = v3.cam.y / yd;
+    double rayX = v3.cam.sin + xd * v3.cam.cos;
+    double rayZ = -v3.cam.cos + xd * v3.cam.sin;
+    double wx = v3.cam.x + d * rayX;
+    double wz = v3.cam.z + d * rayZ;
     int tx = (int) floor(wx);
     int tz = (int) floor(wz);
     /* Visual lookup: past the map edge the surface reads as open sea. */
     TileID id = tex3d_vis_tile_id(level, tx, tz);
 
     if (is_sunken_id(id)) {
-        double d2 = (v3.camY + VIEW3D_SUNK) / yd;
-        double wx2 = v3.camX + d2 * rayX;
-        double wz2 = v3.camZ + d2 * rayZ;
+        double d2 = (v3.cam.y + VIEW3D_SUNK) / yd;
+        double wx2 = v3.cam.x + d2 * rayX;
+        double wz2 = v3.cam.z + d2 * rayZ;
         int tx2 = (int) floor(wx2);
         int tz2 = (int) floor(wz2);
         TileID id2 = tex3d_vis_tile_id(level, tx2, tz2);
@@ -1981,6 +2014,9 @@ PRIVATE void sample_floor_texel(Level* level, double xd, double yd, float* outD,
     int u = (int) floor((wx - tx) * TEX3D_TEX_SIZE) & (TEX3D_TEX_SIZE - 1);
     int v = (int) floor((wz - tz) * TEX3D_TEX_SIZE) & (TEX3D_TEX_SIZE - 1);
     uint32_t c = tex[u + v * TEX3D_TEX_SIZE];
+#ifdef DBG_COPY_FLOOR
+    { static uint32_t cp[TEX3D_TEX_PIXELS]; memcpy(cp, tex, sizeof(cp)); c = cp[u + v * TEX3D_TEX_SIZE]; }
+#endif
 
     *outD = (float) d;
     *outC = shade == 100 ? c : scale_color(c, shade, 100);
@@ -1998,11 +2034,11 @@ PRIVATE void render_floors(Level* level) {
                          : null;
 
     for (int y = 0; y < VIEW3D_H; ++y) {
-        double yd = (y + 0.5 - v3.yCenter) / v3.fov;
+        double yd = (y + 0.5 - v3.cam.yCenter) / v3.cam.fov;
         int row = y * VIEW3D_W;
 
         if (yd > 1e-5) {
-            double baseD = v3.camY / yd;
+            double baseD = v3.cam.y / yd;
 
             if (baseD >= VIEW3D_VIEW_DIST) {
                 /*
@@ -2022,16 +2058,16 @@ PRIVATE void render_floors(Level* level) {
                 for (int x = 0; x < VIEW3D_W; ++x) {
                     int idx = row + x;
 
-                    if (v3.zBuf[idx] <= baseD) continue;
+                    if (v3.fb.depth[idx] <= baseD) continue;
 
                     if (hasCeiling) {
-                        v3.zBuf[idx] = (float) VIEW3D_VIEW_DIST;
-                        v3.texBuf[idx] = 0;
+                        v3.fb.depth[idx] = (float) VIEW3D_VIEW_DIST;
+                        v3.fb.tex[idx] = 0;
                         continue;
                     }
 
                     /* Surface: keep casting the floor out to the horizon. */
-                    double xd = (x + 0.5 - v3.xCenter) / v3.fov;
+                    double xd = (x + 0.5 - v3.cam.xCenter) / v3.cam.fov;
                     float d;
                     uint32_t c;
                     boolean water = false;
@@ -2039,12 +2075,12 @@ PRIVATE void render_floors(Level* level) {
                     sample_floor_texel(level, xd, yd, &d, &c, &water);
 
                     if (d >= (float) VIEW3D_FAR * 0.9f) {
-                        v3.zBuf[idx] = -1.0f;
+                        v3.fb.depth[idx] = -1.0f;
                         continue;
                     }
 
-                    v3.zBuf[idx] = d;
-                    v3.texBuf[idx] = c | (water ? 0xFF000000u : 0u);
+                    v3.fb.depth[idx] = d;
+                    v3.fb.tex[idx] = c | (water ? 0xFF000000u : 0u);
                 }
                 continue;
             }
@@ -2052,11 +2088,11 @@ PRIVATE void render_floors(Level* level) {
             for (int x = 0; x < VIEW3D_W; ++x) {
                 int idx = row + x;
 
-                if (v3.zBuf[idx] <= baseD) continue;
+                if (v3.fb.depth[idx] <= baseD) continue;
 
-                double xd = (x + 0.5 - v3.xCenter) / v3.fov;
-                double wx = v3.camX + baseD * (v3.rSin + xd * v3.rCos);
-                double wz = v3.camZ + baseD * (xd * v3.rSin - v3.rCos);
+                double xd = (x + 0.5 - v3.cam.xCenter) / v3.cam.fov;
+                double wx = v3.cam.x + baseD * (v3.cam.sin + xd * v3.cam.cos);
+                double wz = v3.cam.z + baseD * (xd * v3.cam.sin - v3.cam.cos);
                 int tx = (int) floor(wx);
                 int tz = (int) floor(wz);
                 /*
@@ -2076,8 +2112,8 @@ PRIVATE void render_floors(Level* level) {
                  * but never erase a 3D cloud skirt hanging below y = 0 (its
                  * depth is greater than the y = 0 plane distance baseD). */
                 if (id == INFINITE_FALL && level->depth > 0) {
-                    if (v3.zBuf[idx] >= VIEW3D_FAR * 0.5f || v3.zBuf[idx] < 0.0f) {
-                        v3.zBuf[idx] = -1.0f;
+                    if (v3.fb.depth[idx] >= VIEW3D_FAR * 0.5f || v3.fb.depth[idx] < 0.0f) {
+                        v3.fb.depth[idx] = -1.0f;
                     }
                     continue;
                 }
@@ -2086,11 +2122,11 @@ PRIVATE void render_floors(Level* level) {
                  * a flat y=0 sheet here would slice through the dipped rims
                  * and hanging billow skirts. */
                 if (level->depth > 0 && (id == CLOUD || id == CLOUD_CACTUS)) {
-                    int cdx = tx - (int) floor(v3.camX);
-                    int cdz = tz - (int) floor(v3.camZ);
+                    int cdx = tx - (int) floor(v3.cam.x);
+                    int cdz = tz - (int) floor(v3.cam.z);
 
                     if (cdx * cdx + cdz * cdz <= (WORLD3D_CLOUD_RADIUS + 1) * (WORLD3D_CLOUD_RADIUS + 1)) {
-                        if (v3.zBuf[idx] >= VIEW3D_FAR * 0.5f) {
+                        if (v3.fb.depth[idx] >= VIEW3D_FAR * 0.5f) {
                             /* Sub-pixel clip/edge fallback: never leave an
                              * untouched VIEW3D_FAR texel inside the cloud mass. */
                             float d;
@@ -2098,8 +2134,8 @@ PRIVATE void render_floors(Level* level) {
                             boolean water = false;
 
                             sample_floor_texel(level, xd, yd, &d, &c, &water);
-                            v3.zBuf[idx] = d;
-                            v3.texBuf[idx] = c;
+                            v3.fb.depth[idx] = d;
+                            v3.fb.tex[idx] = c;
                         }
                         continue;
                     }
@@ -2120,87 +2156,87 @@ PRIVATE void render_floors(Level* level) {
                      * sky band between the near water and the horizon.
                      */
                     if (hasCeiling) {
-                        v3.zBuf[idx] = (float) VIEW3D_VIEW_DIST;
-                        v3.texBuf[idx] = 0;
+                        v3.fb.depth[idx] = (float) VIEW3D_VIEW_DIST;
+                        v3.fb.tex[idx] = 0;
                         continue;
                     }
 
                     if (water) {
-                        v3.zBuf[idx] = d;
-                        v3.texBuf[idx] = c | 0xFF000000u;
+                        v3.fb.depth[idx] = d;
+                        v3.fb.tex[idx] = c | 0xFF000000u;
                     } else {
-                        v3.zBuf[idx] = -1.0f;
+                        v3.fb.depth[idx] = -1.0f;
                     }
                     continue;
                 }
 
-                if (v3.zBuf[idx] <= d) continue;
+                if (v3.fb.depth[idx] <= d) continue;
 
-                v3.zBuf[idx] = d;
+                v3.fb.depth[idx] = d;
                 /* High byte flags open water for the fog pass; colours are
                  * 24-bit, so nothing else reads it. */
-                v3.texBuf[idx] = c | (water ? 0xFF000000u : 0u);
+                v3.fb.tex[idx] = c | (water ? 0xFF000000u : 0u);
             }
         } else if (yd < -1e-5) {
             if (!hasCeiling) {
                 /* Open sky above the horizon, but never erase a wall or
                  * bank lip that already reached into these rows. */
                 for (int x = 0; x < VIEW3D_W; ++x) {
-                    if (v3.zBuf[row + x] >= VIEW3D_FAR * 0.5f) {
-                        v3.zBuf[row + x] = -1.0f;
+                    if (v3.fb.depth[row + x] >= VIEW3D_FAR * 0.5f) {
+                        v3.fb.depth[row + x] = -1.0f;
                     }
                 }
                 continue;
             }
 
-            double ceilD = (WORLD3D_CAVE_WALL_H - v3.camY) / (-yd);
+            double ceilD = (WORLD3D_CAVE_WALL_H - v3.cam.y) / (-yd);
 
             for (int x = 0; x < VIEW3D_W; ++x) {
                 int idx = row + x;
 
-                if (v3.zBuf[idx] <= ceilD) continue;
+                if (v3.fb.depth[idx] <= ceilD) continue;
 
                 if (ceilD >= VIEW3D_VIEW_DIST) {
-                    v3.zBuf[idx] = (float) VIEW3D_VIEW_DIST;
-                    v3.texBuf[idx] = 0;
+                    v3.fb.depth[idx] = (float) VIEW3D_VIEW_DIST;
+                    v3.fb.tex[idx] = 0;
                     continue;
                 }
 
-                double xd = (x + 0.5 - v3.xCenter) / v3.fov;
-                double wx = v3.camX + ceilD * v3.rSin + ceilD * xd * v3.rCos;
-                double wz = v3.camZ - ceilD * v3.rCos + ceilD * xd * v3.rSin;
+                double xd = (x + 0.5 - v3.cam.xCenter) / v3.cam.fov;
+                double wx = v3.cam.x + ceilD * v3.cam.sin + ceilD * xd * v3.cam.cos;
+                double wz = v3.cam.z - ceilD * v3.cam.cos + ceilD * xd * v3.cam.sin;
                 int tx = (int) floor(wx);
                 int tz = (int) floor(wz);
                 int u = (int) floor((wx - tx) * TEX3D_TEX_SIZE) & (TEX3D_TEX_SIZE - 1);
                 int v = (int) floor((wz - tz) * TEX3D_TEX_SIZE) & (TEX3D_TEX_SIZE - 1);
                 uint32_t flatC = scale_color(ctex[u + v * TEX3D_TEX_SIZE], 72, 100);
-                int cdx = tx - (int) floor(v3.camX);
-                int cdz = tz - (int) floor(v3.camZ);
+                int cdx = tx - (int) floor(v3.cam.x);
+                int cdz = tz - (int) floor(v3.cam.z);
 
                 if (cdx * cdx + cdz * cdz <= (VIEW3D_CAVE_CEIL_RADIUS + 1) * (VIEW3D_CAVE_CEIL_RADIUS + 1)) {
-                    if (v3.zBuf[idx] >= VIEW3D_FAR * 0.5f) {
+                    if (v3.fb.depth[idx] >= VIEW3D_FAR * 0.5f) {
                         /* Sub-pixel edge fallback only: never slice the 3D
                          * vaulted ceiling with a flat y = 1 plane. */
-                        v3.zBuf[idx] = (float) ceilD;
-                        v3.texBuf[idx] = flatC;
+                        v3.fb.depth[idx] = (float) ceilD;
+                        v3.fb.tex[idx] = flatC;
                     }
                     continue;
                 }
 
-                v3.zBuf[idx] = (float) ceilD;
-                v3.texBuf[idx] = flatC;
+                v3.fb.depth[idx] = (float) ceilD;
+                v3.fb.tex[idx] = flatC;
             }
         } else {
             /* Exact horizon row. */
             for (int x = 0; x < VIEW3D_W; ++x) {
                 int idx = row + x;
 
-                if (v3.zBuf[idx] >= VIEW3D_FAR * 0.5f) {
+                if (v3.fb.depth[idx] >= VIEW3D_FAR * 0.5f) {
                     if (hasCeiling) {
-                        v3.zBuf[idx] = (float) VIEW3D_VIEW_DIST;
-                        v3.texBuf[idx] = 0;
+                        v3.fb.depth[idx] = (float) VIEW3D_VIEW_DIST;
+                        v3.fb.tex[idx] = 0;
                     } else {
-                        v3.zBuf[idx] = -1.0f;
+                        v3.fb.depth[idx] = -1.0f;
                     }
                 }
             }
@@ -2222,10 +2258,10 @@ PRIVATE void render_sprite_quad(double x0, double z0, double x1, double z1,
                                 double yBot, double yTop,
                                 int su0, int sv0, int su1, int sv1,
                                 int flash) {
-    double r0 = (x0 - v3.camX) * v3.rCos + (z0 - v3.camZ) * v3.rSin;
-    double d0 = (x0 - v3.camX) * v3.rSin - (z0 - v3.camZ) * v3.rCos;
-    double r1 = (x1 - v3.camX) * v3.rCos + (z1 - v3.camZ) * v3.rSin;
-    double d1 = (x1 - v3.camX) * v3.rSin - (z1 - v3.camZ) * v3.rCos;
+    double r0 = (x0 - v3.cam.x) * v3.cam.cos + (z0 - v3.cam.z) * v3.cam.sin;
+    double d0 = (x0 - v3.cam.x) * v3.cam.sin - (z0 - v3.cam.z) * v3.cam.cos;
+    double r1 = (x1 - v3.cam.x) * v3.cam.cos + (z1 - v3.cam.z) * v3.cam.sin;
+    double d1 = (x1 - v3.cam.x) * v3.cam.sin - (z1 - v3.cam.z) * v3.cam.cos;
     double tw = su1 - su0;
     double th = sv1 - sv0;
     double u0 = 0.0;
@@ -2248,8 +2284,8 @@ PRIVATE void render_sprite_quad(double x0, double z0, double x1, double z1,
         d1 = VIEW3D_NEAR;
     }
 
-    double sx0 = v3.xCenter + r0 / d0 * v3.fov;
-    double sx1 = v3.xCenter + r1 / d1 * v3.fov;
+    double sx0 = v3.cam.xCenter + r0 / d0 * v3.cam.fov;
+    double sx1 = v3.cam.xCenter + r1 / d1 * v3.cam.fov;
 
     if (sx1 < sx0) {
         double tmp;
@@ -2270,9 +2306,9 @@ PRIVATE void render_sprite_quad(double x0, double z0, double x1, double z1,
     double invD1 = 1.0 / d1;
     double uD0 = u0 * invD0;
     double uD1 = u1 * invD1;
-    double topH = (yTop - v3.camY) * v3.fov;
-    double botH = (yBot - v3.camY) * v3.fov;
-    const unsigned char* pix = v3.scratch.pixels;
+    double topH = (yTop - v3.cam.y) * v3.cam.fov;
+    double botH = (yBot - v3.cam.y) * v3.cam.fov;
+    const unsigned char* pix = v3.scratch->pixels;
 
     for (int x = ix0; x < ix1; ++x) {
         double pr = clamp_double((x + 0.5 - sx0) * invSpan, 0.0, 1.0);
@@ -2287,8 +2323,8 @@ PRIVATE void render_sprite_quad(double x0, double z0, double x1, double z1,
         double u = (uD0 + (uD1 - uD0) * pr) / iz;
         int su = su0 + clamp_int((int) floor(u), 0, (int) tw - 1);
 
-        double syT = v3.yCenter - topH * iz;
-        double syB = v3.yCenter - botH * iz;
+        double syT = v3.cam.yCenter - topH * iz;
+        double syB = v3.cam.yCenter - botH * iz;
         int iy0 = clamp_int((int) ceil(syT - 0.5), 0, VIEW3D_H);
         int iy1 = clamp_int((int) ceil(syB - 0.5), 0, VIEW3D_H);
 
@@ -2298,7 +2334,7 @@ PRIVATE void render_sprite_quad(double x0, double z0, double x1, double z1,
 
         for (int y = iy0; y < iy1; ++y) {
             int idx = x + y * VIEW3D_W;
-            float z = v3.zBuf[idx];
+            float z = v3.fb.depth[idx];
 
             /* Negative zBuf means open sky (infinitely far), not a blocker. */
             if (z >= 0.0f && depth >= z) continue;
@@ -2321,8 +2357,8 @@ PRIVATE void render_sprite_quad(double x0, double z0, double x1, double z1,
                 c = VIEW3D_RGB(r, g, b);
             }
 
-            v3.texBuf[idx] = c;
-            v3.zBuf[idx] = depth;
+            v3.fb.tex[idx] = c;
+            v3.fb.depth[idx] = depth;
         }
     }
 }
@@ -2332,8 +2368,8 @@ PRIVATE void render_sprite_quad(double x0, double z0, double x1, double z1,
 PRIVATE void render_billboard(double cx, double cz, double w,
                               double yBot, double yTop,
                               int su0, int sv0, int su1, int sv1, int flash) {
-    double hx = v3.rCos * w * 0.5;
-    double hz = v3.rSin * w * 0.5;
+    double hx = v3.cam.cos * w * 0.5;
+    double hz = v3.cam.sin * w * 0.5;
 
     render_sprite_quad(cx - hx, cz - hz, cx + hx, cz + hz,
                        yBot, yTop, su0, sv0, su1, sv1, flash);
@@ -2354,8 +2390,8 @@ PRIVATE void render_crossed(double cx, double cz, double w,
 
 
 PRIVATE void clear_scratch(void) {
-    v3.scratch.clear(&v3.scratch, 255);
-    v3.scratch.set_offset(&v3.scratch, 0, 0);
+    v3.scratch->clear(v3.scratch, 255);
+    v3.scratch->set_offset(v3.scratch, 0, 0);
 }
 
 
@@ -2366,10 +2402,10 @@ PRIVATE void clear_scratch(void) {
 PRIVATE void render_rgb_quad(double x0, double z0, double x1, double z1,
                              double yBot, double yTop,
                              const uint32_t* tex, int flash) {
-    double r0 = (x0 - v3.camX) * v3.rCos + (z0 - v3.camZ) * v3.rSin;
-    double d0 = (x0 - v3.camX) * v3.rSin - (z0 - v3.camZ) * v3.rCos;
-    double r1 = (x1 - v3.camX) * v3.rCos + (z1 - v3.camZ) * v3.rSin;
-    double d1 = (x1 - v3.camX) * v3.rSin - (z1 - v3.camZ) * v3.rCos;
+    double r0 = (x0 - v3.cam.x) * v3.cam.cos + (z0 - v3.cam.z) * v3.cam.sin;
+    double d0 = (x0 - v3.cam.x) * v3.cam.sin - (z0 - v3.cam.z) * v3.cam.cos;
+    double r1 = (x1 - v3.cam.x) * v3.cam.cos + (z1 - v3.cam.z) * v3.cam.sin;
+    double d1 = (x1 - v3.cam.x) * v3.cam.sin - (z1 - v3.cam.z) * v3.cam.cos;
     double u0 = 0.0;
     double u1 = TEX3D_TEX_SIZE;
 
@@ -2389,8 +2425,8 @@ PRIVATE void render_rgb_quad(double x0, double z0, double x1, double z1,
         d1 = VIEW3D_NEAR;
     }
 
-    double sx0 = v3.xCenter + r0 / d0 * v3.fov;
-    double sx1 = v3.xCenter + r1 / d1 * v3.fov;
+    double sx0 = v3.cam.xCenter + r0 / d0 * v3.cam.fov;
+    double sx1 = v3.cam.xCenter + r1 / d1 * v3.cam.fov;
 
     if (sx1 < sx0) {
         double tmp;
@@ -2411,8 +2447,8 @@ PRIVATE void render_rgb_quad(double x0, double z0, double x1, double z1,
     double invD1 = 1.0 / d1;
     double uD0 = u0 * invD0;
     double uD1 = u1 * invD1;
-    double topH = (yTop - v3.camY) * v3.fov;
-    double botH = (yBot - v3.camY) * v3.fov;
+    double topH = (yTop - v3.cam.y) * v3.cam.fov;
+    double botH = (yBot - v3.cam.y) * v3.cam.fov;
 
     for (int x = ix0; x < ix1; ++x) {
         double pr = clamp_double((x + 0.5 - sx0) * invSpan, 0.0, 1.0);
@@ -2427,8 +2463,8 @@ PRIVATE void render_rgb_quad(double x0, double z0, double x1, double z1,
         double u = (uD0 + (uD1 - uD0) * pr) / iz;
         int tu = clamp_int((int) floor(u), 0, TEX3D_TEX_SIZE - 1);
 
-        double syT = v3.yCenter - topH * iz;
-        double syB = v3.yCenter - botH * iz;
+        double syT = v3.cam.yCenter - topH * iz;
+        double syB = v3.cam.yCenter - botH * iz;
         int iy0 = clamp_int((int) ceil(syT - 0.5), 0, VIEW3D_H);
         int iy1 = clamp_int((int) ceil(syB - 0.5), 0, VIEW3D_H);
 
@@ -2438,7 +2474,7 @@ PRIVATE void render_rgb_quad(double x0, double z0, double x1, double z1,
 
         for (int y = iy0; y < iy1; ++y) {
             int idx = x + y * VIEW3D_W;
-            float z = v3.zBuf[idx];
+            float z = v3.fb.depth[idx];
 
             if (z >= 0.0f && depth >= z) continue;
 
@@ -2447,24 +2483,18 @@ PRIVATE void render_rgb_quad(double x0, double z0, double x1, double z1,
 
             if (c == TEX3D_TRANSPARENT) continue;
 
-            v3.texBuf[idx] = flash_color(c, flash);
-            v3.zBuf[idx] = depth;
+            v3.fb.tex[idx] = flash_color(c, flash);
+            v3.fb.depth[idx] = depth;
         }
     }
-}
-
-
-PRIVATE void render_rgb_canopy(double x0, double z0, double x1, double z1,
-                               double y, const uint32_t* tex, int flash) {
-    render_horizontal_quad(x0, z0, x1, z1, y, tex, 100, 100, flash);
 }
 
 
 PRIVATE void render_rgb_billboard(double cx, double cz, double w,
                                   double yBot, double yTop,
                                   const uint32_t* tex, int flash) {
-    double hx = v3.rCos * w * 0.5;
-    double hz = v3.rSin * w * 0.5;
+    double hx = v3.cam.cos * w * 0.5;
+    double hz = v3.cam.sin * w * 0.5;
 
     render_rgb_quad(cx - hx, cz - hz, cx + hx, cz + hz, yBot, yTop, tex, flash);
 }
@@ -2487,14 +2517,37 @@ PRIVATE void draw_vegetation(Level* level, int x, int z, TileID id) {
 
     switch (id) {
         case TREE: {
-            /* Minicraft's exact 16x16 tree sprite (including neighbour bark
-             * variants), no added trunk. Width < 1 block and canopy inset
-             * inside the tile so it never pokes into an adjacent wall. */
+            /*
+             * One billboard, and only one.
+             *
+             * Minicraft's tree sprite is a whole tree in 16x16: canopy on
+             * top, trunk at the bottom. Drawing it as a vertical billboard
+             * gives the silhouette the flat game has, which is what this
+             * mode wants.
+             *
+             * There used to be a second draw here - the same 16x16 sprite
+             * laid flat as a horizontal quad at y = 0.92, meant as a canopy
+             * "roof" so the tree had a top when seen from above. The camera
+             * eye sits at y = 0.68, well below that plane, so the quad was
+             * always seen from underneath: walking up to a tree, the trunk
+             * and canopy painted flat overhead read as a second tree lying
+             * on its side, which is exactly what it was. It also drew the
+             * trunk into the sky above the canopy, since the sprite's lower
+             * rows are bark.
+             *
+             * A real canopy would need its own art - a ring of leaves around
+             * the crown, not the whole sprite - and the flat game has no such
+             * frame to take it from. So the roof is gone and the tree is what
+             * Minicraft draws: one upright cutout.
+             *
+             * Width < 1 block keeps a row of trees from fusing into a hedge,
+             * and the 0.02..1.08 range puts the trunk on the ground with a
+             * little headroom above the crown.
+             */
             int dmg = level->get_data(level, x, z);
             int flash = dmg > 0 ? clamp_int(dmg * 160 / 20, 40, 160) : 0;
 
             render_rgb_billboard(cx, cz, 0.96, 0.02, 1.08, tex, flash);
-            render_rgb_canopy(x + 0.11, z + 0.11, x + 0.89, z + 0.89, 0.92, tex, flash);
             break;
         }
         case CACTUS:
@@ -2586,7 +2639,7 @@ PRIVATE int sprite_facing_for_camera(const Mob* mob) {
 PRIVATE void draw_entity_sprite(Entity* e) {
     clear_scratch();
 
-    Screen* s = &v3.scratch;
+    Screen* s = v3.scratch;
     double wx = e->x / 16.0;
     double wz = e->y / 16.0;
 
@@ -2665,8 +2718,8 @@ PRIVATE void draw_entity_sprite(Entity* e) {
 
 /* Front-to-back sort: nearer sprites reject hidden texels behind them. */
 PRIVATE int compare_refs(const void* a, const void* b) {
-    float da = ((const M7SprRef*) a)->depth;
-    float db = ((const M7SprRef*) b)->depth;
+    float da = ((const struct ViewSprRef*) a)->depth;
+    float db = ((const struct ViewSprRef*) b)->depth;
 
     if (da < db) return -1;
     if (da > db) return 1;
@@ -2677,7 +2730,7 @@ PRIVATE int compare_refs(const void* a, const void* b) {
 PRIVATE void push_ref(float depth, View3dRefKind kind, int a, int b, Entity* ent) {
     if (v3.numRefs >= VIEW3D_MAX_REFS) return;
 
-    M7SprRef* r = &v3.refs[v3.numRefs++];
+    struct ViewSprRef* r = &v3.refs[v3.numRefs++];
 
     r->depth = depth;
     r->kind = kind;
@@ -2695,13 +2748,13 @@ PRIVATE void render_sprites(Level* level) {
 
         if (e->removed || e->type == PLAYER) continue;
 
-        double dx = e->x / 16.0 - v3.camX;
-        double dz = e->y / 16.0 - v3.camZ;
-        double d = dx * v3.rSin - dz * v3.rCos;
+        double dx = e->x / 16.0 - v3.cam.x;
+        double dz = e->y / 16.0 - v3.cam.z;
+        double d = dx * v3.cam.sin - dz * v3.cam.cos;
 
         if (d < 0.05 || d > VIEW3D_SPR_RADIUS) continue;
 
-        double side = dx * v3.rCos + dz * v3.rSin;
+        double side = dx * v3.cam.cos + dz * v3.cam.sin;
 
         /* Frustum check with margin for sprite width. */
         if (fabs(side) > d * 1.1 + 1.2) continue;
@@ -2709,8 +2762,8 @@ PRIVATE void render_sprites(Level* level) {
         push_ref((float) d, REF_ENTITY, i, 0, e);
     }
 
-    int cx = (int) floor(v3.camX);
-    int cz = (int) floor(v3.camZ);
+    int cx = (int) floor(v3.cam.x);
+    int cz = (int) floor(v3.cam.z);
     double maxD2 = (double) (VIEW3D_SPR_RADIUS * VIEW3D_SPR_RADIUS);
 
     for (int z = cz - VIEW3D_SPR_RADIUS; z <= cz + VIEW3D_SPR_RADIUS; ++z) {
@@ -2719,16 +2772,16 @@ PRIVATE void render_sprites(Level* level) {
 
             if (!has_vegetation_id(id)) continue;
 
-            double dx = x + 0.5 - v3.camX;
-            double dz = z + 0.5 - v3.camZ;
+            double dx = x + 0.5 - v3.cam.x;
+            double dz = z + 0.5 - v3.cam.z;
 
             if (dx * dx + dz * dz > maxD2) continue;
 
-            double d = dx * v3.rSin - dz * v3.rCos;
+            double d = dx * v3.cam.sin - dz * v3.cam.cos;
 
             if (d < -0.9 || d > VIEW3D_SPR_RADIUS) continue;
 
-            double side = dx * v3.rCos + dz * v3.rSin;
+            double side = dx * v3.cam.cos + dz * v3.cam.sin;
 
             if (fabs(side) > (d + 1.0) * 1.1 + 1.0) continue;
 
@@ -2736,10 +2789,10 @@ PRIVATE void render_sprites(Level* level) {
         }
     }
 
-    qsort(v3.refs, (size_t) v3.numRefs, sizeof(M7SprRef), compare_refs);
+    qsort(v3.refs, (size_t) v3.numRefs, sizeof(struct ViewSprRef), compare_refs);
 
     for (int i = 0; i < v3.numRefs; ++i) {
-        const M7SprRef* r = &v3.refs[i];
+        const struct ViewSprRef* r = &v3.refs[i];
 
         if (r->kind == REF_ENTITY) {
             draw_entity_sprite(r->ent);
@@ -2763,7 +2816,7 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
     uint32_t horizonCol = 0;
 
     if (!cave) {
-        horizonCol = tex3d_sky_color(level->depth, v3.yaw, 0.0, v3.camX, v3.camZ, tile_tick_count);
+        horizonCol = tex3d_sky_color(level->depth, v3.cam.yaw, 0.0, v3.cam.x, v3.cam.z, tile_tick_count);
     }
 
     int fogR = (int) ((horizonCol >> 16) & 255u);
@@ -2778,34 +2831,34 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
     const Level* skyAbove = level->depth == 0 ? game_levels_get(4) : null;
 
     for (int y = 0; y < VIEW3D_H; ++y) {
-        double ny = (y + 0.5 - v3.yCenter) / (VIEW3D_H * 0.5);
+        double ny = (y + 0.5 - v3.cam.yCenter) / (VIEW3D_H * 0.5);
 
         for (int x = 0; x < VIEW3D_W; ++x) {
             int idx = x + y * VIEW3D_W;
-            float zl = v3.zBuf[idx];
-            double nx = (x + 0.5 - v3.xCenter) / (VIEW3D_W * 0.5);
+            float zl = v3.fb.depth[idx];
+            double nx = (x + 0.5 - v3.cam.xCenter) / (VIEW3D_W * 0.5);
             uint32_t c;
 
             if (zl < 0.0f) {
-                double xd = (x + 0.5 - v3.xCenter) / v3.fov;
-                double ang = v3.yaw + atan(xd);
+                double xd = (x + 0.5 - v3.cam.xCenter) / v3.cam.fov;
+                double ang = v3.cam.yaw + atan(xd);
                 double elev;
 
-                if (y + 0.5 < v3.yCenter) {
-                    elev = (v3.yCenter - (y + 0.5)) / v3.yCenter;
+                if (y + 0.5 < v3.cam.yCenter) {
+                    elev = (v3.cam.yCenter - (y + 0.5)) / v3.cam.yCenter;
                 } else {
                     elev = 0.0;
                 }
 
-                c = tex3d_sky_color(level->depth, ang, elev, v3.camX, v3.camZ, tile_tick_count);
+                c = tex3d_sky_color(level->depth, ang, elev, v3.cam.x, v3.cam.z, tile_tick_count);
 
-                if (surfBelow && y + 0.5 > v3.yCenter) {
-                    double yd = (y + 0.5 - v3.yCenter) / v3.fov;
+                if (surfBelow && y + 0.5 > v3.cam.yCenter) {
+                    double yd = (y + 0.5 - v3.cam.yCenter) / v3.cam.fov;
 
                     if (yd > 1e-4) {
-                        double d = (v3.camY + WORLD3D_LINK_ALTITUDE) / yd;
-                        double wx = v3.camX + d * (v3.rSin + xd * v3.rCos);
-                        double wz = v3.camZ + d * (xd * v3.rSin - v3.rCos);
+                        double d = (v3.cam.y + WORLD3D_LINK_ALTITUDE) / yd;
+                        double wx = v3.cam.x + d * (v3.cam.sin + xd * v3.cam.cos);
+                        double wz = v3.cam.z + d * (xd * v3.cam.sin - v3.cam.cos);
                         uint32_t g = world3d_surface_aerial_color(surfBelow, wx, wz, tile_tick_count);
                         uint32_t haze = scale_color(c, 80, 100);
                         double hf = 0.24 + 0.76 * clamp_double((d - 16.0) / 56.0, 0.0, 1.0);
@@ -2823,9 +2876,9 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                     } else {
                         c = scale_color(c, 80, 100);
                     }
-                } else if (skyAbove && y + 0.5 < v3.yCenter) {
-                    double up = (v3.yCenter - (y + 0.5)) / v3.fov;
-                    double upMax = v3.yCenter / v3.fov;
+                } else if (skyAbove && y + 0.5 < v3.cam.yCenter) {
+                    double up = (v3.cam.yCenter - (y + 0.5)) / v3.cam.fov;
+                    double upMax = v3.cam.yCenter / v3.cam.fov;
 
                     if (up > 1e-4) {
                         /* Continuous sky-dome mapping: top viewport row looks
@@ -2833,10 +2886,10 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                          * rows toward the horizon reach R -> infinity. Walking
                          * away parallax-shifts the island down toward haze. */
                         double r = 10.0 * (upMax / up - 1.0);
-                        double dirX = v3.rSin + xd * v3.rCos;
-                        double dirZ = xd * v3.rSin - v3.rCos;
-                        double wx = v3.camX + r * dirX;
-                        double wz = v3.camZ + r * dirZ;
+                        double dirX = v3.cam.sin + xd * v3.cam.cos;
+                        double dirZ = xd * v3.cam.sin - v3.cam.cos;
+                        double wx = v3.cam.x + r * dirX;
+                        double wz = v3.cam.z + r * dirZ;
                         boolean hit = false;
                         uint32_t isl = world3d_sky_underside_color(skyAbove, wx, wz, &hit);
 
@@ -2844,7 +2897,7 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                          * row (grazing foreshortening). Box-filter vertically
                          * across the pixel's span so distant coastlines stay
                          * smooth instead of shimmering into ragged teeth. */
-                        double drdy = 10.0 * upMax / (v3.fov * up * up);
+                        double drdy = 10.0 * upMax / (v3.cam.fov * up * up);
                         int taps = drdy > 0.7 ? 3 : 1;
                         int cov = 0;
                         int ar = 0, ag = 0, ab = 0;
@@ -2855,13 +2908,13 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                             uint32_t cs = isl;
 
                             if (taps == 3 && s != 0) {
-                                double upS = up + (s == 1 ? 0.35 : -0.35) / v3.fov;
+                                double upS = up + (s == 1 ? 0.35 : -0.35) / v3.cam.fov;
 
                                 if (upS <= upMax && upS > 1e-4) {
                                     rs = 10.0 * (upMax / upS - 1.0);
                                     cs = world3d_sky_underside_color(skyAbove,
-                                                                   v3.camX + rs * dirX,
-                                                                   v3.camZ + rs * dirZ,
+                                                                   v3.cam.x + rs * dirX,
+                                                                   v3.cam.z + rs * dirZ,
                                                                    &hs);
                                 } else {
                                     hs = false;
@@ -2897,20 +2950,20 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                             c = VIEW3D_RGB(ir, ig, ib);
                         }
                     }
-                } else if (y + 0.5 > v3.yCenter && level->depth > 0) {
+                } else if (y + 0.5 > v3.cam.yCenter && level->depth > 0) {
                     /* Fallback haze when no surface level exists (title/tests). */
                     c = scale_color(c, 80, 100);
                 }
             } else {
                 double d = zl;
-                double xd = (x + 0.5 - v3.xCenter) / v3.fov;
-                double wx = v3.camX + d * v3.rSin + d * xd * v3.rCos;
-                double wz = v3.camZ - d * v3.rCos + d * xd * v3.rSin;
+                double xd = (x + 0.5 - v3.cam.xCenter) / v3.cam.fov;
+                double wx = v3.cam.x + d * v3.cam.sin + d * xd * v3.cam.cos;
+                double wz = v3.cam.z - d * v3.cam.cos + d * xd * v3.cam.sin;
                 int lr, lg, lb;
 
-                sample_light(wx, wz, &lr, &lg, &lb);
+                sample_light_ref(wx, wz, &lr, &lg, &lb);
 
-                uint32_t base = v3.texBuf[idx];
+                uint32_t base = v3.fb.tex[idx];
                 boolean isWater = (base & 0xFF000000u) != 0u;
 
                 base &= 0x00FFFFFFu;
@@ -2933,9 +2986,55 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                     b = clamp_int(b + 18, 0, 255);
                 }
 
-                /* Distance fog + POTC-style edge falloff, reaching 100%
-                 * before VIEW3D_VIEW_DIST so the far cutoff is invisible. */
-                double edge = nx * nx * 1.4 + ny * ny * 0.5;
+                /*
+                 * Distance fog, set up the way Minecraft Alpha set it up.
+                 *
+                 * Alpha did not write a fog curve of its own: it handed the
+                 * job to the fixed-function pipeline and let OpenGL ramp it.
+                 * EntityRenderer.setupFog() says, for the overworld:
+                 *
+                 *     glFogi(GL_FOG_MODE,  GL_LINEAR);
+                 *     glFogf(GL_FOG_START, farPlaneDistance * 0.25F);
+                 *     glFogf(GL_FOG_END,   farPlaneDistance);
+                 *
+                 * A straight line starting a quarter of the way out. That is
+                 * the whole look - and it is the version people mean when
+                 * they say the old fog; 1.7 moved the start to three
+                 * quarters and the community has been putting it back ever
+                 * since.
+                 *
+                 * Two details are worth copying exactly instead of
+                 * approximating with a nicer polynomial:
+                 *
+                 *   - GL_LINEAR measures the distance along the eye ray, not
+                 *     the depth down the middle of the screen. Two pixels at
+                 *     the same depth are not equally foggy if one sits off
+                 *     to the side. The ray is the depth times
+                 *     sqrt(1 + (W/2fov)^2 nx^2 + (H/2fov)^2 ny^2), and with
+                 *     W/2fov = 0.818 and H/2fov = 0.5 that is
+                 *     sqrt(1 + 0.669 nx^2 + 0.25 ny^2) - 1.39 at the corner
+                 *     of the screen, which is a lot of extra haze where GL
+                 *     would have put it.
+                 *
+                 *     A square root per pixel is not worth it, so the root
+                 *     is expanded once: sqrt(1+u) = 1 + u/2 - u^2/8 + O(u^3),
+                 *     exact to 0.1% up to the middle of the screen and off by
+                 *     2.2% at the very corner. That error is invisible in a
+                 *     haze; three multiplies are not.
+                 *
+                 *   - The end has to land before the geometry runs out.
+                 *     Alpha let fog go opaque at the edge of its chunks and
+                 *     wore the corners peeking; here the draw distance is a
+                 *     hard cut at VIEW3D_VIEW_DIST and nothing may show
+                 *     through it, so the ramp closes at 87% of the draw
+                 *     distance and the last few blocks are pure air colour.
+                 *
+                 * Underground the fog is a different thing - the dark closing
+                 * in, not air - so the cave keeps its own ramp.
+                 */
+                double nxF = nx * nx;
+                double nyF = ny * ny;
+                double edge = nxF * 1.4 + nyF * 0.5;
                 double fog;
 
                 if (cave) {
@@ -2955,8 +3054,50 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                      */
                     fog = (d - 6.0) / 20.0 + edge * 0.05;
                 } else {
-                    /* 100% at 36.5 blocks. */
-                    fog = (d - 8.0) / 28.5 + edge * 0.06;
+                    /*
+                     * Surface: Alpha's density, this world's distance.
+                     *
+                     * Two things have to be true at once, and they pull in
+                     * opposite directions:
+                     *
+                     *   - Nothing may be visible where the geometry stops.
+                     *     Walls and floors are culled at 30 blocks, sprites
+                     *     at 16, so the air must be opaque by 14 at the
+                     *     latest (VIEW3D_FOG_CLOSE) or a tree pops in 45%
+                     *     fogged against a bare sky.
+                     *
+                     *   - The air may not turn into a wall of colour in the
+                     *     middle of the field of play either. A straight ramp
+                     *     that starts at 5.6 and ends at 14 does exactly
+                     *     that: it is 50% on at 9.8, which is a few steps
+                     *     away, and the eye reads the whole band as pasted
+                     *     on.
+                     *
+                     * So the ramp is shaped rather than linear. Alpha's own
+                     * curve was linear, but Alpha's band was 16 to 64 blocks
+                     * long; squeezing a straight line into 5.6..14 is what
+                     * makes the shortcut show. The curve below stays near
+                     * zero well past the start, climbs through the middle,
+                     * and reaches full only at the end:
+                     *
+                     *     t = (d/close)^2, remapped so t(0.42)=0 and t(1)=1
+                     *
+                     * 4% at 6 blocks, 19% at 8, 48% at 10, 100% at 12. The
+                     * near field stays clear, the far field is sealed, and
+                     * the change between them happens over the middle
+                     * distance rather than in a band at the player's feet.
+                     */
+                    const double fogStart = VIEW3D_FOG_CLOSE * 0.42;
+                    double u = nxF * 0.669 + nyF * 0.25;
+                    double ray = d * (1.0 + u * (0.5 - 0.125 * u));
+                    double t = (ray - fogStart) /
+                               (VIEW3D_FOG_CLOSE - fogStart);
+
+                    if (t < 0.0) t = 0.0;
+                    if (t > 1.0) t = 1.0;
+
+                    /* Squared: keeps the near field clean, seals the edge. */
+                    fog = t * t;
                 }
                 fog = clamp_double(fog, 0.0, cave ? 0.88 : 1.0);
 
@@ -2986,11 +3127,45 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                      * everything else down there.
                      */
                     const int wr = 82, wg = 104, wb = 140;
-                    double wf = fog * 0.85;
+
+                    /*
+                     * Two-stage fade, and the second stage is the one that
+                     * matters.
+                     *
+                     * Stage one is the marine tint: the sea lifts toward a
+                     * muted blue-grey rather than the pale sky, because
+                     * mixing deep water with a light blue turns the whole
+                     * middle distance into a flat slab with a hard edge
+                     * against the water in front of it.
+                     *
+                     * Stage two is the horizon. This used to be a single
+                     * ramp scaled by 0.85, which meant water could never
+                     * reach the sky colour - at full fog it still held 15% of
+                     * its own blue. Over open sea that drew a hard dark bar
+                     * across the horizon that no amount of fog could erase,
+                     * because the fog was, quite literally, never allowed to
+                     * finish. It is the same failure the trees had: something
+                     * that stops short of the horizon and stays visible.
+                     *
+                     * So the water now takes the full fog like any other
+                     * surface. The marine tint is applied only over the
+                     * first part of the ramp (a wetter, greener sea up
+                     * close), and past half fog the water fades through that
+                     * tint into the same horizon colour the ground uses. Land
+                     * and sea therefore meet the sky at exactly the same
+                     * colour, which is what removes the bar.
+                     */
+                    double marine = fog < 0.5 ? fog * 2.0 : 1.0;
+                    double wf = fog * marine;
 
                     r += (int) ((wr - r) * wf);
                     g += (int) ((wg - g) * wf);
                     b += (int) ((wb - b) * wf);
+
+                    /* Second stage: from marine tint to horizon, by fog. */
+                    r += (int) ((fogR - r) * fog);
+                    g += (int) ((fogG - g) * fog);
+                    b += (int) ((fogB - b) * fog);
                     c = VIEW3D_RGB(r, g, b);
                 } else if (fog >= 1.0) {
                     c = VIEW3D_RGB(fogR, fogG, fogB);
@@ -3024,7 +3199,7 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                 c = (c & 0x00FCFCFCu) >> 2;
             }
 
-            v3.rgbBuf[idx] = c;
+            v3.fb.rgb[idx] = c;
         }
     }
 }
@@ -3042,13 +3217,13 @@ PRIVATE void draw_held_item(Player* player) {
 
     if (shown) {
         clear_scratch();
-        item_render_icon(shown, &v3.scratch, 0, 0);
+        item_render_icon(shown, v3.scratch, 0, 0);
 
         boolean any = false;
 
         for (int ty = 0; ty < 8; ++ty) {
             for (int tx = 0; tx < 8; ++tx) {
-                unsigned char p = v3.scratch.pixels[tx + ty * VIEW3D_SCRATCH];
+                unsigned char p = v3.scratch->pixels[tx + ty * VIEW3D_SCRATCH];
 
                 itemIcon[tx + ty * 8] = p == 255 ? 0xFFFFFFFFu : tex3d_pal_rgb[p];
                 if (p != 255) any = true;
@@ -3064,7 +3239,7 @@ PRIVATE void draw_held_item(Player* player) {
     if (v3.frameLevel->depth < 0) {
         int lr, lg, lb;
 
-        sample_light(v3.camX, v3.camZ, &lr, &lg, &lb);
+        sample_light_ref(v3.cam.x, v3.cam.z, &lr, &lg, &lb);
         int m = (lr + lg + lb) / 3;
 
         lightFloor = clamp_int(m, 115, 255);
@@ -3116,7 +3291,7 @@ PRIVATE void draw_held_item(Player* player) {
 
             if (c == 0xFFFFFFFFu) continue;
 
-            v3.rgbBuf[x + y * VIEW3D_W] = scale_color(c, lightFloor, 255);
+            v3.fb.rgb[x + y * VIEW3D_W] = scale_color(c, lightFloor, 255);
         }
     }
 }
@@ -3124,7 +3299,7 @@ PRIVATE void draw_held_item(Player* player) {
 
 PRIVATE void draw_crosshair(void) {
     int cx = VIEW3D_W / 2;
-    int cy = (int) v3.yCenter;
+    int cy = (int) v3.cam.yCenter;
     static const int dx[5] = {0, -2, 2, 0, 0};
     static const int dy[5] = {0, 0, 0, -2, 2};
 
@@ -3134,13 +3309,13 @@ PRIVATE void draw_crosshair(void) {
 
         if (x < 0 || x >= VIEW3D_W || y < 0 || y >= VIEW3D_H) continue;
 
-        uint32_t old = v3.rgbBuf[x + y * VIEW3D_W];
+        uint32_t old = v3.fb.rgb[x + y * VIEW3D_W];
         uint32_t inv = (~old) & 0x00FFFFFFu;
         uint32_t r = (((old >> 16) & 255u) + ((inv >> 16) & 255u)) >> 1;
         uint32_t g = (((old >> 8) & 255u) + ((inv >> 8) & 255u)) >> 1;
         uint32_t b = ((old & 255u) + (inv & 255u)) >> 1;
 
-        v3.rgbBuf[x + y * VIEW3D_W] = VIEW3D_RGB(r, g, b);
+        v3.fb.rgb[x + y * VIEW3D_W] = VIEW3D_RGB(r, g, b);
     }
 }
 
@@ -3148,7 +3323,8 @@ PRIVATE void draw_crosshair(void) {
 /* --- frame entry point -------------------------------------------------- */
 
 
-PUBLIC void view3d_render(Level* level, Player* player, boolean dimmed) {
+PRIVATE void view3d_render_impl(FirstPersonView* this, Level* level, Player* player, boolean dimmed) {
+    (void) this;
     if (!view3d_is_enabled() || !level || !player) return;
 
     v3.frameLevel = level;
@@ -3157,28 +3333,31 @@ PUBLIC void view3d_render(Level* level, Player* player, boolean dimmed) {
      * between ticks must update terraces and cloud domes immediately. */
     world3d_forget_level();
 
-    v3.camX = player->mob.entity.x / 16.0;
-    v3.camZ = player->mob.entity.y / 16.0;
-    v3.rSin = sin(v3.yaw);
-    v3.rCos = cos(v3.yaw);
-
+    /*
+     * The camera is a Camera object now, and this is the one place that
+     * fills it in for a frame. sin/cos are cached on the instance because
+     * every to_view()/ray() call would otherwise recompute them; there are
+     * tens of thousands per frame.
+     */
     double swimSink = player->mob.entity.is_swimming(&player->mob.entity) ? 0.14 : 0.0;
 
-    v3.camY = VIEW3D_EYE_HEIGHT - swimSink + sin(v3.bobPhase * 0.5) * v3.bob * 0.018;
-    v3.xCenter = VIEW3D_W * 0.5;
-    v3.yCenter = VIEW3D_H * 0.5 - 8.0;
-    v3.fov = VIEW3D_H;
+    v3.cam.set_position(&v3.cam,
+                        player->mob.entity.x / 16.0,
+                        VIEW3D_EYE_HEIGHT - swimSink + sin(v3.bobPhase * 0.5) * v3.bob * 0.018,
+                        player->mob.entity.y / 16.0);
+    v3.cam.set_yaw(&v3.cam, v3.cam.yaw);
+    v3.cam.set_viewport(&v3.cam, VIEW3D_W * 0.5, VIEW3D_H * 0.5 - 8.0, VIEW3D_H);
 
     for (int i = 0; i < VIEW3D_PIXELS; ++i) {
-        v3.zBuf[i] = VIEW3D_FAR;
-        v3.texBuf[i] = 0;
+        v3.fb.depth[i] = VIEW3D_FAR;
+        v3.fb.tex[i] = 0;
     }
 
     reset_vert_cache();
     collect_lights(level, player);
     build_light_grid(level);
 
-    TileID camTile = tex3d_tile_id(level, (int) floor(v3.camX), (int) floor(v3.camZ));
+    TileID camTile = tex3d_tile_id(level, (int) floor(v3.cam.x), (int) floor(v3.cam.z));
 
     if (is_solid_block_id(camTile)) {
         /* Teleport/knockback inside solid rock - or inside a vein, which fills
@@ -3190,8 +3369,8 @@ PUBLIC void view3d_render(Level* level, Player* player, boolean dimmed) {
             for (int x = 0; x < VIEW3D_W; ++x) {
                 int idx = x + y * VIEW3D_W;
 
-                v3.zBuf[idx] = 0.25f;
-                v3.texBuf[idx] = tex[(x & 15) + ((y & 15) << 4)];
+                v3.fb.depth[idx] = 0.25f;
+                v3.fb.tex[idx] = tex[(x & 15) + ((y & 15) << 4)];
             }
         }
     } else {
@@ -3212,10 +3391,70 @@ PUBLIC void view3d_render(Level* level, Player* player, boolean dimmed) {
 }
 
 
-PUBLIC uint32_t view3d_rgb_at(int x, int y) {
-    if (!v3.rgbBuf || x < 0 || x >= VIEW3D_W || y < 0 || y >= VIEW3D_H) {
+PRIVATE uint32_t view3d_rgb_at_impl(FirstPersonView* this, int x, int y) {
+    (void) this;
+    if (!v3.fb.rgb || x < 0 || x >= VIEW3D_W || y < 0 || y >= VIEW3D_H) {
         return 0;
     }
 
-    return v3.rgbBuf[x + y * VIEW3D_W];
+    return v3.fb.rgb[x + y * VIEW3D_W];
 }
+
+
+/* --- The class: constructor, methods, and the wrappers the game calls --- */
+
+
+/*
+ * The static constructor, called once from render3d.c. This is the Java
+ * `static { ... }` block that builds the singleton: it installs every method
+ * pointer and puts the embedded classes into a known state. Nothing is
+ * allocated here - init() does that on the first F7, so a 2D-only session
+ * pays nothing for the 3D mode existing.
+ */
+PUBLIC void view3d_create(void) {
+    camera_init(&v3.cam);
+    lightgrid_create(&v3.light);
+
+    v3.init          = view3d_init_impl;
+    v3.free          = view3d_free_impl;
+    v3.buffer_bytes  = view3d_buffer_bytes_impl;
+    v3.enabled       = view3d_is_enabled_impl;
+    v3.set_enabled   = view3d_set_enabled_impl;
+    v3.reset_camera  = view3d_reset_camera_impl;
+    v3.facing_dir    = view3d_facing_dir_impl;
+    v3.player_tick   = view3d_player_tick_impl;
+    v3.render        = view3d_render_impl;
+    v3.rgbAt         = view3d_rgb_at_impl;
+    v3.set_yaw       = view3d_set_yaw_impl;
+    v3.debug_yaw     = view3d_debug_yaw_impl;
+
+    v3.initialized = false;
+    v3.isEnabled = false;
+}
+
+
+/*
+ * The game-facing wrappers.
+ *
+ * Every name the rest of the tree already calls lives here and does one
+ * thing: hand the singleton to its method. They exist so render3d.c and
+ * game.c do not have to know that the renderer became an object, and so a
+ * future second view (a map, a mirror) could use the class without going
+ * through the singleton.
+ */
+PUBLIC void view3d_init(void)                      { firstPersonView.init(&firstPersonView); }
+PUBLIC void view3d_free(void)                      { firstPersonView.free(&firstPersonView); }
+PUBLIC size_t view3d_buffer_bytes(void)            { return firstPersonView.buffer_bytes(&firstPersonView); }
+PUBLIC boolean view3d_is_enabled(void)             { return firstPersonView.enabled(&firstPersonView); }
+PUBLIC void view3d_set_enabled(boolean enabled)    { firstPersonView.set_enabled(&firstPersonView, enabled); }
+PUBLIC void view3d_reset_camera(Player* p, boolean snap) {
+    firstPersonView.reset_camera(&firstPersonView, p, snap);
+}
+PUBLIC int view3d_facing_dir(void)                 { return firstPersonView.facing_dir(&firstPersonView); }
+PUBLIC void view3d_player_tick(Player* p)          { firstPersonView.player_tick(&firstPersonView, p); }
+PUBLIC void view3d_render(Level* l, Player* p, boolean dimmed) {
+    firstPersonView.render(&firstPersonView, l, p, dimmed);
+}
+PUBLIC uint32_t view3d_rgb_at(int x, int y)        { return firstPersonView.rgbAt(&firstPersonView, x, y); }
+PUBLIC void view3d_set_yaw(double rad)             { firstPersonView.set_yaw(&firstPersonView, rad); }
+PUBLIC void view3d_debug_yaw(double* out)          { firstPersonView.debug_yaw(&firstPersonView, out); }

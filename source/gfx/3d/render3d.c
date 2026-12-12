@@ -37,6 +37,7 @@
 #include "../../utils/utils.h"
 #include "texture3d.h"
 #include "view3d.h"
+#include "camera.h"
 #include "world3d.h"
 
 /* The mode's state, all of it private to this file. */
@@ -74,6 +75,14 @@ PUBLIC boolean render3d_active(void) {
 
 
 PUBLIC void render3d_set(boolean on) {
+    /* Java: the static constructor. Idempotent; methods install once. */
+    static boolean created = false;
+
+    if (!created) {
+        view3d_create();
+        created = true;
+    }
+
     if (on == render3d.active) return;
 
     render3d.active = on;

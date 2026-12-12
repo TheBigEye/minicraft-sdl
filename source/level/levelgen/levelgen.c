@@ -61,7 +61,10 @@ PRIVATE void set_sample(LevelGen* this, int x, int y, double value) {
  */
 PUBLIC void levelgen_preinit(void) {
     random_create(&lg_random);
-    lg_random.set_seed(&lg_random, get_time_us() / 1000);
+    /* get_time_ms(), not get_time_us() / 1000, so that the MINICRAFT_SEED
+     * test hook decides this seed too. Unset, the two are the same
+     * number; set, both this and every Level seed become reproducible. */
+    lg_random.set_seed(&lg_random, (int) get_time_ms());
 }
 
 

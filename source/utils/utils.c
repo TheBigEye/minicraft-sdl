@@ -145,8 +145,36 @@ PUBLIC unsigned long long int get_time_us(void) {
 }
 
 
-/* The same timer in milliseconds. */
+/*
+ * Determinism hook, for tests only.
+ *
+ * Seeding a level from the wall clock is right for a game and useless for a
+ * test: two runs of the same binary generate different worlds, so no frame
+ * can be compared with any other. When MINICRAFT_SEED is set in the
+ * environment, this returns that constant instead, which makes every level,
+ * entity and tool seed in the process identical from run to run.
+ *
+ * It reads the variable once. Unset - the normal case, and the only case a
+ * player ever sees - the wall clock is used exactly as before.
+ */
 PUBLIC unsigned long long int get_time_ms(void) {
+    static boolean checked = false;
+    static boolean fixed = false;
+    static unsigned long long int fixedValue = 0;
+
+    if (!checked) {
+        const char* env = getenv("MINICRAFT_SEED");
+
+        checked = true;
+
+        if (env && *env) {
+            fixed = true;
+            fixedValue = strtoull(env, null, 10);
+        }
+    }
+
+    if (fixed) return fixedValue;
+
     return get_time_us() / 1000;
 }
 
