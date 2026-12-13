@@ -24,7 +24,7 @@
  * to -1 would make the floor pass skip every pixel and the picture would be
  * sky only.
  */
-PRIVATE void framebuffer_clear(Framebuffer* this) {
+PUBLIC void framebuffer_clear(Framebuffer* this) {
     for (int i = 0; i < VIEW3D_PIXELS; ++i) {
         this->depth[i] = VIEW3D_FAR;
         this->tex[i] = 0;
@@ -40,7 +40,7 @@ PRIVATE void framebuffer_clear(Framebuffer* this) {
  * the far plane, so it is handled before the comparison rather than by
  * giving it a numeric value.
  */
-PRIVATE boolean framebuffer_test_and_plot(Framebuffer* this, int idx,
+PUBLIC boolean framebuffer_test_and_plot(Framebuffer* this, int idx,
                                           uint32_t colour, double depth) {
     float stored = this->depth[idx];
 
@@ -53,28 +53,28 @@ PRIVATE boolean framebuffer_test_and_plot(Framebuffer* this, int idx,
 }
 
 
-PRIVATE void framebuffer_plot_raw(Framebuffer* this, int idx,
+PUBLIC void framebuffer_plot_raw(Framebuffer* this, int idx,
                                   uint32_t colour, double depth) {
     this->depth[idx] = (float) depth;
     this->tex[idx] = colour;
 }
 
 
-PRIVATE void framebuffer_plot_span(Framebuffer* this, int idx,
+PUBLIC void framebuffer_plot_span(Framebuffer* this, int idx,
                                    uint32_t colour, double depth) {
     this->depth[idx] = (float) depth;
     this->tex[idx] = colour;
 }
 
 
-PRIVATE uint32_t framebuffer_colour_at(Framebuffer* this, int x, int y) {
+PUBLIC uint32_t framebuffer_colour_at(Framebuffer* this, int x, int y) {
     if (!this->rgb || x < 0 || x >= VIEW3D_W || y < 0 || y >= VIEW3D_H) return 0;
 
     return this->rgb[x + y * VIEW3D_W];
 }
 
 
-PRIVATE size_t framebuffer_bytes(Framebuffer* this) {
+PUBLIC size_t framebuffer_bytes(Framebuffer* this) {
     if (!this->allocated) return 0;
 
     return (size_t) VIEW3D_PIXELS * (sizeof(uint32_t) * 2 + sizeof(float));
@@ -82,13 +82,6 @@ PRIVATE size_t framebuffer_bytes(Framebuffer* this) {
 
 
 PUBLIC boolean framebuffer_create(Framebuffer* this) {
-    this->clear         = framebuffer_clear;
-    this->test_and_plot = framebuffer_test_and_plot;
-    this->plot_raw      = framebuffer_plot_raw;
-    this->plot_span     = framebuffer_plot_span;
-    this->colour_at     = framebuffer_colour_at;
-    this->bytes         = framebuffer_bytes;
-
     this->rgb   = new_array(uint32_t, VIEW3D_PIXELS);
     this->tex   = new_array(uint32_t, VIEW3D_PIXELS);
     this->depth = new_array(float, VIEW3D_PIXELS);

@@ -350,7 +350,7 @@ PRIVATE void view3d_free_impl(FirstPersonView* this) {
 
 PRIVATE size_t view3d_buffer_bytes_impl(FirstPersonView* this) {
     (void) this;
-    return v3.fb.bytes(&v3.fb);
+    return framebuffer_bytes(&v3.fb);
 }
 
 
@@ -527,8 +527,14 @@ PRIVATE void view3d_player_tick_impl(FirstPersonView* this, Player* player) {
         return;
     }
 
-    double s = sin(v3.cam.yaw);
-    double c = cos(v3.cam.yaw);
+    /*
+     * The cached pair, not a fresh sin()/cos(). The camera's heading was
+     * already cached by set_yaw() at the top of the frame, and recomputing
+     * here could disagree with the projection used by the rest of the frame
+     * if a turn landed in between.
+     */
+    double s = camera_sin(&v3.cam);
+    double c = camera_cos(&v3.cam);
 
     /*
      * Forward is (sin, -cos). Speed is one game pixel per move tick, which
@@ -723,7 +729,7 @@ PRIVATE boolean hostile_mob_glow(Entity* e, int* outR, int* outG, int* outB) {
 
 
 PRIVATE void collect_lights(Level* level, Player* player) {
-    v3.light.begin(&v3.light, (int) floor(v3.cam.x), (int) floor(v3.cam.z));
+    lightgrid_begin(&v3.light, (int) floor(v3.cam.x), (int) floor(v3.cam.z));
     v3.lightStack->count = 0;
 
     /* Player torch first: carrying a lantern in the glove extends it. */
@@ -3366,12 +3372,12 @@ PRIVATE void view3d_render_impl(FirstPersonView* this, Level* level, Player* pla
      */
     double swimSink = player->mob.entity.is_swimming(&player->mob.entity) ? 0.14 : 0.0;
 
-    v3.cam.set_position(&v3.cam,
+    camera_set_position(&v3.cam,
                         player->mob.entity.x / 16.0,
                         VIEW3D_EYE_HEIGHT - swimSink + sin(v3.bobPhase * 0.5) * v3.bob * 0.018,
                         player->mob.entity.y / 16.0);
-    v3.cam.set_yaw(&v3.cam, v3.cam.yaw);
-    v3.cam.set_viewport(&v3.cam, VIEW3D_W * 0.5, VIEW3D_H * 0.5 - 8.0, VIEW3D_H);
+    camera_set_yaw(&v3.cam, v3.cam.yaw);
+    camera_set_viewport(&v3.cam, VIEW3D_W * 0.5, VIEW3D_H * 0.5 - 8.0, VIEW3D_H);
 
     for (int i = 0; i < VIEW3D_PIXELS; ++i) {
         v3.fb.depth[i] = VIEW3D_FAR;
@@ -3437,7 +3443,7 @@ PRIVATE uint32_t view3d_rgb_at_impl(FirstPersonView* this, int x, int y) {
  * pays nothing for the 3D mode existing.
  */
 PUBLIC void view3d_create(void) {
-    camera_init(&v3.cam);
+    camera_create(&v3.cam);
     lightgrid_create(&v3.light);
 
     v3.init          = view3d_init_impl;

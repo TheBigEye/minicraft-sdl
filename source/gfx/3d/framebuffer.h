@@ -48,49 +48,8 @@
 
 typedef struct Framebuffer Framebuffer;
 
-typedef void     (*framebuffer_clear_fn)      (Framebuffer* this);
-typedef boolean  (*framebuffer_test_and_plot_fn)(Framebuffer* this, int idx,
-                                                 uint32_t colour, double depth);
-typedef void     (*framebuffer_plot_raw_fn)   (Framebuffer* this, int idx,
-                                               uint32_t colour, double depth);
-typedef void     (*framebuffer_plot_span_fn)  (Framebuffer* this, int idx,
-                                               uint32_t colour, double depth);
-typedef uint32_t (*framebuffer_colour_at_fn)  (Framebuffer* this, int x, int y);
-typedef size_t   (*framebuffer_bytes_fn)      (Framebuffer* this);
-
 struct Framebuffer {
-    /* --- methods, installed by framebuffer_create() --- */
-
-    /* Resets every pixel to "empty sky, far depth". */
-    framebuffer_clear_fn clear;
-
-    /*
-     * The z-test every pass goes through. Writes only if the new depth is
-     * nearer than what is already there, and returns whether it did.
-     *
-     * `depth` must be positive. A negative stored depth (-1, "infinitely
-     * far") is treated as the furthest thing possible, so anything can
-     * overwrite it - that is what the sky is.
-     */
-    framebuffer_test_and_plot_fn test_and_plot;
-
-    /* Unconditional store, for passes that already know they won. */
-    framebuffer_plot_raw_fn plot_raw;
-
-    /*
-     * Stores a whole horizontal span of one colour at one depth, for the
-     * cave far-plane fill. Kept separate from plot_raw so the compiler can
-     * turn it into a memset-like loop.
-     */
-    framebuffer_plot_span_fn plot_span;
-
-    /* The finished pixel, 0x00RRGGBB. Out of range answers 0. */
-    framebuffer_colour_at_fn colour_at;
-
-    /* Bytes reserved by the three buffers, for the memory report. */
-    framebuffer_bytes_fn bytes;
-
-    /* --- state --- */
+    /* --- state, as Java would have it --- */
 
     uint32_t* rgb;
     uint32_t* tex;
@@ -104,5 +63,38 @@ PUBLIC boolean framebuffer_create(Framebuffer* this);
 
 /* Destructor: frees them and marks the object unusable. */
 PUBLIC void framebuffer_free(Framebuffer* this);
+
+/* Resets every pixel to "empty sky, far depth". */
+PUBLIC void framebuffer_clear(Framebuffer* this);
+
+/*
+ * The z-test every pass goes through. Writes only if the new depth is
+ * nearer than what is already there, and returns whether it did.
+ *
+ * `depth` must be positive. A negative stored depth (-1, "infinitely
+ * far") is treated as the furthest thing possible, so anything can
+ * overwrite it - that is what the sky is.
+ */
+PUBLIC boolean framebuffer_test_and_plot(Framebuffer* this, int idx,
+                                         uint32_t colour, double depth);
+
+/* Unconditional store, for passes that already know they won. */
+PUBLIC void framebuffer_plot_raw(Framebuffer* this, int idx,
+                                 uint32_t colour, double depth);
+
+/*
+ * Stores a whole horizontal span of one colour at one depth, for the
+ * cave far-plane fill. Kept separate from plot_raw so the compiler can
+ * turn it into a memset-like loop.
+ */
+PUBLIC void framebuffer_plot_span(Framebuffer* this, int idx,
+                                  uint32_t colour, double depth);
+
+/* The finished pixel, 0x00RRGGBB. Out of range answers 0. */
+PUBLIC uint32_t framebuffer_colour_at(Framebuffer* this, int x, int y);
+
+/* Bytes reserved by the three buffers, for the memory report. */
+PUBLIC size_t framebuffer_bytes(Framebuffer* this);
+
 
 #endif /* GFX_3D_FRAMEBUFFER_H_ */

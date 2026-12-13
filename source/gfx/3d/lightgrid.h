@@ -36,38 +36,8 @@
 
 typedef struct LightGrid LightGrid;
 
-typedef void (*lightgrid_begin_fn) (LightGrid* this, int tileX, int tileZ);
-typedef void (*lightgrid_add_fn)   (LightGrid* this, double x, double z,
-                                    double radius, int r, int g, int b);
-typedef void (*lightgrid_sample_fn)(LightGrid* this, double wx, double wz,
-                                    int* outR, int* outG, int* outB);
-
 struct LightGrid {
-    /* --- methods, installed by lightgrid_create() --- */
-
-    /*
-     * Starts a frame: moves the window so that the camera's tile is at its
-     * centre, and zeroes the cells. Everything the previous frame lit is
-     * discarded - lights move.
-     */
-    lightgrid_begin_fn begin;
-
-    /*
-     * Adds one light. (x, z) is its centre in world blocks, `radius` in
-     * blocks; the contribution falls off linearly to nothing at the rim and
-     * saturates the cell, so ten torches in one spot are as bright as the
-     * brightest one, not ten times brighter.
-     */
-    lightgrid_add_fn add;
-
-    /*
-     * Samples the grid at a world point, bilinearly, into 0..255 r/g/b.
-     * Outside the window there is no light - which only ever happens for
-     * geometry past the fog's full-opacity distance, so it cannot be seen.
-     */
-    lightgrid_sample_fn sample;
-
-    /* --- state --- */
+    /* --- state, as Java would have it --- */
 
     unsigned short r[LG_DIM * LG_DIM];
     unsigned short g[LG_DIM * LG_DIM];
@@ -78,5 +48,30 @@ struct LightGrid {
 };
 
 PUBLIC void lightgrid_create(LightGrid* this);
+
+/*
+ * Starts a frame: moves the window so that the camera's tile is at its
+ * centre, and zeroes the cells. Everything the previous frame lit is
+ * discarded - lights move.
+ */
+PUBLIC void lightgrid_begin(LightGrid* this, int tileX, int tileZ);
+
+/*
+ * Adds one light. (x, z) is its centre in world blocks, `radius` in
+ * blocks; the contribution falls off linearly to nothing at the rim and
+ * saturates the cell, so ten torches in one spot are as bright as the
+ * brightest one, not ten times brighter.
+ */
+PUBLIC void lightgrid_add(LightGrid* this, double x, double z,
+                          double radius, int r, int g, int b);
+
+/*
+ * Samples the grid at a world point, bilinearly, into 0..255 r/g/b.
+ * Outside the window there is no light - which only ever happens for
+ * geometry past the fog's full-opacity distance, so it cannot be seen.
+ */
+PUBLIC void lightgrid_sample(LightGrid* this, double wx, double wz,
+                             int* outR, int* outG, int* outB);
+
 
 #endif /* GFX_3D_LIGHTGRID_H_ */

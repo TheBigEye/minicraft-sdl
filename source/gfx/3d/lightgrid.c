@@ -24,7 +24,7 @@ typedef struct {
 } LightGridCell;
 
 
-PRIVATE void lightgrid_begin(LightGrid* this, int tileX, int tileZ) {
+PUBLIC void lightgrid_begin(LightGrid* this, int tileX, int tileZ) {
     this->originX = tileX - LG_TILES / 2;
     this->originZ = tileZ - LG_TILES / 2;
 
@@ -44,7 +44,7 @@ PRIVATE void lightgrid_begin(LightGrid* this, int tileX, int tileZ) {
  * overlapping torches brighten a wall, but not without limit, and a lava
  * lake next to a torch does not blow out the floor white.
  */
-PRIVATE void lightgrid_add(LightGrid* this, double x, double z,
+PUBLIC void lightgrid_add(LightGrid* this, double x, double z,
                            double radius, int r, int g, int b) {
     if (radius <= 0.0) return;
 
@@ -96,7 +96,7 @@ PRIVATE void lightgrid_add(LightGrid* this, double x, double z,
  * every direction, so the only geometry that can ask is already washed out.
  * Returning a mid-grey instead would make distant walls glow.
  */
-PRIVATE void lightgrid_sample(LightGrid* this, double wx, double wz,
+PUBLIC void lightgrid_sample(LightGrid* this, double wx, double wz,
                               int* outR, int* outG, int* outB) {
     double fx = wx * 2.0 - this->originX * 2 - 0.5;
     double fz = wz * 2.0 - this->originZ * 2 - 0.5;
@@ -136,10 +136,6 @@ PRIVATE void lightgrid_sample(LightGrid* this, double wx, double wz,
 
 
 PUBLIC void lightgrid_create(LightGrid* this) {
-    this->begin  = lightgrid_begin;
-    this->add    = lightgrid_add;
-    this->sample = lightgrid_sample;
-
     this->originX = 0;
     this->originZ = 0;
 }

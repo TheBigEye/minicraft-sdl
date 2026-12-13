@@ -2,26 +2,46 @@
  * camera.h - The Camera class: where the eye is, which way it looks, and how
  *            a world point becomes a pixel.
  *
- * This is the class the old renderer was missing. Its state used to be seven
- * loose fields on one struct (`camX`, `camZ`, `camY`, `rSin`, `rCos`,
- * `xCenter`, `yCenter`, `fov`) that every function reached into directly, so
- * every function had to know how the projection was spelled. Here it is one
- * object with the projection as a method, laid out the way Prelude of the
- * Chambered lays it out:
+ * LAYOUT: a Java class, not a vtable.
  *
- *     cam->toView(cam, x, z, &r, &d);          // rotate into camera space
- *     int sx = cam->screenX(cam, r, d);        // project to a pixel column
- *     double iz = cam->invDepth(cam, d);       // 1/z, the rasterisers' currency
+ * This used to carry nine function pointers - to_view, screen_x, screen_y,
+ * inv_depth, ray, row_depth, set_position, set_yaw, set_viewport - so that a
+ * call would read `cam->screenX(cam, r, d)`. It read like Java and behaved
+ * like nothing: every one of those names had exactly one implementation, and
+ * the 170 places that touch the camera in view3d.c reached into x/y/z/yaw
+ * directly anyway. A method table over one implementation is a dispatch
+ * nobody chose and nobody could override, and it hid the one thing worth
+ * hiding: which fields a caller is allowed to poke.
  *
- * What each field means, since the names are terse and every rasteriser
- * depends on them:
+ * So the layout is the Java one, spelled in the project's convention. The
+ * state is public because Java's fields would be private and every read goes
+ * through a getter - there is no such thing as a private field in this port,
+ * so the getters are the contract and the fields are named as what they are.
+ *
+ *     camera_set_yaw(&cam, a);              // a += turn
+ *     camera_view(&cam, x, z, &r, &d);      // rotate into camera space
+ *     int sx = camera_screen_x(&cam, r, d); // project to a pixel column
+ *
+ * That is `this.yaw = a`, `this.toView(...)`, `this.screenX(...)` with the
+ * receiver written out, which is the least a C port can do and still be
+ * greppable.
+ *
+ * WHAT IS CACHED, AND WHY IT MATTERS
+ *
+ *   sin, cos   sin(yaw) and cos(yaw). Every view() call needs them and there
+ *              are tens of thousands per frame; recomputing was the reason
+ *              view3d.c used to do `sin(v3.cam.yaw)` by hand in a movement
+ *              function that already had the cached pair available.
+ *
+ * The getters exist so that the cache can never drift: nothing outside this
+ * file assigns sin or cos, and set_yaw() is the only door to yaw.
+ *
+ * WHAT EACH FIELD MEANS
  *
  *   x, z, y      camera position in blocks. `y` is the eye height above the
  *                floor, which is where the floor casting divides from.
  *   yaw          heading in radians. 0 looks north (-z), pi/2 east (+x).
- *   sin, cos     sin(yaw) and cos(yaw), cached once per frame. Every
- *                toView() call would otherwise recompute them; there are
- *                tens of thousands per frame.
+ *   sin, cos     see above.
  *   xCenter      the pixel column the view axis passes through, VIEW3D_W/2.
  *   yCenter      the pixel row of the horizon, VIEW3D_H/2 - 8. The -8 is
  *                what lifts the horizon off the middle of the viewport so
@@ -50,76 +70,79 @@
 
 typedef struct Camera Camera;
 
-typedef void        (*camera_to_view_fn)  (Camera* this, double x, double z,
-                                           double* outR, double* outD);
-typedef double      (*camera_screen_x_fn) (Camera* this, double r, double d);
-typedef double      (*camera_screen_y_fn) (Camera* this, double h, double d);
-typedef double      (*camera_inv_depth_fn)(Camera* this, double d);
-typedef Vec2        (*camera_ray_fn)      (Camera* this, double xd);
-typedef double      (*camera_row_depth_fn)(Camera* this, double yd);
-typedef void        (*camera_set_position_fn)(Camera* this, double x, double y, double z);
-typedef void        (*camera_set_yaw_fn)     (Camera* this, double yaw);
-typedef void        (*camera_set_viewport_fn)(Camera* this, double xCenter, double yCenter,
-                                              double fov);
-
 struct Camera {
-    /* --- methods, installed by camera_init() --- */
-
-    /*
-     * Rotates a world point into camera space. Java (Prelude): Camera's
-     * projection matrix, applied by hand at every vertex.
-     */
-    camera_to_view_fn to_view;
-
-    /*
-     * Projects a camera-space point's column to a pixel X. Returns a double
-     * so the caller keeps sub-pixel accuracy until it decides to round; the
-     * rasterisers round with ceil(v - 0.5), which is what keeps two wall
-     * faces that share a corner from each claiming or each dropping the
-     * column between them.
-     */
-    camera_screen_x_fn screen_x;
-
-    /*
-     * Projects a height offset (world y minus eye y) at depth d to a pixel
-     * row. Positive h is above the eye and lands above the horizon.
-     */
-    camera_screen_y_fn screen_y;
-
-    /* 1/d, the reciprocal depth every inner loop interpolates. */
-    camera_inv_depth_fn inv_depth;
-
-    /*
-     * The world-space direction of the ray through horizontal offset xd
-     * (in fov units, i.e. (px + 0.5 - xCenter) / fov), ignoring height.
-     * Used by the floor caster and the sky dome, both of which walk a ray
-     * out from the eye until something stops it.
-     */
-    camera_ray_fn ray;
-
-    /*
-     * The depth at which the floor plane (y = 0) meets the ray through
-     * vertical offset yd (in fov units, i.e. (row + 0.5 - yCenter) / fov).
-     * This is camY / yd, and because yd is constant across a scanline this
-     * whole division is too: one per row, not one per pixel.
-     */
-    camera_row_depth_fn row_depth;
-
-    /* Per-frame setters. set_yaw() also caches sin/cos. */
-    camera_set_position_fn set_position;
-    camera_set_yaw_fn set_yaw;
-    camera_set_viewport_fn set_viewport;
-
-    /* --- state --- */
-
-    double x, z, y;
+    /* --- state, as Java would have it --- */
+    double x, y, z;
     double yaw;
     double sin, cos;
 
     double xCenter, yCenter, fov;
 };
 
-/* Constructor. Installs every method above. */
-PUBLIC void camera_init(Camera* this);
+/* Constructor: every field to its zero, sin/cos consistent with yaw = 0. */
+PUBLIC void camera_create(Camera* this);
+
+/*
+ * Per-frame setters.
+ *
+ * set_yaw() is the only way in to yaw, and it is where sin/cos are cached.
+ * Everything that reads the heading uses camera_sin()/camera_cos() so that
+ * the cache cannot be skipped.
+ */
+PUBLIC void camera_set_position(Camera* this, double x, double y, double z);
+PUBLIC void camera_set_yaw(Camera* this, double yaw);
+PUBLIC void camera_set_viewport(Camera* this, double xCenter, double yCenter, double fov);
+
+/* Adding to the heading, which is what a turn key does. */
+PUBLIC void camera_turn(Camera* this, double delta);
+
+/*
+ * The cached trig. Java would expose them as fields; here they are the only
+ * public way to read the cache, so a caller cannot reach for sin() again and
+ * end up with a value that disagrees with the rest of the frame.
+ */
+PUBLIC double camera_sin(Camera* this);
+PUBLIC double camera_cos(Camera* this);
+
+/*
+ * Rotates a world point into camera space. Java (Prelude): Camera's
+ * projection matrix, applied by hand at every vertex.
+ */
+PUBLIC void camera_view(Camera* this, double x, double z,
+                        double* outR, double* outD);
+
+/*
+ * Projects a camera-space point's column to a pixel X. Returns a double so
+ * the caller keeps sub-pixel accuracy until it decides to round; the
+ * rasterisers round with ceil(v - 0.5), which is what keeps two wall faces
+ * that share a corner from each claiming or each dropping the column
+ * between them.
+ */
+PUBLIC double camera_screen_x(Camera* this, double r, double d);
+
+/*
+ * Projects a height offset (world y minus eye y) at depth d to a pixel row.
+ * Positive h is above the eye and lands above the horizon.
+ */
+PUBLIC double camera_screen_y(Camera* this, double h, double d);
+
+/* 1/d, the reciprocal depth every inner loop interpolates. */
+PUBLIC double camera_inv_depth(Camera* this, double d);
+
+/*
+ * The world-space direction of the ray through horizontal offset xd (in fov
+ * units, i.e. (px + 0.5 - xCenter) / fov), ignoring height. Used by the
+ * floor caster and the sky dome, both of which walk a ray out from the eye
+ * until something stops it.
+ */
+PUBLIC Vec2 camera_ray(Camera* this, double xd);
+
+/*
+ * The depth at which the floor plane (y = 0) meets the ray through vertical
+ * offset yd (in fov units, i.e. (row + 0.5 - yCenter) / fov). This is
+ * camY / yd, and because yd is constant across a scanline this whole
+ * division is too: one per row, not one per pixel.
+ */
+PUBLIC double camera_row_depth(Camera* this, double yd);
 
 #endif /* GFX_3D_CAMERA_H_ */
