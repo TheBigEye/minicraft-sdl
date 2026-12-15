@@ -1,5 +1,5 @@
 /*
- * arraylist.h - Dynamic array of pointers (Java: java.util.ArrayList).
+ * array_list.h - Dynamic array of pointers (Java: java.util.ArrayList).
  *
  * This is the class the port uses everywhere the original had an ArrayList:
  * a level's entity list, the per-tile buckets, the inventory, the recipe
@@ -14,8 +14,8 @@
  * is deliberate, because `for (int i = 0; i < list->size; ++i)` is idiomatic
  * C and turning size into a method would buy nothing.
  */
-#ifndef UTILS_ARRAYLIST_H_
-#define UTILS_ARRAYLIST_H_ 1
+#ifndef UTILS_ARRAY_LIST_H_
+#define UTILS_ARRAY_LIST_H_ 1
 
 #include "javalang.h"
 
@@ -85,4 +85,4 @@ PUBLIC void  arraylist_clear(ArrayList* this);
 PUBLIC void  arraylist_free(ArrayList* this);
 PUBLIC void  arraylist_free_each(ArrayList* this);
 
-#endif /* UTILS_ARRAYLIST_H_ */
+#endif /* UTILS_ARRAY_LIST_H_ */

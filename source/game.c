@@ -17,29 +17,33 @@
 #include "gfx/color.h"
 #include "gfx/font.h"
 #include "gfx/3d/render3d.h"
-#include "gfx/spritesheet.h"
-#include "inputhandler.h"
+#include "gfx/sprite_sheet.h"
+#include "input_handler.h"
 #include "item/item.h"
 #include "item/resource/resource.h"
 #include "utils/javalang.h"
 #include "level/level.h"
-#include "level/levelgen/levelgen.h"
+#include "level/levelgen/level_gen.h"
 #include "level/tile/tile.h"
 #include "log.h"
 #include "screen/menu.h"
 #include "sound/sound.h"
-#include "utils/arraylist.h"
+#include "utils/array_list.h"
 #include "utils/utils.h"
 #include "version.h"
 
 /* The SDL 1.2 / SDL2 / SDL3 differences are absorbed in one place. */
-#include "sdlcompat.h"
+#include "sdl_compat.h"
 
 #if defined(__DJGPP__) && defined(USE_SDL3)
 /* The DOS SDL_RunApp wrapper enables DPMI near pointers for VGA/VESA. */
 #include <SDL3/SDL_main.h>
-#include "gfx/viewport.h"
 #define DOS_VIEWPORT 1
+#endif
+
+/* Also reachable with -DDOS_VIEWPORT, to try the letterboxing on a desktop. */
+#ifdef DOS_VIEWPORT
+#include "gfx/viewport.h"
 #endif
 
 
@@ -129,24 +133,24 @@ Screen game_screen;
 Screen game_lightScreen;
 
 /* Frames and ticks of the last second, for the FPS counter. */
-PRIVATE int g_ticks = 0;
-PRIVATE int g_frames = 0;
+PRIVATE int game_ticks = 0;
+PRIVATE int game_frames = 0;
 
-PRIVATE unsigned long tickCount = 0;
+PRIVATE unsigned long game_tickCount = 0;
 
 /* The 6x6x6 colour cube expanded to RGB. */
-PRIVATE SDL_Color sdl_colors[256];
+PRIVATE SDL_Color game_sdlColors[256];
 
 /* Active menu, null while playing. Java: `public Menu menu` */
-PRIVATE Menu* current_menu = null;
+PRIVATE Menu* game_menu = null;
 /* Window has input focus. */
-PRIVATE boolean game_hasfocus = false;
+PRIVATE boolean game_hasFocus = false;
 /* Depth change requested by the stairs. */
 int game_pendingLevelChange = 0;
 /* Main loop flag. */
-PRIVATE boolean running = true;
+PRIVATE boolean game_running = true;
 /* Set once a game has started. */
-boolean isingame = false;
+boolean game_isInGame = false;
 
 /* Ticks since the player was removed. Java: `private int playerDeadTime` */
 PRIVATE int game_playerDeadTime = 0;
@@ -167,7 +171,7 @@ PRIVATE Level* game_level = null;
 Player* game_player = null;
 
 /* -1 means uncapped; anything at or above 30 caps the frame rate. */
-PRIVATE const int MAX_FPS = -1;
+PRIVATE const int GAME_MAX_FPS = -1;
 
 /* NOTE: this has to stay an array, or C will place it in read-only memory. */
 PRIVATE char CLICK_TO_FOCUS[] = "Click to focus!";
@@ -190,11 +194,11 @@ PUBLIC Level* game_levels_get(int index) {
  * the object itself. `game_set_menu()` in game.h picks one from the
  * argument's type.
  */
-PUBLIC void game_set_menu_id(menu_id menu) {
-    current_menu = get_menu(menu);
+PUBLIC void game_set_menu_id(MenuId menu) {
+    game_menu = menu_get(menu);
 
-    if (current_menu) {
-        current_menu->init(current_menu);
+    if (game_menu) {
+        game_menu->init(game_menu);
     }
 
     /*
@@ -202,7 +206,7 @@ PUBLIC void game_set_menu_id(menu_id menu) {
      * arrows otherwise keep driving the camera and the player, and the menu
      * gets nothing. See input_set_menu_open().
      */
-    input_set_menu_open(current_menu != null);
+    input_set_menu_open(game_menu != null);
 }
 
 
@@ -211,13 +215,13 @@ PUBLIC void game_set_menu_id(menu_id menu) {
  * member of all of them. null closes the menus and resumes gameplay.
  */
 PUBLIC void game_set_menu_obj(void* menu) {
-    current_menu = (Menu*) menu;
+    game_menu = (Menu*) menu;
 
-    if (current_menu) {
-        current_menu->init(current_menu);
+    if (game_menu) {
+        game_menu->init(game_menu);
     }
 
-    input_set_menu_open(current_menu != null);
+    input_set_menu_open(game_menu != null);
 }
 
 
@@ -294,9 +298,9 @@ PUBLIC void game_reset(void) {
 
     /*
      * `free` doubles as the liveness flag, so this test is not defensive
-     * coding: the levels only exist once game_reset() has run with `isingame`
+     * coding: the levels only exist once game_reset() has run with `game_isInGame`
      * set, and this function is also called once from game_init() while
-     * `isingame` is still false. On that first call the array is all zeroes,
+     * `game_isInGame` is still false. On that first call the array is all zeroes,
      * there is nothing to free, and calling through a null `free` would
      * crash. The invariant that keeps the test honest is the memset() below:
      * every level that gets built is built after it, so `free` is null again
@@ -309,7 +313,7 @@ PUBLIC void game_reset(void) {
         }
     }
 
-    if (!isingame) {
+    if (!game_isInGame) {
         return;
     }
 
@@ -347,9 +351,9 @@ PUBLIC void game_reset(void) {
 PRIVATE void game_init(void) {
     levelgen_preinit();
     font_pre_init();
-    init_resources();
-    init_tiles();
-    init_menus();
+    resource_init_all();
+    tile_init_all();
+    menu_init_all();
     crafting_init();
 
     int pp = 0;
@@ -366,9 +370,9 @@ PRIVATE void game_init(void) {
                 int g1 = ((gg + mid * 1) / 2) * 230 / 255 + 10;
                 int b1 = ((bb + mid * 1) / 2) * 230 / 255 + 10;
 
-                sdl_colors[pp].r = r1;
-                sdl_colors[pp].g = g1;
-                sdl_colors[pp].b = b1;
+                game_sdlColors[pp].r = r1;
+                game_sdlColors[pp].g = g1;
+                game_sdlColors[pp].b = b1;
                 ++pp;
             }
         }
@@ -378,7 +382,7 @@ PRIVATE void game_init(void) {
     screen_create(&game_lightScreen, WIDTH, HEIGHT, &icons_spritesheet);
 
     game_reset();
-    game_set_menu(mid_TITLE);
+    game_set_menu(MENU_TITLE);
 }
 
 
@@ -390,12 +394,12 @@ PRIVATE void game_init(void) {
  * level-transition state machines.
  */
 PRIVATE void game_tick(void) {
-    ++tickCount;
+    ++game_tickCount;
 
-    if (!game_hasfocus) {
+    if (!game_hasFocus) {
         input_release_all();
     } else {
-        if (isingame) {
+        if (game_isInGame) {
             if (!game_player->mob.entity.removed && !game_hasWon) {
                 ++game_gameTime;
             }
@@ -403,30 +407,30 @@ PRIVATE void game_tick(void) {
 
         input_tick();
 
-        if (current_menu) {
-            current_menu->tick(current_menu);
+        if (game_menu) {
+            game_menu->tick(game_menu);
         } else {
             if (game_player->mob.entity.removed) {
                 ++game_playerDeadTime;
 
                 if (game_playerDeadTime > 60) {
-                    game_set_menu(mid_DEAD);
+                    game_set_menu(MENU_DEAD);
                 }
             } else {
                 if (game_pendingLevelChange != 0) {
-                    game_set_menu(mid_LEVEL_TRANSITION);
+                    game_set_menu(MENU_LEVEL_TRANSITION);
                     game_pendingLevelChange = 0;
                 }
             }
 
             if (game_wonTimer > 0) {
                 if (--game_wonTimer == 0) {
-                    game_set_menu(mid_WON);
+                    game_set_menu(MENU_WON);
                 }
             }
 
             game_level->tick(game_level);
-            ++tile_tick_count;
+            ++tile_tickCount;
         }
     }
 }
@@ -441,28 +445,28 @@ PRIVATE void game_tick(void) {
 PRIVATE void game_render_gui(void) {
     /* -DTEST_SHOWPORTALPOS */
     #ifdef TEST_SHOWPORTALPOS
-        if (isingame) {
+        if (game_isInGame) {
             char hax[64];
 
             int x = game_player->mob.entity.x >> 4;
             int y = game_player->mob.entity.y >> 4;
 
-            sprintf(hax, "P %d %d", x, y);
-            font_draw(hax, strlen(hax), &game_screen, 2, 2, get_color4(000, 200, 500, 533));
+            string_format(hax, "P %d %d", x, y);
+            font_draw(hax, strlen(hax), &game_screen, 2, 2, color_get4(000, 200, 500, 533));
 
             int Scnt = 10;
 
             for (x = 0; x < game_player->mob.entity.level->w; ++x) {
                 for (y = 0; y < game_player->mob.entity.level->h; ++y) {
-                    if (game_player->mob.entity.level->get_tile(game_player->mob.entity.level, x, y) == tiles[STAIRS_UP]) {
-                        sprintf(hax, "U %d %d", x, y);
-                        font_draw(hax, strlen(hax), &game_screen, 2, Scnt, get_color4(000, 200, 500, 533));
+                    if (game_player->mob.entity.level->get_tile(game_player->mob.entity.level, x, y) == tile_tiles[TILE_STAIRS_UP]) {
+                        string_format(hax, "U %d %d", x, y);
+                        font_draw(hax, strlen(hax), &game_screen, 2, Scnt, color_get4(000, 200, 500, 533));
                         Scnt += 8;
                     }
 
-                    if (game_player->mob.entity.level->get_tile(game_player->mob.entity.level, x, y) == tiles[STAIRS_DOWN]) {
-                        sprintf(hax, "D %d %d", x, y);
-                        font_draw(hax, strlen(hax), &game_screen, 2, Scnt, get_color4(000, 200, 500, 533));
+                    if (game_player->mob.entity.level->get_tile(game_player->mob.entity.level, x, y) == tile_tiles[TILE_STAIRS_DOWN]) {
+                        string_format(hax, "D %d %d", x, y);
+                        font_draw(hax, strlen(hax), &game_screen, 2, Scnt, color_get4(000, 200, 500, 533));
                         Scnt += 8;
                     }
                 }
@@ -472,9 +476,9 @@ PRIVATE void game_render_gui(void) {
                 for (int i = 0; i < game_player->mob.entity.level->entities.size; ++i) {
                     Entity* e = game_player->mob.entity.level->entities.elements[i];
 
-                    if (e->type == AIRWIZARD) {
-                        sprintf(hax, "W %d %d", e->x >> 4, e->y >> 4);
-                        font_draw(hax, strlen(hax), &game_screen, 2, Scnt, get_color4(000, 200, 500, 533));
+                    if (instanceof(e, ENTITY_AIRWIZARD)) {
+                        string_format(hax, "W %d %d", e->x >> 4, e->y >> 4);
+                        font_draw(hax, strlen(hax), &game_screen, 2, Scnt, color_get4(000, 200, 500, 533));
                         Scnt += 8;
                         break;
                     }
@@ -486,36 +490,36 @@ PRIVATE void game_render_gui(void) {
     #ifdef FPS_AND_TICKS
         char fpsticks[64];
 
-        sprintf(fpsticks, "%dfps %dticks", g_frames, g_ticks);
-        font_draw(fpsticks, strlen(fpsticks), &game_screen, 2, 2, get_color4(000, 200, 500, 533));
+        string_format(fpsticks, "%dfps %dticks", game_frames, game_ticks);
+        font_draw(fpsticks, strlen(fpsticks), &game_screen, 2, 2, color_get4(000, 200, 500, 533));
     #endif
 
     for (int y = 0; y < 2; ++y) {
         for (int x = 0; x < 36; ++x) {
-            game_screen.render(&game_screen, x * 8, game_screen.h - 16 + (y * 8), 0 + 12 * 32, get_color4(0, 0, 0, 0), 0);
+            game_screen.render(&game_screen, x * 8, game_screen.h - 16 + (y * 8), 0 + 12 * 32, color_get4(0, 0, 0, 0), 0);
         }
     }
 
-    if (isingame) {
+    if (game_isInGame) {
         /* The HUD: health on top, stamina below it. */
         for (int i = 0; i < 10; ++i) {
             if (i < game_player->mob.health) {
-                game_screen.render(&game_screen, i * 8, game_screen.h - 16, 0 + 12 * 32, get_color4(000, 200, 500, 533), 0);
+                game_screen.render(&game_screen, i * 8, game_screen.h - 16, 0 + 12 * 32, color_get4(000, 200, 500, 533), 0);
             } else {
-                game_screen.render(&game_screen, i * 8, game_screen.h - 16, 0 + 12 * 32, get_color4(000, 100, 000, 000), 0);
+                game_screen.render(&game_screen, i * 8, game_screen.h - 16, 0 + 12 * 32, color_get4(000, 100, 000, 000), 0);
             }
 
             if (game_player->staminaRechargeDelay > 0) {
                 if (game_player->staminaRechargeDelay / 4 % 2 == 0) {
-                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, 1 + 12 * 32, get_color4(000, 555, 000, 000), 0);
+                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, 1 + 12 * 32, color_get4(000, 555, 000, 000), 0);
                 } else {
-                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, 1 + 12 * 32, get_color4(000, 110, 000, 000), 0);
+                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, 1 + 12 * 32, color_get4(000, 110, 000, 000), 0);
                 }
             } else {
                 if (i < game_player->stamina) {
-                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, 1 + 12 * 32, get_color4(000, 220, 550, 553), 0);
+                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, 1 + 12 * 32, color_get4(000, 220, 550, 553), 0);
                 } else {
-                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, 1 + 12 * 32, get_color4(000, 110, 000, 000), 0);
+                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, 1 + 12 * 32, color_get4(000, 110, 000, 000), 0);
                 }
             }
         }
@@ -526,8 +530,8 @@ PRIVATE void game_render_gui(void) {
         }
     }
 
-    if (current_menu) {
-        current_menu->render(current_menu, &game_screen);
+    if (game_menu) {
+        game_menu->render(game_menu, &game_screen);
     }
 }
 
@@ -546,25 +550,25 @@ PRIVATE void game_render_focus_nagger(void) {
     int w = c2fLen;
     int h = 1;
 
-    game_screen.render(&game_screen, xx - 8, yy - 8, 0 + 13 * 32, get_color4(-1, 1, 5, 445), 0);
-    game_screen.render(&game_screen, xx + w * 8, yy - 8, 0 + 13 * 32, get_color4(-1, 1, 5, 445), 1);
-    game_screen.render(&game_screen, xx - 8, yy + 8, 0 + 13 * 32, get_color4(-1, 1, 5, 445), 2);
-    game_screen.render(&game_screen, xx + w * 8, yy + 8, 0 + 13 * 32, get_color4(-1, 1, 5, 445), 3);
+    game_screen.render(&game_screen, xx - 8, yy - 8, 0 + 13 * 32, color_get4(-1, 1, 5, 445), 0);
+    game_screen.render(&game_screen, xx + w * 8, yy - 8, 0 + 13 * 32, color_get4(-1, 1, 5, 445), 1);
+    game_screen.render(&game_screen, xx - 8, yy + 8, 0 + 13 * 32, color_get4(-1, 1, 5, 445), 2);
+    game_screen.render(&game_screen, xx + w * 8, yy + 8, 0 + 13 * 32, color_get4(-1, 1, 5, 445), 3);
 
     for (int x = 0; x < w; ++x) {
-        game_screen.render(&game_screen, xx + x * 8, yy - 8, 1 + 13 * 32, get_color4(-1, 1, 5, 445), 0);
-        game_screen.render(&game_screen, xx + x * 8, yy + 8, 1 + 13 * 32, get_color4(-1, 1, 5, 445), 2);
+        game_screen.render(&game_screen, xx + x * 8, yy - 8, 1 + 13 * 32, color_get4(-1, 1, 5, 445), 0);
+        game_screen.render(&game_screen, xx + x * 8, yy + 8, 1 + 13 * 32, color_get4(-1, 1, 5, 445), 2);
     }
 
     for (int y = 0; y < h; ++y) {
-        game_screen.render(&game_screen, xx - 8, yy + y * 8, 2 + 13 * 32, get_color4(-1, 1, 5, 445), 0);
-        game_screen.render(&game_screen, xx + w * 8, yy + y * 8, 2 + 13 * 32, get_color4(-1, 1, 5, 445), 1);
+        game_screen.render(&game_screen, xx - 8, yy + y * 8, 2 + 13 * 32, color_get4(-1, 1, 5, 445), 0);
+        game_screen.render(&game_screen, xx + w * 8, yy + y * 8, 2 + 13 * 32, color_get4(-1, 1, 5, 445), 1);
     }
 
-    if ((tickCount / 20) % 2 == 0) {
-        font_draw(CLICK_TO_FOCUS, c2fLen, &game_screen, xx, yy, get_color4(5, 333, 333, 333));
+    if ((game_tickCount / 20) % 2 == 0) {
+        font_draw(CLICK_TO_FOCUS, c2fLen, &game_screen, xx, yy, color_get4(5, 333, 333, 333));
     } else {
-        font_draw(CLICK_TO_FOCUS, c2fLen, &game_screen, xx, yy, get_color4(5, 555, 555, 555));
+        font_draw(CLICK_TO_FOCUS, c2fLen, &game_screen, xx, yy, color_get4(5, 555, 555, 555));
     }
 }
 
@@ -579,7 +583,7 @@ PRIVATE void game_render_focus_nagger(void) {
 PRIVATE void game_render(void) {
     game_3dFrame = false;
 
-    if (render3d_frame(&game_screen) && isingame) {
+    if (render3d_frame(&game_screen) && game_isInGame) {
         /*
          * The first-person view has its own 24-bit buffer. Clearing the
          * palette screen to 255 - the sheet's "transparent" index - tells
@@ -589,17 +593,15 @@ PRIVATE void game_render(void) {
          */
         game_screen.clear(&game_screen, 255);
         game_3dFrame = true;
-    } else if (isingame) {
+    } else if (game_isInGame) {
         int xScroll = game_player->mob.entity.x - game_screen.w / 2;
         int yScroll = game_player->mob.entity.y - (game_screen.h - 8) / 2;
 
-        if (xScroll < 16) xScroll = 16;
-        if (yScroll < 16) yScroll = 16;
-        if (xScroll > game_level->w * 16 - game_screen.w - 16) xScroll = game_level->w * 16 - game_screen.w - 16;
-        if (yScroll > game_level->h * 16 - game_screen.h - 16) yScroll = game_level->h * 16 - game_screen.h - 16;
+        xScroll = math_clamp(xScroll, 16, game_level->w * 16 - game_screen.w - 16);
+        yScroll = math_clamp(yScroll, 16, game_level->h * 16 - game_screen.h - 16);
 
         if (game_currentLevel > 3) {
-            int col = get_color4(20, 20, 121, 121);
+            int col = color_get4(20, 20, 121, 121);
 
             for (int y = 0; y < 28; ++y) {
                 for (int x = 0; x < 38; ++x) {
@@ -620,7 +622,7 @@ PRIVATE void game_render(void) {
 
     game_render_gui();
 
-    if (!game_hasfocus) {
+    if (!game_hasFocus) {
         game_render_focus_nagger();
     }
 }
@@ -631,12 +633,12 @@ PRIVATE void game_render(void) {
  * (60 ticks per second) with event handling and an incremental blit that
  * only updates the pixels changed since the last frame.
  */
-int main(int argc, char** argv) {
+PUBLIC int main(int argc, char** argv) {
 
     (void) argc;
     (void) argv;
 
-    unsigned long long int lastTime = get_time_us();
+    unsigned long long int lastTime = utils_get_time_us();
     unsigned long long int lastPrinted = lastTime;
     double unprocessed = 0;
 
@@ -737,12 +739,12 @@ int main(int argc, char** argv) {
 
     /*
      * Set the palette, if the window surface has one. The game itself
-     * indexes into sdl_colors and maps to RGB per pixel (see the blit
+     * indexes into game_sdlColors and maps to RGB per pixel (see the blit
      * below), so this only matters for the SDL1 code path that can ask the
      * surface to do the translation.
      */
     if (SDL_SURFACE_PALETTE(surface) != null) {
-        SDL_SET_PALETTE_COLORS(surface, sdl_colors, 0, 256);
+        SDL_SET_PALETTE_COLORS(surface, game_sdlColors, 0, 256);
     }
 
     /* -DLEVELGENTEST, only supported on SDL2 for now. */
@@ -764,13 +766,13 @@ int main(int argc, char** argv) {
         int w = 128;
         int h = 128;
 
-        unsigned char* map;
-        unsigned char* data;
+        byte* map;
+        byte* data;
 
         pixel.w = SCALE;
         pixel.h = SCALE;
 
-        create_and_validate_top_map(&map, &data, w, h);
+        levelgen_create_and_validate_top_map(&map, &data, w, h);
 
         /* A second window shows the generated map. */
         SDL_Window* genWindow = SDL_CREATE_WINDOW("LevelGen Test", w * SCALE, h * SCALE, 0);
@@ -787,8 +789,8 @@ int main(int argc, char** argv) {
         genSurface = SDL_GetWindowSurface(genWindow);
         if (!genSurface) {
             LOG_ERROR("failed to get level generator surface: %s", SDL_GetError());
-            free(map);
-            free(data);
+            delete(map);
+            delete(data);
             goto QUIT;
         }
 
@@ -796,26 +798,26 @@ int main(int argc, char** argv) {
             for (int x = 0; x < w; ++x) {
                 int i = x + y * w;
 
-                if (map[i] == WATER) set_px(x, y, 0x000080);
-                if (map[i] == GRASS) set_px(x, y, 0x208020);
-                if (map[i] == ROCK) set_px(x, y, 0xa0a0a0);
-                if (map[i] == DIRT) set_px(x, y, 0x604040);
-                if (map[i] == SAND) set_px(x, y, 0xa0a040);
-                if (map[i] == TREE) set_px(x, y, 0x003000);
-                if (map[i] == LAVA) set_px(x, y, 0xff2020);
-                if (map[i] == CLOUD) set_px(x, y, 0xa0a0a0);
-                if (map[i] == STAIRS_DOWN) set_px(x, y, 0xffffff);
-                if (map[i] == STAIRS_UP) set_px(x, y, 0xffffff);
-                if (map[i] == CLOUD_CACTUS) set_px(x, y, 0xff00ff);
+                if (map[i] == TILE_WATER) set_px(x, y, 0x000080);
+                if (map[i] == TILE_GRASS) set_px(x, y, 0x208020);
+                if (map[i] == TILE_ROCK) set_px(x, y, 0xa0a0a0);
+                if (map[i] == TILE_DIRT) set_px(x, y, 0x604040);
+                if (map[i] == TILE_SAND) set_px(x, y, 0xa0a040);
+                if (map[i] == TILE_TREE) set_px(x, y, 0x003000);
+                if (map[i] == TILE_LAVA) set_px(x, y, 0xff2020);
+                if (map[i] == TILE_CLOUD) set_px(x, y, 0xa0a0a0);
+                if (map[i] == TILE_STAIRS_DOWN) set_px(x, y, 0xffffff);
+                if (map[i] == TILE_STAIRS_UP) set_px(x, y, 0xffffff);
+                if (map[i] == TILE_CLOUD_CACTUS) set_px(x, y, 0xff00ff);
             }
         }
 
         SDL_UpdateWindowSurface(genWindow);
 
-        while (running) {
+        while (game_running) {
             while (SDL_PollEvent(&event)) {
                 switch (event.type) {
-                    case GAME_EV_QUIT: running = false; break;
+                    case GAME_EV_QUIT: game_running = false; break;
                     default: break;
                 }
             }
@@ -823,8 +825,8 @@ int main(int argc, char** argv) {
 
         #undef set_px
 
-        free(map);
-        free(data);
+        delete(map);
+        delete(data);
         goto QUIT;
     }
     #endif
@@ -870,16 +872,16 @@ int main(int argc, char** argv) {
      * black), so seeding prevBuf with 0 made every black pixel of the first
      * frame look "already drawn" and left SDL's uninitialized surface pixels
      * untouched (heap garbage, boot console text, or pure #000000 instead of
-     * sdl_colors[0]), which showed up as ghosting on KMSDRM / framebuffer.
+     * game_sdlColors[0]), which showed up as ghosting on KMSDRM / framebuffer.
      */
     for (int i = 0; i < prev_buf_count; ++i) {
         prevBuf[i] = -1;
     }
 
-    game_hasfocus = true;
+    game_hasFocus = true;
 
-    while (running) {
-        now = get_time_us();
+    while (game_running) {
+        now = utils_get_time_us();
         unprocessed += (now - lastTime) / usPerTick;
 
         while (unprocessed >= 1) {
@@ -901,16 +903,16 @@ int main(int argc, char** argv) {
              * libraries report them in three unrelated ways - SDL1 with an
              * SDL_ACTIVEEVENT / SDL_VIDEOEXPOSE, SDL2 with a window event plus
              * a sub-type, SDL3 with individual events - and only SDL3's fit a
-             * switch on event.type. sdlcompat.h folds them into these tests.
+             * switch on event.type. sdl_compat.h folds them into these tests.
              */
             if (GAME_IS_FOCUS_LOST(&event)) {
-                game_hasfocus = false;
+                game_hasFocus = false;
                 input_release_all();
                 continue;
             }
 
             if (GAME_IS_FOCUS_GAINED(&event)) {
-                game_hasfocus = true;
+                game_hasFocus = true;
                 continue;
             }
 
@@ -927,7 +929,7 @@ int main(int argc, char** argv) {
                     input_toggle(GAME_KEYCODE(keyEvent), 1);
                     break;
                 case GAME_EV_QUIT:
-                    running = false;
+                    game_running = false;
                     break;
                 default:
                     break;
@@ -941,11 +943,11 @@ int main(int argc, char** argv) {
         flipYMin = surface->h;
         flipYMax = 0;
 
-        if (MAX_FPS >= 30) {
+        if (GAME_MAX_FPS >= 30) {
             if (now < nextExceptedFrameRenderTime) {
                 goto SKIP_RENDER;
             } else {
-                nextExceptedFrameRenderTime = now + 1000000 / MAX_FPS;
+                nextExceptedFrameRenderTime = now + 1000000 / GAME_MAX_FPS;
             }
         }
 
@@ -968,11 +970,11 @@ int main(int argc, char** argv) {
             }
 
             if (SDL_SURFACE_PALETTE(surface) != null) {
-                SDL_SET_PALETTE_COLORS(surface, sdl_colors, 0, 256);
+                SDL_SET_PALETTE_COLORS(surface, game_sdlColors, 0, 256);
             }
 
             for (int i = 0; i < 256; ++i) {
-                mapped_colors[i] = SDL_MAP_RGB(surface, sdl_colors[i].r, sdl_colors[i].g, sdl_colors[i].b);
+                mapped_colors[i] = SDL_MAP_RGB(surface, game_sdlColors[i].r, game_sdlColors[i].g, game_sdlColors[i].b);
             }
 
 #if !defined(__DJGPP__) && SCALE <= 2
@@ -1109,6 +1111,7 @@ int main(int argc, char** argv) {
 #ifdef USE_SDL1
             /* SDL1: a plain double buffer flip of the whole display. */
             presented = SDL_OP_SUCCEEDED(SDL_Flip(surface));
+            (void) full_redraw; /* Only the SDL2/3 path can update part of the window. */
 #else
             if (full_redraw) {
                 presented = SDL_OP_SUCCEEDED(SDL_UpdateWindowSurface(window));
@@ -1128,8 +1131,8 @@ int main(int argc, char** argv) {
         if (now - lastPrinted > 1000000) {
             LOG_INFO("%d ticks, %d fps", ticks, frames);
 
-            g_ticks = ticks;
-            g_frames = frames;
+            game_ticks = ticks;
+            game_frames = frames;
             ticks = 0;
             frames = 0;
             lastPrinted = now;

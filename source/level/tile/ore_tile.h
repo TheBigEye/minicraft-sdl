@@ -25,22 +25,22 @@
 #include "../../item/resource/resource.h"
 
 /* Constructor. Java: OreTile(int id, Resource toDrop) */
-PUBLIC void oretile_init(Tile* this, TileID id, Resource* toDrop);
+PUBLIC void oretile_init(Tile* this, TileId id, Resource* toDrop);
 
 /* Java: OreTile.render(Screen, Level, int, int) */
-PUBLIC void oretile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void oretile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: OreTile.hurt(Level, int, int, Mob, int, int) */
-PUBLIC void oretile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
+PUBLIC OVERRIDE void oretile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
 
 /* Java: OreTile.bumpedInto(Level, int, int, Entity) */
-PUBLIC void oretile_bumped_into(Tile* this, Level* level, int xt, int yt, Entity* entity);
+PUBLIC OVERRIDE void oretile_bumped_into(Tile* this, Level* level, int xt, int yt, Entity* entity);
 
 /* Java: OreTile.interact(Level, int, int, Player, Item, int) */
-PUBLIC boolean oretile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
+PUBLIC OVERRIDE boolean oretile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
 
 /* Java: OreTile.mayPass(Level, int, int, Entity) */
-PUBLIC boolean oretile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
+PUBLIC OVERRIDE boolean oretile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
 
 /* One swing of the pickaxe: the shared body of both hurt() overloads. */
 PUBLIC void oretile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg);

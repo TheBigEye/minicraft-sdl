@@ -11,15 +11,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "../../entity/itementity.h"
-#include "../../entity/particle/smashparticle.h"
-#include "../../entity/particle/textparticle.h"
+#include "../../entity/item_entity.h"
+#include "../../entity/particle/smash_particle.h"
+#include "../../entity/particle/text_particle.h"
 #include "../../gfx/color.h"
-#include "../../item/resourceitem.h"
+#include "../../item/resource_item.h"
 
 
 /* Constructor: a solid cactus that blends with neighbouring sand. */
-PUBLIC void cactustile_init(Tile* this, TileID id) {
+PUBLIC void cactustile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
     this->render      = cactustile_render;
@@ -33,10 +33,10 @@ PUBLIC void cactustile_init(Tile* this, TileID id) {
 
 
 /* Draws the cactus on top of the sand background. */
-PUBLIC void cactustile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+PUBLIC OVERRIDE void cactustile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
     (void) this;
 
-    int col = get_color4(20, 40, 50, level->sandColor);
+    int col = color_get4(20, 40, 50, level->sandColor);
 
     screen->render(screen, x * 16 + 0, y * 16 + 0, 8 + 2 * 32, col, 0);
     screen->render(screen, x * 16 + 8, y * 16 + 0, 9 + 2 * 32, col, 0);
@@ -46,14 +46,14 @@ PUBLIC void cactustile_render(Tile* this, Screen* screen, Level* level, int x, i
 
 
 /* The cactus is solid: it cannot be crossed. */
-PUBLIC boolean cactustile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
+PUBLIC OVERRIDE boolean cactustile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
     (void) this;
     (void) level;
     (void) x;
     (void) y;
 
 #ifdef GODMODE
-    if (e->type == PLAYER) return true;
+    if (instanceof(e, ENTITY_PLAYER)) return true;
 #else
     (void) e;
 #endif
@@ -64,7 +64,7 @@ PUBLIC boolean cactustile_may_pass(Tile* this, Level* level, int x, int y, Entit
 
 /* Pricks whoever bumps into it: 1 damage.
  * Java: entity.hurt(this, x, y, 1), the hurt(Tile, int, int, int) overload. */
-PUBLIC void cactustile_bumped_into(Tile* this, Level* level, int xt, int yt, Entity* entity) {
+PUBLIC OVERRIDE void cactustile_bumped_into(Tile* this, Level* level, int xt, int yt, Entity* entity) {
     (void) level;
 
     entity->hurt_tile(entity, this->id, xt, yt, 1);
@@ -72,7 +72,7 @@ PUBLIC void cactustile_bumped_into(Tile* this, Level* level, int xt, int yt, Ent
 
 
 /* Damage adds up: at 10 points it breaks, dropping cactus flowers. */
-PUBLIC void cactustile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
+PUBLIC OVERRIDE void cactustile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
     (void) source;
     (void) attackDir;
 
@@ -88,7 +88,7 @@ PUBLIC void cactustile_hurt(Tile* this, Level* level, int x, int y, Mob* source,
     String txt = new_array(char, 16);
 
     sprintf(txt, "%d", dmg);
-    textparticle_create(text, txt, x * 16 + 8, y * 16 + 8, get_color4(-1, 500, 500, 500));
+    textparticle_create(text, txt, x * 16 + 8, y * 16 + 8, color_get4(-1, 500, 500, 500));
     level->add(level, &text->entity);
 
     if (damage >= 10) {
@@ -98,7 +98,7 @@ PUBLIC void cactustile_hurt(Tile* this, Level* level, int x, int y, Mob* source,
             Item res;
             ItemEntity* ent = new(ItemEntity);
 
-            resourceitem_create(&res, &cactusFlower);
+            resourceitem_create(&res, &resource_cactusFlower);
 
             int xx = x * 16 + random->next_int(random, 10) + 3;
             int yy = y * 16 + random->next_int(random, 10) + 3;
@@ -107,7 +107,7 @@ PUBLIC void cactustile_hurt(Tile* this, Level* level, int x, int y, Mob* source,
             level->add(level, (Entity*) ent);
         }
 
-        level->set_tile(level, x, y, tiles[SAND], 0);
+        level->set_tile(level, x, y, tile_tiles[TILE_SAND], 0);
 
     } else {
         level->set_data(level, x, y, damage);
@@ -120,7 +120,7 @@ PUBLIC void cactustile_hurt(Tile* this, Level* level, int x, int y, Mob* source,
  * Java: `if (damage > 0)`; testing only for non-zero would keep pushing a
  * negative data byte further down instead of leaving it alone.
  */
-PUBLIC void cactustile_tick(Tile* this, Level* level, int xt, int yt) {
+PUBLIC OVERRIDE void cactustile_tick(Tile* this, Level* level, int xt, int yt) {
     (void) this;
 
     int damage = level->get_data(level, xt, yt);

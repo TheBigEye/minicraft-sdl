@@ -9,7 +9,7 @@
 #include "water_tile.h"
 
 #include "../../gfx/color.h"
-#include "../../utils/javarandom.h"
+#include "../../utils/java_random.h"
 
 /*
  * The animation generator (Java: the `Random lRandom` local to render()).
@@ -19,7 +19,7 @@ STATIC Random wRandom;
 
 
 /* Constructor: water connects to sand and to itself. */
-PUBLIC void watertile_init(Tile* this, TileID id) {
+PUBLIC void watertile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
     this->render   = watertile_render;
@@ -34,7 +34,7 @@ PUBLIC void watertile_init(Tile* this, TileID id) {
 
 
 /* Crossable only by swimming. Java: WaterTile.mayPass() { return e.canSwim(); } */
-PUBLIC boolean watertile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
+PUBLIC OVERRIDE boolean watertile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
     (void) this;
     (void) level;
     (void) x;
@@ -45,7 +45,7 @@ PUBLIC boolean watertile_may_pass(Tile* this, Level* level, int x, int y, Entity
 
 
 /* Animated surface, with edges against sand or ground. */
-PUBLIC void watertile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+PUBLIC OVERRIDE void watertile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
     (void) this;
 
     /*
@@ -60,15 +60,15 @@ PUBLIC void watertile_render(Tile* this, Screen* screen, Level* level, int x, in
      * arithmetic in long long and truncating at the end reproduces the Java
      * result exactly, including for negative tile coordinates.
      */
-    long long waterSeed = (long long) (tile_tick_count + (x / 2 - y) * 4311) / 10 * 54687121LL
+    long long waterSeed = (long long) (tile_tickCount + (x / 2 - y) * 4311) / 10 * 54687121LL
                         + (long long) x * 3271612LL
                         + (long long) y * 3412987161LL;
 
     wRandom.set_seed(&wRandom, (int) waterSeed);
 
-    int col = get_color4(5, 5, 115, 115);
-    int transitionColor1 = get_color4(3, 5, level->dirtColor - 111, level->dirtColor);
-    int transitionColor2 = get_color4(3, 5, level->sandColor - 111, level->sandColor);
+    int col = color_get4(5, 5, 115, 115);
+    int transitionColor1 = color_get4(3, 5, level->dirtColor - 111, level->dirtColor);
+    int transitionColor2 = color_get4(3, 5, level->sandColor - 111, level->sandColor);
 
     Tile* up    = level->get_tile(level, x, y - 1);
     Tile* down  = level->get_tile(level, x, y + 1);
@@ -112,7 +112,7 @@ PUBLIC void watertile_render(Tile* this, Screen* screen, Level* level, int x, in
 
 
 /* Little by little the water spreads into a neighbouring hole. */
-PUBLIC void watertile_tick(Tile* this, Level* level, int xt, int yt) {
+PUBLIC OVERRIDE void watertile_tick(Tile* this, Level* level, int xt, int yt) {
     Random* random = &this->random;
 
     int xn = xt;
@@ -124,7 +124,7 @@ PUBLIC void watertile_tick(Tile* this, Level* level, int xt, int yt) {
         yn += random->next_int(random, 2) * 2 - 1;
     }
 
-    if (level->get_tile(level, xn, yn) == tiles[HOLE]) {
+    if (level->get_tile(level, xn, yn) == tile_tiles[TILE_HOLE]) {
         level->set_tile(level, xn, yn, this, 0);
     }
 }

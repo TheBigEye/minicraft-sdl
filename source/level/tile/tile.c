@@ -4,7 +4,7 @@
  *
  * `tile_storage` holds the instances, which in Java each came out of a
  * `new`, and the static `tiles` array indexes them by id: the constructor
- * tile_init() registers the object in tiles[id], exactly as `tiles[id] =
+ * tile_init() registers the object in tile_tiles[id], exactly as `tile_tiles[id] =
  * this` did in Java's Tile.
  *
  * The methods here are the body of the base class: the behaviour any tile
@@ -18,7 +18,7 @@
 #include "cloud_cactus_tile.h"
 #include "cloud_tile.h"
 #include "dirt_tile.h"
-#include "farmland.h"
+#include "farmland_tile.h"
 #include "flower_tile.h"
 #include "grass_tile.h"
 #include "hard_rock_tile.h"
@@ -39,7 +39,7 @@
 #include "../../utils/utils.h"
 
 /* Global counter pacing the occasional ticks. Java: the static Tile.tickCount */
-int tile_tick_count = 0;
+int tile_tickCount = 0;
 
 /*
  * Storage for the Tile instances. There are at most 256 of them, one per
@@ -48,7 +48,7 @@ int tile_tick_count = 0;
 STATIC Tile tile_storage[256];
 
 /* The static registry, indexed by id. Java: public static Tile[] tiles */
-Tile* tiles[256];
+Tile* tile_tiles[256];
 
 
 /* ------------------------------------------------------------------ */
@@ -167,11 +167,11 @@ PUBLIC boolean tile_connects_to_liquid(Tile* this) {
 /* ------------------------------------------------------------------ */
 
 /*
- * Installs the base class methods, registers the tile in tiles[id] and
+ * Installs the base class methods, registers the tile in tile_tiles[id] and
  * zeroes its data. Subclasses call this first, their `super(id)`, and then
  * override whatever they need.
  */
-PUBLIC void tile_init(Tile* this, TileID id) {
+PUBLIC void tile_init(Tile* this, TileId id) {
     this->render             = tile_render;
     this->may_pass           = tile_may_pass;
     this->get_light_radius   = tile_get_light_radius;
@@ -184,7 +184,7 @@ PUBLIC void tile_init(Tile* this, TileID id) {
     this->connects_to_liquid = tile_connects_to_liquid;
 
     random_create(&this->random);
-    random_set_seed(&this->random, get_time_us() / 1000);
+    random_set_seed(&this->random, utils_get_time_us() / 1000);
 
     this->id                 = id;
     this->connects_to_grass  = false;
@@ -194,11 +194,11 @@ PUBLIC void tile_init(Tile* this, TileID id) {
 
     memset(&this->add, 0, sizeof(this->add));
 
-    if (tiles[id] != null) {
+    if (tile_tiles[id] != null) {
         LOG_WARN("Duplicate tile ids! (%d)", (int) id);
     }
 
-    tiles[id] = this;
+    tile_tiles[id] = this;
 }
 
 
@@ -206,34 +206,34 @@ PUBLIC void tile_init(Tile* this, TileID id) {
  * Creates the game's 23 tiles. This is Java's set of static fields on Tile
  * (`public static Tile grass = new GrassTile(0); ...`).
  */
-PUBLIC void init_tiles(void) {
+PUBLIC void tile_init_all(void) {
     for (int i = 0; i < 256; ++i) {
-        tiles[i] = null;
+        tile_tiles[i] = null;
     }
 
     memset(tile_storage, 0, sizeof(tile_storage));
 
-    grasstile_init(&tile_storage[GRASS], GRASS);
-    rocktile_init(&tile_storage[ROCK], ROCK);
-    watertile_init(&tile_storage[WATER], WATER);
-    flowertile_init(&tile_storage[FLOWER], FLOWER);
-    treetile_init(&tile_storage[TREE], TREE);
-    dirttile_init(&tile_storage[DIRT], DIRT);
-    sandtile_init(&tile_storage[SAND], SAND);
-    cactustile_init(&tile_storage[CACTUS], CACTUS);
-    holetile_init(&tile_storage[HOLE], HOLE);
-    saplingtile_init(&tile_storage[TREE_SAPLING], TREE_SAPLING, GRASS, TREE);
-    saplingtile_init(&tile_storage[CACTUS_SAPLING], CACTUS_SAPLING, SAND, CACTUS);
-    farmlandtile_init(&tile_storage[FARMLAND], FARMLAND);
-    wheat_tile_init(&tile_storage[WHEAT], WHEAT);
-    lavatile_init(&tile_storage[LAVA], LAVA);
-    stairstile_init(&tile_storage[STAIRS_DOWN], STAIRS_DOWN, 0);
-    stairstile_init(&tile_storage[STAIRS_UP], STAIRS_UP, 1);
-    infinitefalltile_init(&tile_storage[INFINITE_FALL], INFINITE_FALL);
-    cloudtile_init(&tile_storage[CLOUD], CLOUD);
-    hardrocktile_init(&tile_storage[HARD_ROCK], HARD_ROCK);
-    oretile_init(&tile_storage[IRON_ORE], IRON_ORE, &ironOre);
-    oretile_init(&tile_storage[GOLD_ORE], GOLD_ORE, &goldOre);
-    oretile_init(&tile_storage[GEM_ORE], GEM_ORE, &gem);
-    cloudcactustile_init(&tile_storage[CLOUD_CACTUS], CLOUD_CACTUS);
+    grasstile_init(&tile_storage[TILE_GRASS], TILE_GRASS);
+    rocktile_init(&tile_storage[TILE_ROCK], TILE_ROCK);
+    watertile_init(&tile_storage[TILE_WATER], TILE_WATER);
+    flowertile_init(&tile_storage[TILE_FLOWER], TILE_FLOWER);
+    treetile_init(&tile_storage[TILE_TREE], TILE_TREE);
+    dirttile_init(&tile_storage[TILE_DIRT], TILE_DIRT);
+    sandtile_init(&tile_storage[TILE_SAND], TILE_SAND);
+    cactustile_init(&tile_storage[TILE_CACTUS], TILE_CACTUS);
+    holetile_init(&tile_storage[TILE_HOLE], TILE_HOLE);
+    saplingtile_init(&tile_storage[TILE_TREE_SAPLING], TILE_TREE_SAPLING, TILE_GRASS, TILE_TREE);
+    saplingtile_init(&tile_storage[TILE_CACTUS_SAPLING], TILE_CACTUS_SAPLING, TILE_SAND, TILE_CACTUS);
+    farmlandtile_init(&tile_storage[TILE_FARMLAND], TILE_FARMLAND);
+    wheat_tile_init(&tile_storage[TILE_WHEAT], TILE_WHEAT);
+    lavatile_init(&tile_storage[TILE_LAVA], TILE_LAVA);
+    stairstile_init(&tile_storage[TILE_STAIRS_DOWN], TILE_STAIRS_DOWN, 0);
+    stairstile_init(&tile_storage[TILE_STAIRS_UP], TILE_STAIRS_UP, 1);
+    infinitefalltile_init(&tile_storage[TILE_INFINITE_FALL], TILE_INFINITE_FALL);
+    cloudtile_init(&tile_storage[TILE_CLOUD], TILE_CLOUD);
+    hardrocktile_init(&tile_storage[TILE_HARD_ROCK], TILE_HARD_ROCK);
+    oretile_init(&tile_storage[TILE_IRON_ORE], TILE_IRON_ORE, &resource_ironOre);
+    oretile_init(&tile_storage[TILE_GOLD_ORE], TILE_GOLD_ORE, &resource_goldOre);
+    oretile_init(&tile_storage[TILE_GEM_ORE], TILE_GEM_ORE, &resource_gem);
+    cloudcactustile_init(&tile_storage[TILE_CLOUD_CACTUS], TILE_CLOUD_CACTUS);
 }

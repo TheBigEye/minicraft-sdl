@@ -36,7 +36,7 @@ PUBLIC void sound_play(SoundId id) {
 
 #else
 
-#include "../sdlcompat.h"
+#include "../sdl_compat.h"
 
 #define SOUND_MAX_VOICES 8
 

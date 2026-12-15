@@ -17,10 +17,10 @@
 #ifndef LEVEL_TILE_TILE_H_
 #define LEVEL_TILE_TILE_H_ 1
 
-#include "tileids.h"
+#include "tile_id.h"
 
 #include "../../gfx/screen.h"
-#include "../../utils/javarandom.h"
+#include "../../utils/java_random.h"
 #include "../../utils/javalang.h"
 
 /* Forward declarations: Tile is referenced from all over the tree. */
@@ -77,12 +77,12 @@ struct Tile {
     Random random;
 
     /* Its own id, for the hooks that only receive the Tile. */
-    TileID id;
+    TileId id;
 
     /* Configuration each subclass fixes in its init. */
     union {
         struct { boolean leadsUp; } stairs;
-        struct { TileID onType; TileID growsTo; } sapling;
+        struct { TileId onType; TileId growsTo; } sapling;
         struct { struct Resource* toDrop; int color; } ore;
     } add;
 
@@ -97,15 +97,15 @@ struct Tile {
 
 /*
  * The static tile registry, indexed by id. Java: `public static Tile[] tiles`.
- * tile_init() fills it in, the way `tiles[id] = this` does in Java.
+ * tile_init() fills it in, the way `tile_tiles[id] = this` does in Java.
  */
-extern Tile* tiles[256];
+extern Tile* tile_tiles[256];
 
 /* Creates and installs the 23 tile types. Called once at startup. */
-PUBLIC void init_tiles(void);
+PUBLIC void tile_init_all(void);
 
 /* --- Implementations of the base Tile class (Java: the body of Tile) --- */
-PUBLIC void    tile_init(Tile* this, TileID id);
+PUBLIC void    tile_init(Tile* this, TileId id);
 PUBLIC void    tile_render(Tile* this, Screen* screen, struct Level* level, int x, int y);
 PUBLIC boolean tile_may_pass(Tile* this, struct Level* level, int x, int y, struct Entity* e);
 PUBLIC int     tile_get_light_radius(Tile* this, struct Level* level, int x, int y);
@@ -118,6 +118,6 @@ PUBLIC boolean tile_use(Tile* this, struct Level* level, int xt, int yt, struct 
 PUBLIC boolean tile_connects_to_liquid(Tile* this);
 
 /* Global counter pacing the occasional ticks. Java: the static Tile.tickCount */
-extern int tile_tick_count;
+extern int tile_tickCount;
 
 #endif /* LEVEL_TILE_TILE_H_ */

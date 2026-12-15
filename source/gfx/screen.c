@@ -11,8 +11,8 @@
 
 #include <stdlib.h>
 
-/* The 4x4 threshold matrix used to dither darkness. */
-const int dither[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+/* The 4x4 threshold matrix used to screen_dither darkness. */
+const int screen_dither[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 
 
 /* Constructor: installs the methods, allocates the buffer and clears it. */
@@ -46,7 +46,7 @@ PUBLIC void screen_create(Screen* this, int w, int h, const SpriteSheet* sheet) 
     this->w     = w;
     this->h     = h;
 
-    this->pixels = new_array(unsigned char, pixels_count);
+    this->pixels = new_array(byte, pixels_count);
 
     this->pixelsSize = pixels_count;
     this->xOffset    = 0;
@@ -84,7 +84,7 @@ PUBLIC void screen_render(Screen* this, int xp, int yp, int tile, int colors, in
 
             int xs = mirrorX ? 7 - x : x;
 
-            unsigned char col = (colors >> (this->sheet->pixels[xs + ys * this->sheet->width + toffs] * 8)) & 255;
+            byte col = (colors >> (this->sheet->pixels[xs + ys * this->sheet->width + toffs] * 8)) & 255;
 
             if (col < 255) {
                 this->pixels[(x + xp) + (y + yp) * this->w] = col;
@@ -112,16 +112,16 @@ PUBLIC void screen_set_offset(Screen* this, int x, int y) {
 /*
  * Applies the light map (`other`) on top of this screen: wherever the light
  * is low, pixels are dithered to black with an ordered 4x4 pattern, shifted
- * by xa/ya so the dither does not crawl as the camera moves. This is what
+ * by xa/ya so the screen_dither does not crawl as the camera moves. This is what
  * gives caves their soft darkness.
  */
 PUBLIC void screen_overlay(Screen* this, Screen* other, int xa, int ya) {
     int i = 0;
-    unsigned char* oPixels = other->pixels;
+    byte* oPixels = other->pixels;
 
     for (int y = 0; y < this->h; ++y) {
         for (int x = 0; x < this->w; ++x) {
-            if (oPixels[i] / 10 <= dither[((x + xa) & 3) + ((y + ya) & 3) * 4]) {
+            if (oPixels[i] / 10 <= screen_dither[((x + xa) & 3) + ((y + ya) & 3) * 4]) {
                 this->pixels[i] = 0;
             }
 
@@ -180,7 +180,7 @@ PUBLIC void screen_render_light(Screen* this, int x, int y, int r) {
  * cleared screen is a no-op.
  */
 PUBLIC void screen_free(Screen* this) {
-    free(this->pixels);
+    delete(this->pixels);
     this->pixels = null;
     this->pixelsSize = 0;
 }

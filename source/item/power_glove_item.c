@@ -1,8 +1,8 @@
 /*
- * powergloveitem.c - The power glove
+ * power_glove_item.c - The power glove
  *                    (Java: com.mojang.ld22.item.PowerGloveItem).
  */
-#include "powergloveitem.h"
+#include "power_glove_item.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +10,7 @@
 #include "../entity/furniture.h"
 #include "../gfx/color.h"
 #include "../gfx/font.h"
-#include "itemids.h"
+#include "item_id.h"
 
 
 /* The glove has no per-instance state, so its name is shared. C-only. */
@@ -19,7 +19,7 @@ PRIVATE char name[] = "Pow glove";
 
 /* Constructor. Java: PowerGloveItem() */
 PUBLIC void powergloveitem_create(Item* this) {
-    this->id = POWERGLOVE;
+    this->id = ITEM_POWERGLOVE;
 }
 
 
@@ -27,7 +27,7 @@ PUBLIC void powergloveitem_create(Item* this) {
 PUBLIC int powergloveitem_get_color(Item* this) {
     (void) this;
 
-    return get_color4(-1, 100, 320, 430);
+    return color_get4(-1, 100, 320, 430);
 }
 
 
@@ -54,7 +54,7 @@ PUBLIC void powergloveitem_render_inventory(Item* this, Screen* screen, int x, i
      * starts returning anything else. */
     String glove = powergloveitem_get_name(this);
 
-    font_draw(glove, strlen(glove), screen, x + 8, y, get_color4(-1, 555, 555, 555));
+    font_draw(glove, strlen(glove), screen, x + 8, y, color_get4(-1, 555, 555, 555));
 }
 
 

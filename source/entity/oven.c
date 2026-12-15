@@ -32,8 +32,8 @@ PUBLIC void oven_create(Oven* this) {
     /* Java: class Oven extends Furniture */
     this->entity.use = (entity_use_fn) oven_use;
 
-    this->entity.type = OVEN;
-    this->col = get_color4(-1, 000, 332, 442);
+    this->entity.type = ENTITY_OVEN;
+    this->col = color_get4(-1, 000, 332, 442);
     this->sprite = 2;
     this->entity.xr = 3;
     this->entity.yr = 2;
@@ -41,13 +41,13 @@ PUBLIC void oven_create(Oven* this) {
 
 
 /* Opens the crafting menu on the oven recipe list; it always succeeds. */
-PUBLIC boolean oven_use(Oven* this, struct Player* player, int attackDir) {
+PUBLIC OVERRIDE boolean oven_use(Oven* this, struct Player* player, int attackDir) {
     (void) this;
     (void) player;
     (void) attackDir;
 
-    crmenu_recipes = &ovenRecipes;
-    game_set_menu(mid_CRAFTING);
+    craftingmenu_recipes = &crafting_ovenRecipes;
+    game_set_menu(MENU_CRAFTING);
 
     return true;
 }

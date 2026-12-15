@@ -31,8 +31,8 @@ PUBLIC void chest_create(Chest* this) {
     this->furniture.entity.use  = (entity_use_fn) chest_use;
     this->furniture.entity.free = (entity_free_fn) chest_free;
 
-    this->furniture.entity.type = CHEST;
-    this->furniture.col = get_color4(-1, 110, 331, 552);
+    this->furniture.entity.type = ENTITY_CHEST;
+    this->furniture.col = color_get4(-1, 110, 331, 552);
     this->furniture.sprite = 1;
 
     inventory_create(&this->inventory);
@@ -40,13 +40,13 @@ PUBLIC void chest_create(Chest* this) {
 
 
 /* Opens the container menu over this chest's own inventory. */
-PUBLIC boolean chest_use(Chest* this, struct Player* player, int attackDir) {
+PUBLIC OVERRIDE boolean chest_use(Chest* this, struct Player* player, int attackDir) {
     (void) player;
     (void) attackDir;
 
-    strcpy(contmenu_title, "Chest");
-    contmenu_container = &this->inventory;
-    game_set_menu(mid_CONTAINER);
+    string_copy(containermenu_title, "Chest");
+    containermenu_container = &this->inventory;
+    game_set_menu(MENU_CONTAINER);
 
     /* Java: player.game.setMenu(new ContainerMenu(player, "Chest", inventory)); */
 
@@ -55,7 +55,7 @@ PUBLIC boolean chest_use(Chest* this, struct Player* player, int attackDir) {
 
 
 /* Releases the furniture name and the chest inventory. */
-PUBLIC void chest_free(Chest* this) {
+PUBLIC OVERRIDE void chest_free(Chest* this) {
     furniture_free(&this->furniture);
     inventory_free(&this->inventory);
 }

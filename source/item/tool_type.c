@@ -1,24 +1,24 @@
 /*
- * tooltype.c - The tool kinds (Java: com.mojang.ld22.item.ToolType).
+ * tool_type.c - The tool kinds (Java: com.mojang.ld22.item.ToolType).
  */
-#include "tooltype.h"
+#include "tool_type.h"
 
 #include "../utils/javalang.h"
 
 
 /* Java: ToolType.getName(). The short name shown after the material, so
  * that a level 2 pickaxe reads "Iron Pick". */
-PUBLIC const char* type_get_name(ToolType type) {
+PUBLIC const char* tooltype_get_name(ToolType type) {
     switch (type) {
-        case SHOVEL:
+        case TOOL_SHOVEL:
             return "Shovel";
-        case HOE:
+        case TOOL_HOE:
             return "Hoe";
-        case SWORD:
+        case TOOL_SWORD:
             return "Sword";
-        case PICKAXE:
+        case TOOL_PICKAXE:
             return "Pick";
-        case AXE:
+        case TOOL_AXE:
             return "Axe";
         default:
             return "";

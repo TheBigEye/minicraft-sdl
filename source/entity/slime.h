@@ -2,8 +2,8 @@
  * slime.h - The Slime: a hopping blob that drops slime resources
  *           (Java: com.mojang.ld22.entity.Slime).
  */
-#ifndef SLIME_H
-#define SLIME_H 1
+#ifndef ENTITY_SLIME_H_
+#define ENTITY_SLIME_H_ 1
 
 #include "mob.h"
 
@@ -26,15 +26,15 @@ struct Slime {
 PUBLIC void slime_create(Slime* this, int lvl);
 
 /* Java: Slime.tick() */
-PUBLIC void slime_tick(Slime* this);
+PUBLIC OVERRIDE void slime_tick(Slime* this);
 
 /* Java: Slime.die() */
-PUBLIC void slime_die(Slime* this);
+PUBLIC OVERRIDE void slime_die(Slime* this);
 
 /* Java: Slime.render(Screen) */
-PUBLIC void slime_render(Slime* this, Screen* screen);
+PUBLIC OVERRIDE void slime_render(Slime* this, Screen* screen);
 
 /* Java: Slime.touchedBy(Entity) */
-PUBLIC void slime_touched_by(Slime* this, Entity* entity);
+PUBLIC OVERRIDE void slime_touched_by(Slime* this, Entity* entity);
 
-#endif /* SLIME_H */
+#endif /* ENTITY_SLIME_H_ */

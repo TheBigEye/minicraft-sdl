@@ -10,14 +10,14 @@
 
 #include <stdlib.h>
 
-#include "../../entity/itementity.h"
+#include "../../entity/item_entity.h"
 #include "../../gfx/color.h"
 #include "../../item/item.h"
-#include "../../item/resourceitem.h"
+#include "../../item/resource_item.h"
 
 
 /* Constructor: sand blends with its neighbouring sand. */
-PUBLIC void sandtile_init(Tile* this, TileID id) {
+PUBLIC void sandtile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
     this->render     = sandtile_render;
@@ -30,20 +30,20 @@ PUBLIC void sandtile_init(Tile* this, TileID id) {
 
 
 /* The shovel digs: it becomes dirt and drops sand. */
-PUBLIC boolean sandtile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
+PUBLIC OVERRIDE boolean sandtile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
     (void) attackDir;
 
-    if (item->id == TOOL) {
-        if (item->add.tool.type == SHOVEL) {
+    if (item->id == ITEM_TOOL) {
+        if (item->add.tool.type == TOOL_SHOVEL) {
             if (player_pay_stamina(player, 4 - item->add.tool.level)) {
-                level->set_tile(level, xt, yt, tiles[DIRT], 0);
+                level->set_tile(level, xt, yt, tile_tiles[TILE_DIRT], 0);
 
                 Random* random = &this->random;
 
                 ItemEntity* entity = new(ItemEntity);
                 Item drop;
 
-                resourceitem_create(&drop, &sand);
+                resourceitem_create(&drop, &resource_sand);
 
                 itementity_create(entity, drop,
                         xt * 16 + random->next_int(random, 10) + 3,
@@ -59,7 +59,7 @@ PUBLIC boolean sandtile_interact(Tile* this, Level* level, int xt, int yt, Playe
 
 
 /* A mob that steps on it leaves a footprint; tick() consumes the data. */
-PUBLIC void sandtile_stepped_on(Tile* this, Level* level, int xt, int yt, Entity* entity) {
+PUBLIC OVERRIDE void sandtile_stepped_on(Tile* this, Level* level, int xt, int yt, Entity* entity) {
     (void) this;
 
     if (entity_is_mob(entity)) {
@@ -73,7 +73,7 @@ PUBLIC void sandtile_stepped_on(Tile* this, Level* level, int xt, int yt, Entity
  * Java: `if (d > 0)`; testing only for non-zero would keep pushing a
  * negative data byte further down instead of leaving it alone.
  */
-PUBLIC void sandtile_tick(Tile* this, Level* level, int xt, int yt) {
+PUBLIC OVERRIDE void sandtile_tick(Tile* this, Level* level, int xt, int yt) {
     (void) this;
 
     int damage = level->get_data(level, xt, yt);
@@ -83,11 +83,11 @@ PUBLIC void sandtile_tick(Tile* this, Level* level, int xt, int yt) {
 
 
 /* Draws the four quadrants, with a footprint sprite where it was stepped on. */
-PUBLIC void sandtile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+PUBLIC OVERRIDE void sandtile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
     (void) this;
 
-    int col = get_color4(level->sandColor + 2, level->sandColor, level->sandColor - 110, level->sandColor - 110);
-    int transitionColor = get_color4(level->sandColor - 110, level->sandColor, level->sandColor - 110, level->dirtColor);
+    int col = color_get4(level->sandColor + 2, level->sandColor, level->sandColor - 110, level->sandColor - 110);
+    int transitionColor = color_get4(level->sandColor - 110, level->sandColor, level->sandColor - 110, level->dirtColor);
 
     boolean u = !level->get_tile(level, x, y - 1)->connects_to_sand;
     boolean d = !level->get_tile(level, x, y + 1)->connects_to_sand;

@@ -1,5 +1,5 @@
 /*
- * world3d_terrain.c - Stepped mountain terraces and volumetric cloud profiles.
+ * world3d.c - Stepped mountain terraces and volumetric cloud profiles.
  */
 #include "world3d.h"
 
@@ -15,7 +15,7 @@
 
 #define TERR_RGB(r, g, b) ((uint32_t) (((r) << 16) | ((g) << 8) | (b)))
 
-/* Surface STAIRS_UP positions (linked 1:1 with sky STAIRS_DOWN), rescanned
+/* Surface TILE_STAIRS_UP positions (linked 1:1 with sky TILE_STAIRS_DOWN), rescanned
  * at most once per level per frame. */
 #define MAX_SKY_STAIRS 16
 PRIVATE const Level* stairScanLevel = null;
@@ -56,8 +56,8 @@ PUBLIC void world3d_forget_level(void) {
  * returns false, so a vein is as solid to walk into as it ever was. This is
  * only about how the world is drawn.
  */
-PRIVATE boolean solid_rock(TileID id) {
-    return id == ROCK || id == HARD_ROCK;
+PRIVATE boolean solid_rock(TileId id) {
+    return id == TILE_ROCK || id == TILE_HARD_ROCK;
 }
 
 
@@ -118,7 +118,7 @@ PUBLIC float world3d_mountain_height(const Level* level, int tx, int tz) {
      * the whole world. */
     if (tx < 0 || tz < 0 || tx >= level->w || tz >= level->h) return 0.0f;
 
-    TileID id = (TileID) level->tiles[tx + tz * level->w];
+    TileId id = (TileId) level->tiles[tx + tz * level->w];
 
     if (!solid_rock(id)) return 0.0f;
 
@@ -164,7 +164,7 @@ PUBLIC float world3d_mountain_height(const Level* level, int tx, int tz) {
 
             for (int sz = 0; sz < level->h && numSkyStairs < MAX_SKY_STAIRS; ++sz) {
                 for (int sx = 0; sx < level->w && numSkyStairs < MAX_SKY_STAIRS; ++sx) {
-                    if (level->tiles[sx + sz * level->w] == STAIRS_UP) {
+                    if (level->tiles[sx + sz * level->w] == TILE_STAIRS_UP) {
                         skyStairX[numSkyStairs] = sx;
                         skyStairZ[numSkyStairs] = sz;
                         ++numSkyStairs;
@@ -193,15 +193,15 @@ PUBLIC float world3d_mountain_height(const Level* level, int tx, int tz) {
 PUBLIC boolean world3d_is_cloud_mass(const Level* level, int tx, int tz) {
     if (tx < 0 || tz < 0 || tx >= level->w || tz >= level->h) return false;
 
-    TileID id = (TileID) level->tiles[tx + tz * level->w];
+    TileId id = (TileId) level->tiles[tx + tz * level->w];
 
-    return id == CLOUD || id == CLOUD_CACTUS;
+    return id == TILE_CLOUD || id == TILE_CLOUD_CACTUS;
 }
 
 
 PRIVATE boolean flat_sky_tile(const Level* level, int tx, int tz) {
     if (tx < 0 || tz < 0 || tx >= level->w || tz >= level->h) return false;
-    return level->tiles[tx + tz * level->w] == STAIRS_DOWN;
+    return level->tiles[tx + tz * level->w] == TILE_STAIRS_DOWN;
 }
 
 
@@ -450,7 +450,7 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
         return shade_rgb(TERR_RGB(56, 108, 188), pct);
     }
 
-    TileID id = (TileID) surf->tiles[tx + tz * surf->w];
+    TileId id = (TileId) surf->tiles[tx + tz * surf->w];
     unsigned int h = tex3d_hash2(tx, tz, 0xAE11u);
     int var = 94 + (int) (h % 13u);
     double u = wx - tx, v = wz - tz;
@@ -459,7 +459,7 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
     uint32_t sand = tex3d_pal_rgb[GETCOLOR(surf->sandColor)];
 
     switch (id) {
-        case WATER: {
+        case TILE_WATER: {
             /*
              * From sixty blocks up the sea has to read as moving water, not
              * a flat blue field. The old swell ran +/-6% at four cycles per
@@ -474,14 +474,14 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
                         + 0.38 * sin(wx * 0.34 - wz * 0.19 + tick * 0.017);
             int grain = (int) (tex3d_hash2(tx, tz, 0x3A17u) % 5u) - 2;
             int pct = 95 + (int) (wave * 3.2) + grain;
-            boolean shore = tex3d_tile_id(surf, tx + 1, tz) != WATER
-                         || tex3d_tile_id(surf, tx - 1, tz) != WATER
-                         || tex3d_tile_id(surf, tx, tz + 1) != WATER
-                         || tex3d_tile_id(surf, tx, tz - 1) != WATER;
+            boolean shore = tex3d_tile_id(surf, tx + 1, tz) != TILE_WATER
+                         || tex3d_tile_id(surf, tx - 1, tz) != TILE_WATER
+                         || tex3d_tile_id(surf, tx, tz + 1) != TILE_WATER
+                         || tex3d_tile_id(surf, tx, tz - 1) != TILE_WATER;
 
             return shade_rgb(TERR_RGB(56, 108, 188), shore ? pct + 8 : pct);
         }
-        case TREE: {
+        case TILE_TREE: {
             /* Rounded dark canopy dot over the grass so forests read from above. */
             double du = u - 0.5, dv = v - 0.5;
             double r2 = du * du + dv * dv;
@@ -491,21 +491,21 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
             else if (r2 > 0.22) leaf = shade_rgb(leaf, 90);
             return shade_rgb(leaf, var);
         }
-        case SAND:
-        case CACTUS:
-        case CACTUS_SAPLING: {
+        case TILE_SAND:
+        case TILE_CACTUS:
+        case TILE_CACTUS_SAPLING: {
             uint32_t c = shade_rgb(sand, 92 + (int) (h % 9u));
 
-            if (id == CACTUS && fabs(u - 0.5) < 0.22 && fabs(v - 0.5) < 0.22) {
+            if (id == TILE_CACTUS && fabs(u - 0.5) < 0.22 && fabs(v - 0.5) < 0.22) {
                 c = TERR_RGB(52, 112, 48);
             }
             return c;
         }
-        case ROCK:
-        case HARD_ROCK:
-        case IRON_ORE:
-        case GOLD_ORE:
-        case GEM_ORE: {
+        case TILE_ROCK:
+        case TILE_HARD_ROCK:
+        case TILE_IRON_ORE:
+        case TILE_GOLD_ORE:
+        case TILE_GEM_ORE: {
             float mh = world3d_mountain_height(surf, tx, tz);
             uint32_t rock = tex3d_pal_rgb[GETCOLOR(444)];
 
@@ -513,13 +513,13 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
             else if (mh >= 2.0f) rock = blend_rgb(rock, tex3d_pal_rgb[GETCOLOR(555)], 22, 100);
             return shade_rgb(rock, var);
         }
-        case DIRT:
+        case TILE_DIRT:
             return shade_rgb(dirt, var);
-        case FARMLAND:
+        case TILE_FARMLAND:
             return shade_rgb(dirt, ((int) (u * 6.0) & 1) ? 78 : 88);
-        case WHEAT:
+        case TILE_WHEAT:
             return blend_rgb(shade_rgb(dirt, 85), TERR_RGB(196, 178, 74), 65, 100);
-        case FLOWER: {
+        case TILE_FLOWER: {
             uint32_t c = shade_rgb(grass, var);
 
             if (fabs(u - 0.5) < 0.18 && fabs(v - 0.5) < 0.18) {
@@ -527,15 +527,15 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
             }
             return c;
         }
-        case LAVA: {
+        case TILE_LAVA: {
             int fl = (int) (8.0 * sin(tick * 0.12 + wx * 3.0 + wz * 2.0));
 
             return TERR_RGB(228, 102 + fl, 34);
         }
-        case HOLE:
+        case TILE_HOLE:
             return TERR_RGB(48, 34, 24);
-        case STAIRS_UP:
-        case STAIRS_DOWN: {
+        case TILE_STAIRS_UP:
+        case TILE_STAIRS_DOWN: {
             boolean rim = u < 0.2 || u > 0.8 || v < 0.2 || v > 0.8;
 
             return rim ? TERR_RGB(138, 138, 146) : TERR_RGB(72, 72, 80);
@@ -555,15 +555,15 @@ PUBLIC uint32_t world3d_sky_underside_color(const Level* sky, double wx, double 
 
     if (tx < 0 || tz < 0 || tx >= sky->w || tz >= sky->h) return 0;
 
-    TileID id = (TileID) sky->tiles[tx + tz * sky->w];
+    TileId id = (TileId) sky->tiles[tx + tz * sky->w];
     double u = wx - tx, v = wz - tz;
 
-    if (id == INFINITE_FALL) {
+    if (id == TILE_INFINITE_FALL) {
         /* Rounded cotton lobes overhang the rim by up to ~0.16 blocks just
          * like the real 3D skirt (4 lobes per edge), softening the island
          * silhouette against the daytime sky. */
-        static const int lx[4] = {0, 1, 0, -1};
-        static const int lz[4] = {-1, 0, 1, 0};
+        STATIC const int lx[4] = {0, 1, 0, -1};
+        STATIC const int lz[4] = {-1, 0, 1, 0};
 
         for (int d = 0; d < 4; ++d) {
             int qx = tx + lx[d], qz = tz + lz[d];
@@ -582,12 +582,12 @@ PUBLIC uint32_t world3d_sky_underside_color(const Level* sky, double wx, double 
         return 0;
     }
 
-    if (id != CLOUD && id != CLOUD_CACTUS && id != STAIRS_DOWN) return 0;
+    if (id != TILE_CLOUD && id != TILE_CLOUD_CACTUS && id != TILE_STAIRS_DOWN) return 0;
 
     *outHit = true;
 
-    static const int nx[4] = {0, 1, 0, -1};
-    static const int nz[4] = {-1, 0, 1, 0};
+    STATIC const int nx[4] = {0, 1, 0, -1};
+    STATIC const int nz[4] = {-1, 0, 1, 0};
     int openSides = 0;
     double lobe = 0.0;
     double inward = 0.0;
@@ -596,7 +596,7 @@ PUBLIC uint32_t world3d_sky_underside_color(const Level* sky, double wx, double 
         int qx = tx + nx[d], qz = tz + nz[d];
 
         if (qx < 0 || qz < 0 || qx >= sky->w || qz >= sky->h
-            || sky->tiles[qx + qz * sky->w] == INFINITE_FALL) {
+            || sky->tiles[qx + qz * sky->w] == TILE_INFINITE_FALL) {
             double along = (d & 1) ? v : u;
             double into = d == 0 ? v : (d == 2 ? 1.0 - v : (d == 1 ? 1.0 - u : u));
 
@@ -639,9 +639,9 @@ PUBLIC uint32_t world3d_sky_underside_color(const Level* sky, double wx, double 
         }
     }
 
-    if (id == STAIRS_DOWN && fabs(u - 0.5) < 0.32 && fabs(v - 0.5) < 0.32) {
+    if (id == TILE_STAIRS_DOWN && fabs(u - 0.5) < 0.32 && fabs(v - 0.5) < 0.32) {
         c = TERR_RGB(118, 122, 134);
-    } else if (id == CLOUD_CACTUS && fabs(u - 0.5) < 0.16 && fabs(v - 0.5) < 0.16) {
+    } else if (id == TILE_CLOUD_CACTUS && fabs(u - 0.5) < 0.16 && fabs(v - 0.5) < 0.16) {
         c = TERR_RGB(142, 162, 158);
     }
 

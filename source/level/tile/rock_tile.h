@@ -27,22 +27,22 @@
 #include "../../item/item.h"
 
 /* Constructor. Java: RockTile(int id) */
-PUBLIC void rocktile_init(Tile* this, TileID id);
+PUBLIC void rocktile_init(Tile* this, TileId id);
 
 /* Java: RockTile.render(Screen, Level, int, int) */
-PUBLIC void rocktile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void rocktile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: RockTile.hurt(Level, int, int, Mob, int, int) */
-PUBLIC void rocktile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
+PUBLIC OVERRIDE void rocktile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
 
 /* Java: RockTile.tick(Level, int, int) */
-PUBLIC void rocktile_tick(Tile* this, Level* level, int xt, int yt);
+PUBLIC OVERRIDE void rocktile_tick(Tile* this, Level* level, int xt, int yt);
 
 /* Java: RockTile.interact(Level, int, int, Player, Item, int) */
-PUBLIC boolean rocktile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
+PUBLIC OVERRIDE boolean rocktile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
 
 /* Java: RockTile.mayPass(Level, int, int, Entity) */
-PUBLIC boolean rocktile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
+PUBLIC OVERRIDE boolean rocktile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
 
 /*
  * Applies the damage: the shared body of both hurt() overloads, which is

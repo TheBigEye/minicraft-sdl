@@ -1,10 +1,10 @@
 /*
- * smashparticle.h - The burst shown when something is smashed: a broken
+ * smash_particle.h - The burst shown when something is smashed: a broken
  *                   tile, furniture picked back up...
  *                   (Java: com.mojang.ld22.entity.particle.SmashParticle).
  */
-#ifndef SMASHPARTICLE_H
-#define SMASHPARTICLE_H 1
+#ifndef ENTITY_PARTICLE_SMASH_PARTICLE_H_
+#define ENTITY_PARTICLE_SMASH_PARTICLE_H_ 1
 
 #include "../entity.h"
 
@@ -24,9 +24,9 @@ struct SmashParticle {
 PUBLIC void smashparticle_create(SmashParticle* this, int x, int y);
 
 /* Ages the burst and removes it once its lifetime is over. Java: tick() */
-PUBLIC void smashparticle_tick(SmashParticle* this);
+PUBLIC OVERRIDE void smashparticle_tick(SmashParticle* this);
 
 /* Draws the four-quadrant mirrored tile burst. Java: render(Screen) */
-PUBLIC void smashparticle_render(SmashParticle* this, Screen* screen);
+PUBLIC OVERRIDE void smashparticle_render(SmashParticle* this, Screen* screen);
 
-#endif /* SMASHPARTICLE_H */
+#endif /* ENTITY_PARTICLE_SMASH_PARTICLE_H_ */

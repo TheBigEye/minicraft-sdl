@@ -15,13 +15,13 @@ Example:
     python3 scripts/sound2c.py source/extern/sound_data.c assets/*.wav
 
 File name (without extension) → SoundId mapping:
-    playerhurt.wav  → SND_PLAYERHURT     (Sound.playerHurt)
-    death.wav       → SND_PLAYERDEATH    (Sound.playerDeath)
-    monsterhurt.wav → SND_MONSTERHURT    (Sound.monsterHurt)
-    test.wav        → SND_TEST           (Sound.test)
-    pickup.wav      → SND_PICKUP         (Sound.pickup)
-    bossdeath.wav   → SND_BOSSDEATH      (Sound.bossdeath)
-    craft.wav       → SND_CRAFT          (Sound.craft)
+    playerhurt.wav  → SOUND_PLAYERHURT     (Sound.playerHurt)
+    death.wav       → SOUND_PLAYERDEATH    (Sound.playerDeath)
+    monsterhurt.wav → SOUND_MONSTERHURT    (Sound.monsterHurt)
+    test.wav        → SOUND_TEST           (Sound.test)
+    pickup.wav      → SOUND_PICKUP         (Sound.pickup)
+    bossdeath.wav   → SOUND_BOSSDEATH      (Sound.bossdeath)
+    craft.wav       → SOUND_CRAFT          (Sound.craft)
 Unknown file names are ignored (with a warning).
 """
 
@@ -33,13 +33,13 @@ TARGET_RATE = 44100
 
 # asset file basename -> (SoundId enum name, original Java field name)
 NAME_MAP = {
-    "playerhurt":  ("SND_PLAYERHURT",  "Sound.playerHurt"),
-    "death":       ("SND_PLAYERDEATH", "Sound.playerDeath"),
-    "monsterhurt": ("SND_MONSTERHURT", "Sound.monsterHurt"),
-    "test":        ("SND_TEST",        "Sound.test"),
-    "pickup":      ("SND_PICKUP",      "Sound.pickup"),
-    "bossdeath":   ("SND_BOSSDEATH",   "Sound.bossdeath"),
-    "craft":       ("SND_CRAFT",       "Sound.craft"),
+    "playerhurt":  ("SOUND_PLAYERHURT",  "Sound.playerHurt"),
+    "death":       ("SOUND_PLAYERDEATH", "Sound.playerDeath"),
+    "monsterhurt": ("SOUND_MONSTERHURT", "Sound.monsterHurt"),
+    "test":        ("SOUND_TEST",        "Sound.test"),
+    "pickup":      ("SOUND_PICKUP",      "Sound.pickup"),
+    "bossdeath":   ("SOUND_BOSSDEATH",   "Sound.bossdeath"),
+    "craft":       ("SOUND_CRAFT",       "Sound.craft"),
 }
 
 VALUES_PER_LINE = 16

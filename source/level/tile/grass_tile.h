@@ -15,15 +15,15 @@
 #include "../../item/item.h"
 
 /* Constructor */
-PUBLIC void grasstile_init(Tile* this, TileID id);
+PUBLIC void grasstile_init(Tile* this, TileId id);
 
 /* Java: GrassTile.render(Screen, Level, int, int) */
-PUBLIC void grasstile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void grasstile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: GrassTile.tick(Level, int, int) */
-PUBLIC void grasstile_tick(Tile* this, Level* level, int xt, int yt);
+PUBLIC OVERRIDE void grasstile_tick(Tile* this, Level* level, int xt, int yt);
 
 /* Java: GrassTile.interact(Level, int, int, Player, Item, int) */
-PUBLIC boolean grasstile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
+PUBLIC OVERRIDE boolean grasstile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
 
 #endif /* LEVEL_TILE_GRASS_TILE_H_ */

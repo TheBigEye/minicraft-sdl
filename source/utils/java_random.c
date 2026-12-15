@@ -1,5 +1,5 @@
 /*
- * javarandom.c - Reimplementation of java.util.Random's LCG.
+ * java_random.c - Reimplementation of java.util.Random's LCG.
  *
  * Same constants and same bit tricks as the Java class, so a seed always
  * produces the same sequence, and therefore the same generated levels, as
@@ -9,7 +9,7 @@
  * method pointer, and an `inline` function is not guaranteed to emit an
  * external definition, which would break the link.
  */
-#include "javarandom.h"
+#include "java_random.h"
 
 #include "../log.h"
 

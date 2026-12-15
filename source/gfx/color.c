@@ -10,11 +10,11 @@
 #include "color.h"
 
 /* Palette index for one shade triple (the macro, wrapped as a function). */
-PUBLIC int get_color(int d) {
+PUBLIC int color_get(int d) {
     return GETCOLOR(d);
 }
 
 /* Packed 4-shade color value (the macro, wrapped as a function). */
-PUBLIC int get_color4(int a, int b, int c, int d) {
+PUBLIC int color_get4(int a, int b, int c, int d) {
     return GETCOLOR4(a, b, c, d);
 }

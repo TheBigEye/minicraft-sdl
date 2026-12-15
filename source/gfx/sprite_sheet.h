@@ -1,6 +1,6 @@
 /*
- * spritesheet.h - A packed sprite atlas (Java: com.mojang.ld22.gfx.Screen's
- *                 sheet, which the original loads from a PNG).
+ * sprite_sheet.h - A packed sprite atlas (Java: com.mojang.ld22.gfx.Screen's
+ *                  sheet, which the original loads from a PNG).
  *
  * A sheet's pixels are 2-bit shade indices (0..3) computed at build time
  * from the PNG files in assets/ by scripts/spritesheet2c.py, using the same
@@ -8,8 +8,10 @@
  *
  * The data lives in read-only memory, embedded in the binary, hence const.
  */
-#ifndef GFX_SPRITESHEET_H_
-#define GFX_SPRITESHEET_H_
+#ifndef GFX_SPRITE_SHEET_H_
+#define GFX_SPRITE_SHEET_H_ 1
+
+#include "../utils/javalang.h"
 
 typedef struct SpriteSheet SpriteSheet;
 
@@ -18,7 +20,7 @@ struct SpriteSheet {
     int width;
     int height;
     /* One 2-bit shade index per pixel; row-major. */
-    const unsigned char* pixels;
+    const byte* pixels;
 };
 
-#endif /* GFX_SPRITESHEET_H_ */
+#endif /* GFX_SPRITE_SHEET_H_ */

@@ -22,8 +22,8 @@
  * validating the format strings in release, and no variable is left "unused"
  * because it only appears inside a LOG.
  */
-#ifndef LOG_H
-#define LOG_H 1
+#ifndef LOG_H_
+#define LOG_H_ 1
 
 #include <stdio.h>
 
@@ -60,4 +60,4 @@
 #define LOG_INFO(...)  LOG_AT(3, "info:  ", __VA_ARGS__)
 #define LOG_TRACE(...) LOG_AT(4, "trace: ", __VA_ARGS__)
 
-#endif /* LOG_H */
+#endif /* LOG_H_ */

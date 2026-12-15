@@ -3,7 +3,7 @@
  *          (Java: com.mojang.ld22.screen.Menu).
  *
  * Every screen is one statically allocated instance whose constructor is
- * called once by init_menus(); the id is only a handle to reach it.
+ * called once by menu_init_all(); the id is only a handle to reach it.
  */
 #include "menu.h"
 
@@ -15,7 +15,7 @@
 #include "../gfx/font.h"
 #include "../gfx/screen.h"
 #include "../log.h"
-#include "../utils/arraylist.h"
+#include "../utils/array_list.h"
 #include "list_item.h"
 
 #include "about_menu.h"
@@ -43,7 +43,7 @@ Menu* menu_parent = null;
  * Java has no equivalent: it constructs a new menu every time one is
  * opened. The port keeps one instance of each, so they are built once here.
  */
-PUBLIC void init_menus(void) {
+PUBLIC void menu_init_all(void) {
     for (int i = 0; i < MENUS_SIZE; ++i) {
         menus[i] = null;
     }
@@ -58,19 +58,19 @@ PUBLIC void init_menus(void) {
     containermenu_create(&containermenu);
     wonmenu_create(&wonmenu);
 
-    menus[mid_TITLE] = &titlemenu.menu;
-    menus[mid_ABOUT] = &aboutmenu.menu;
-    menus[mid_INSTRUCTIONS] = &instructionsmenu.menu;
-    menus[mid_INVENTORY] = &inventorymenu.menu;
-    menus[mid_DEAD] = &deadmenu.menu;
-    menus[mid_LEVEL_TRANSITION] = &leveltransitionmenu.menu;
-    menus[mid_CRAFTING] = &craftingmenu.menu;
-    menus[mid_CONTAINER] = &containermenu.menu;
-    menus[mid_WON] = &wonmenu.menu;
+    menus[MENU_TITLE] = &titlemenu.menu;
+    menus[MENU_ABOUT] = &aboutmenu.menu;
+    menus[MENU_INSTRUCTIONS] = &instructionsmenu.menu;
+    menus[MENU_INVENTORY] = &inventorymenu.menu;
+    menus[MENU_DEAD] = &deadmenu.menu;
+    menus[MENU_LEVEL_TRANSITION] = &leveltransitionmenu.menu;
+    menus[MENU_CRAFTING] = &craftingmenu.menu;
+    menus[MENU_CONTAINER] = &containermenu.menu;
+    menus[MENU_WON] = &wonmenu.menu;
 }
 
 
-PUBLIC Menu* get_menu(menu_id id) {
+PUBLIC Menu* menu_get(MenuId id) {
     if ((int) id < 0 || id >= MENUS_SIZE) {
         LOG_ERROR("menu id out of range(%d)", id);
         return null;
@@ -118,7 +118,7 @@ PUBLIC void menu_render_item_list(Screen* screen, int xo, int yo, int x1, int y1
     if (renderCursor) {
         int yy = selected + 1 - io + yo;
 
-        font_draw(">", 1, screen, (xo + 0) * 8, yy * 8, get_color4(5, 555, 555, 555));
-        font_draw("<", 1, screen, (xo + w) * 8, yy * 8, get_color4(5, 555, 555, 555));
+        font_draw(">", 1, screen, (xo + 0) * 8, yy * 8, color_get4(5, 555, 555, 555));
+        font_draw("<", 1, screen, (xo + w) * 8, yy * 8, color_get4(5, 555, 555, 555));
     }
 }

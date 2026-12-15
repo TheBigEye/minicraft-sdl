@@ -11,13 +11,13 @@
 #include "../entity/player.h"
 #include "../game.h"
 #include "../gfx/font.h"
-#include "../inputhandler.h"
+#include "../input_handler.h"
 #include "../item/item.h"
 #include "menu.h"
 
 
-Inventory* contmenu_container = null;
-char contmenu_title[64] = {0};
+Inventory* containermenu_container = null;
+char containermenu_title[64] = {0};
 
 ContainerMenu containermenu;
 
@@ -41,12 +41,12 @@ PUBLIC void containermenu_create(ContainerMenu* this) {
  * pane's; up and down move within the pane; confirming moves the selected
  * item into the opposite inventory, at the slot it remembers.
  */
-PUBLIC void containermenu_tick(Menu* this) {
+PUBLIC OVERRIDE void containermenu_tick(Menu* this) {
     ContainerMenu* cont = (ContainerMenu*) this;
 
-    if (menu.clicked) game_set_menu(null);
+    if (input_menu.clicked) game_set_menu(null);
 
-    if (left.clicked) {
+    if (input_left.clicked) {
         cont->window = 0;
 
         int tmp = cont->selected;
@@ -55,7 +55,7 @@ PUBLIC void containermenu_tick(Menu* this) {
         cont->oSelected = tmp;
     }
 
-    if (right.clicked) {
+    if (input_right.clicked) {
         cont->window = 1;
 
         int tmp = cont->selected;
@@ -64,22 +64,22 @@ PUBLIC void containermenu_tick(Menu* this) {
         cont->oSelected = tmp;
     }
 
-    Inventory* i = cont->window == 1 ? &game_player->inventory : contmenu_container;
-    Inventory* i2 = cont->window == 0 ? &game_player->inventory : contmenu_container;
+    Inventory* i = cont->window == 1 ? &game_player->inventory : containermenu_container;
+    Inventory* i2 = cont->window == 0 ? &game_player->inventory : containermenu_container;
 
     int len = i->items.size;
 
     if (cont->selected < 0) cont->selected = 0;
     if (cont->selected >= len) cont->selected = len - 1;
 
-    if (up.clicked) --cont->selected;
-    if (down.clicked) ++cont->selected;
+    if (input_up.clicked) --cont->selected;
+    if (input_down.clicked) ++cont->selected;
 
     if (len == 0) cont->selected = 0;
     if (cont->selected < 0) cont->selected += len;
     if (cont->selected >= len) cont->selected -= len;
 
-    if (attack.clicked && len > 0) {
+    if (input_attack.clicked && len > 0) {
         Item* item = i->items.remove_at(&i->items, cont->selected);
 
         inventory_add(i2, cont->oSelected, item);
@@ -113,13 +113,13 @@ PUBLIC void containermenu_init(Menu* this) {
  * Draws the container and the inventory frames side by side; when the
  * inventory pane is active the whole screen scrolls half a frame.
  */
-PUBLIC void containermenu_render(Menu* this, Screen* screen) {
+PUBLIC OVERRIDE void containermenu_render(Menu* this, Screen* screen) {
     ContainerMenu* cont = (ContainerMenu*) this;
 
     if (cont->window == 1) screen_set_offset(screen, 8 * 8, 0);
 
-    font_render_frame(screen, contmenu_title, strlen(contmenu_title), 1, 1, 14, 11);
-    menu_render_item_list(screen, 1, 1, 14, 11, &contmenu_container->items, cont->window == 0 ? cont->selected : -cont->oSelected - 1, item_render_inventory);
+    font_render_frame(screen, containermenu_title, strlen(containermenu_title), 1, 1, 14, 11);
+    menu_render_item_list(screen, 1, 1, 14, 11, &containermenu_container->items, cont->window == 0 ? cont->selected : -cont->oSelected - 1, item_render_inventory);
 
     char s[] = "inventory";
 

@@ -5,7 +5,7 @@
 #ifndef GENERATED_ICONS_H_
 #define GENERATED_ICONS_H_
 
-#include "../gfx/spritesheet.h"
+#include "../gfx/sprite_sheet.h"
 
 extern const SpriteSheet icons_spritesheet;
 

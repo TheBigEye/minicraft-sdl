@@ -1,5 +1,5 @@
 /*
- * tex3d_art.h - Minicraft-native tile textures and sky for the F7 view.
+ * texture3d.h - Minicraft-native tile textures and sky for the F7 view.
  *
  * C-only: replaces Prelude of the Chambered's Art atlas (walls.png,
  * floors.png, sky.png). Every wall, floor, bank and vegetation texture is
@@ -9,7 +9,7 @@
  * Only the sky gradient/clouds/stars and mining cracks are procedural.
  */
 #ifndef GFX_3D_TEXTURE3D_H_
-#define GFX_3D_TEXTURE3D_H_
+#define GFX_3D_TEXTURE3D_H_ 1
 
 #include <stdint.h>
 
@@ -25,7 +25,7 @@
 extern uint32_t tex3d_pal_rgb[256];
 
 /* Three mining-crack stages overlaid on hurt walls: 0 = intact, >0 = darken. */
-extern unsigned char tex3d_crack_tex[3][TEX3D_TEX_PIXELS];
+extern byte tex3d_crack_tex[3][TEX3D_TEX_PIXELS];
 
 /*
  * What the renderer shows past the edge of the map.
@@ -36,42 +36,42 @@ extern unsigned char tex3d_crack_tex[3][TEX3D_TEX_PIXELS];
  * nothing, which is what the cloud edge already suggests. Undercuts keep the
  * old solid rock so a cave never opens onto a bright horizontal plane.
  *
- * This is display only. level_get_tile() still answers ROCK out of bounds,
+ * This is display only. level_get_tile() still answers TILE_ROCK out of bounds,
  * which is what keeps the player and mobs inside the map.
  */
-static inline TileID tex3d_far_tile_id(const Level* level) {
-    if (level->depth == 0) return WATER;
-    if (level->depth > 0) return INFINITE_FALL;
-    return ROCK;
+static inline TileId tex3d_far_tile_id(const Level* level) {
+    if (level->depth == 0) return TILE_WATER;
+    if (level->depth > 0) return TILE_INFINITE_FALL;
+    return TILE_ROCK;
 }
 
 
 /*
  * Bounds-checked tile lookup identical to level_get_tile() (out of bounds
- * is ROCK) without a virtual call per raycast pixel.
+ * is TILE_ROCK) without a virtual call per raycast pixel.
  */
-static inline TileID tex3d_tile_id(const Level* level, int x, int z) {
-    if (x < 0 || z < 0 || x >= level->w || z >= level->h) return ROCK;
-    return (TileID) level->tiles[x + z * level->w];
+static inline TileId tex3d_tile_id(const Level* level, int x, int z) {
+    if (x < 0 || z < 0 || x >= level->w || z >= level->h) return TILE_ROCK;
+    return (TileId) level->tiles[x + z * level->w];
 }
 
 
 /* Same lookup, but the outside of the map reads as open water, cloud or rock
  * depending on the level: what the camera should see, not what blocks. */
-static inline TileID tex3d_vis_tile_id(const Level* level, int x, int z) {
+static inline TileId tex3d_vis_tile_id(const Level* level, int x, int z) {
     if (x < 0 || z < 0 || x >= level->w || z >= level->h) return tex3d_far_tile_id(level);
-    return (TileID) level->tiles[x + z * level->w];
+    return (TileId) level->tiles[x + z * level->w];
 }
 
 
 /* And the same for a whole tile pointer, for the texture builders. */
 static inline Tile* tex3d_vis_tile_at(const Level* level, int x, int z) {
-    return tiles[tex3d_vis_tile_id(level, x, z)];
+    return tile_tiles[tex3d_vis_tile_id(level, x, z)];
 }
 
 
 static inline Tile* tex3d_tile_at(const Level* level, int x, int z) {
-    return tiles[tex3d_tile_id(level, x, z)];
+    return tile_tiles[tex3d_tile_id(level, x, z)];
 }
 
 
@@ -91,7 +91,7 @@ PUBLIC void tex3d_art_free(void);
  * Vegetation tiles resolve to the ground underneath them (grass/sand/cloud/
  * farmland), since their plant is drawn separately as a 3D sprite.
  */
-PUBLIC const uint32_t* tex3d_floor_texture(Level* level, int tx, int tz, TileID id);
+PUBLIC const uint32_t* tex3d_floor_texture(Level* level, int tx, int tz, TileId id);
 
 /*
  * 16x16 RGB vertical wall face of a solid block (tx, tz) whose open side is
@@ -101,21 +101,21 @@ PUBLIC const uint32_t* tex3d_floor_texture(Level* level, int tx, int tz, TileID 
  * Minicraft end caps on convex mountain ends and dirt footing at the base.
  * Ore tiles overlay Minicraft's own ore nugget sprite on rock.
  */
-PUBLIC const uint32_t* tex3d_wall_texture(Level* level, int tx, int tz, TileID id, int openDir);
+PUBLIC const uint32_t* tex3d_wall_texture(Level* level, int tx, int tz, TileId id, int openDir);
 
 /*
  * 16x16 cutout RGB sprite (TEX3D_TRANSPARENT where empty) of vegetation,
- * using Minicraft's exact sprites and colours: TREE (with neighbour bark
- * variants, no added trunk), CACTUS, CLOUD_CACTUS, saplings, FLOWER, WHEAT.
+ * using Minicraft's exact sprites and colours: TILE_TREE (with neighbour bark
+ * variants, no added trunk), TILE_CACTUS, TILE_CLOUD_CACTUS, saplings, TILE_FLOWER, TILE_WHEAT.
  */
-PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, TileID id);
+PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, TileId id);
 
 /*
- * 16x16 seamless interior texture (no edge transitions) of DIRT, SAND,
- * ROCK, HARD_ROCK or CLOUD: used for sunken bank lips, cave ceilings,
+ * 16x16 seamless interior texture (no edge transitions) of TILE_DIRT, TILE_SAND,
+ * TILE_ROCK, TILE_HARD_ROCK or TILE_CLOUD: used for sunken bank lips, cave ceilings,
  * cloud billows and the fallback when the camera is inside rock.
  */
-PUBLIC const uint32_t* tex3d_interior_texture(Level* level, TileID id);
+PUBLIC const uint32_t* tex3d_interior_texture(Level* level, TileId id);
 
 /* Sky lookup for an uncovered pixel (POTC: Bitmap3D.postProcess sky branch). */
 PUBLIC uint32_t tex3d_clear_sky_color(int depth, double elev);

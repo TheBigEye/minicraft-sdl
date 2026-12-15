@@ -28,9 +28,9 @@ PUBLIC void titlemenu_create(TitleMenu* this);
 PUBLIC void titlemenu_init(Menu* this);
 
 /* Java: TitleMenu.render(Screen) */
-PUBLIC void titlemenu_render(Menu* this, Screen* screen);
+PUBLIC OVERRIDE void titlemenu_render(Menu* this, Screen* screen);
 
 /* Java: TitleMenu.tick() */
-PUBLIC void titlemenu_tick(Menu* this);
+PUBLIC OVERRIDE void titlemenu_tick(Menu* this);
 
 #endif /* SCREEN_TITLE_MENU_H_ */

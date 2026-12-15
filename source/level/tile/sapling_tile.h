@@ -14,15 +14,15 @@
 #include "../../entity/mob.h"
 
 /* Constructor. Java: SaplingTile(int id, Tile onType, Tile growsTo) */
-PUBLIC void saplingtile_init(Tile* this, TileID id, TileID onType, TileID growsTo);
+PUBLIC void saplingtile_init(Tile* this, TileId id, TileId onType, TileId growsTo);
 
 /* Java: SaplingTile.render(Screen, Level, int, int) */
-PUBLIC void saplingtile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void saplingtile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: SaplingTile.tick(Level, int, int) */
-PUBLIC void saplingtile_tick(Tile* this, Level* level, int xt, int yt);
+PUBLIC OVERRIDE void saplingtile_tick(Tile* this, Level* level, int xt, int yt);
 
 /* Java: SaplingTile.hurt(Level, int, int, Mob, int, int) */
-PUBLIC void saplingtile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
+PUBLIC OVERRIDE void saplingtile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
 
 #endif /* LEVEL_TILE_SAPLING_TILE_H_ */

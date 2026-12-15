@@ -2,8 +2,8 @@
  * furnace.h - The Furnace: smelting station, ores into ingots
  *             (Java: com.mojang.ld22.entity.Furnace).
  */
-#ifndef FURNACE_H
-#define FURNACE_H 1
+#ifndef ENTITY_FURNACE_H_
+#define ENTITY_FURNACE_H_ 1
 
 #include "furniture.h"
 
@@ -18,6 +18,6 @@ struct Player;
 PUBLIC void furnace_create(Furnace* this);
 
 /* Java: Furnace.use(Player, int) */
-PUBLIC boolean furnace_use(Furnace* this, struct Player* player, int attackDir);
+PUBLIC OVERRIDE boolean furnace_use(Furnace* this, struct Player* player, int attackDir);
 
-#endif /* FURNACE_H */
+#endif /* ENTITY_FURNACE_H_ */

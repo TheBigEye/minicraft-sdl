@@ -11,7 +11,7 @@
 
 
 /* Constructor: records whether the stairs lead up or down. */
-PUBLIC void stairstile_init(Tile* this, TileID id, boolean leadsUp) {
+PUBLIC void stairstile_init(Tile* this, TileId id, boolean leadsUp) {
     tile_init(this, id);
 
     this->render = stairstile_render;
@@ -21,8 +21,8 @@ PUBLIC void stairstile_init(Tile* this, TileID id, boolean leadsUp) {
 
 
 /* Draws the four quadrants, according to whether it goes up or down. */
-PUBLIC void stairstile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
-    int color = get_color4(level->dirtColor, 000, 333, 444);
+PUBLIC OVERRIDE void stairstile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+    int color = color_get4(level->dirtColor, 000, 333, 444);
     int xt    = this->add.stairs.leadsUp ? 2 : 0;
 
     screen->render(screen, x * 16 + 0, y * 16 + 0, xt + 2 * 32, color, 0);

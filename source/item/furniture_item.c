@@ -17,7 +17,7 @@
 /* Constructor: tags the item as furniture and takes ownership of the
  * entity. Java: FurnitureItem(Furniture furniture) */
 PUBLIC void furnitureitem_create(Item* this, struct Furniture* furniture) {
-    this->id = FURNITURE;
+    this->id = ITEM_FURNITURE;
     this->add.furniture.furniture = furniture;
     this->add.furniture.placed = false;
 }
@@ -47,7 +47,7 @@ PUBLIC void furnitureitem_render_icon(Item* this, Screen* screen, int x, int y) 
  * plus the furniture's own name in the inventory row. */
 PUBLIC void furnitureitem_render_inventory(Item* this, Screen* screen, int x, int y) {
     screen->render(screen, x, y, furnitureitem_get_sprite(this), furnitureitem_get_color(this), 0);
-    font_draw(this->add.furniture.furniture->name, strlen(this->add.furniture.furniture->name), screen, x + 8, y, get_color4(-1, 555, 555, 555));
+    font_draw(this->add.furniture.furniture->name, strlen(this->add.furniture.furniture->name), screen, x + 8, y, color_get4(-1, 555, 555, 555));
 }
 
 
@@ -58,11 +58,11 @@ PUBLIC void furnitureitem_render_inventory(Item* this, Screen* screen, int x, in
  * the item is then marked placed, because the level owns the entity from
  * that point on.
  */
-PUBLIC boolean furnitureitem_interact_on(Item* this, TileID tile, Level* level, int xt, int yt, struct Player* player, int attackDir) {
+PUBLIC boolean furnitureitem_interact_on(Item* this, TileId tile, Level* level, int xt, int yt, struct Player* player, int attackDir) {
     (void) player;
     (void) attackDir;
 
-    if (tiles[tile]->may_pass(tiles[tile], level, xt, yt, (Entity *) this->add.furniture.furniture)) {
+    if (tile_tiles[tile]->may_pass(tile_tiles[tile], level, xt, yt, (Entity *) this->add.furniture.furniture)) {
         this->add.furniture.furniture->entity.x = xt * 16 + 8;
         this->add.furniture.furniture->entity.y = yt * 16 + 8;
 

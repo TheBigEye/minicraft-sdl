@@ -18,15 +18,15 @@
  * The methods the original Java never overrides (init, intersects, move,
  * move2, interact, remove) stay as plain functions.
  */
-#ifndef ENTITY_H
-#define ENTITY_H 1
+#ifndef ENTITY_ENTITY_H_
+#define ENTITY_ENTITY_H_ 1
 
-#include "entityid.h"
+#include "entity_id.h"
 
 #include "../gfx/screen.h"
 #include "../utils/javalang.h"
-#include "../level/tile/tileids.h"
-#include "../utils/javarandom.h"
+#include "../level/tile/tile_id.h"
+#include "../utils/java_random.h"
 #include "../utils/utils.h"
 
 /* Forward declarations: Entity is referenced from all over the tree. */
@@ -38,12 +38,21 @@ struct Level;
 
 typedef struct Entity Entity;
 
+/*
+ * Java's `e instanceof Player`, for the leaf classes: it compares the class
+ * tag, so it is true only for that exact class, not for its subclasses.
+ * Use it wherever Java would test against a concrete class.
+ *
+ *     if (instanceof(e, ENTITY_PLAYER)) { ... }
+ */
+#define instanceof(entity, id)  ((entity)->type == (id))
+
 /* Signatures of the Entity methods. */
 typedef void    (*entity_tick_fn)            (Entity* this);
 typedef void    (*entity_render_fn)          (Entity* this, Screen* screen);
 typedef boolean (*entity_blocks_fn)          (Entity* this, Entity* other);
 typedef void    (*entity_hurt_fn)            (Entity* this, struct Mob* source, int dmg, int attackDir);
-typedef void    (*entity_hurt_tile_fn)       (Entity* this, TileID tile, int x, int y, int dmg);
+typedef void    (*entity_hurt_tile_fn)       (Entity* this, TileId tile, int x, int y, int dmg);
 typedef void    (*entity_touched_by_fn)      (Entity* this, Entity* other);
 typedef boolean (*entity_is_blockable_by_fn) (Entity* this, struct Mob* mob);
 typedef void    (*entity_touch_item_fn)      (Entity* this, struct ItemEntity* item);
@@ -148,7 +157,7 @@ PUBLIC void    entity_tick(Entity* this);
 PUBLIC void    entity_render(Entity* this, Screen* screen);
 PUBLIC boolean entity_blocks(Entity* this, Entity* other);
 PUBLIC void    entity_hurt(Entity* this, struct Mob* source, int dmg, int attackDir);
-PUBLIC void    entity_hurt_tile(Entity* this, TileID tile, int x, int y, int dmg);
+PUBLIC void    entity_hurt_tile(Entity* this, TileId tile, int x, int y, int dmg);
 PUBLIC void    entity_touched_by(Entity* this, Entity* other);
 PUBLIC boolean entity_is_blockable_by(Entity* this, struct Mob* mob);
 PUBLIC void    entity_touch_item(Entity* this, struct ItemEntity* item);
@@ -160,4 +169,4 @@ PUBLIC void    entity_do_hurt(Entity* this, int damage, int attackDir);
 PUBLIC boolean entity_is_swimming(Entity* this);
 PUBLIC void    entity_free(Entity* this);
 
-#endif /* ENTITY_H */
+#endif /* ENTITY_ENTITY_H_ */

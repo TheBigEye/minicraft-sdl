@@ -1,14 +1,15 @@
 /*
- * arraylist.c - Implementation of ArrayList.
+ * array_list.c - Implementation of ArrayList.
  *
- * Growth is by hand (realloc on demand) and element order is preserved
+ * Growth is by hand (realloc on demand, by half again like Java) and element order is preserved
  * across insertions and removals, exactly as in Java's ArrayList. The game
  * logic relies on that: an entity added halfway through a tick is visited
  * on the next one, and never skipped.
  */
-#include "arraylist.h"
+#include "array_list.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "../log.h"
 
@@ -31,6 +32,35 @@ PUBLIC void arraylist_create(ArrayList* this) {
 
 
 /*
+ * Grows the storage so it holds at least `minCapacity` elements. Like Java's
+ * ArrayList it grows by half again, not by one slot, so appending n elements
+ * costs O(n) reallocations' worth of copying instead of O(n^2).
+ * Java: ArrayList.ensureCapacity(int)
+ */
+PRIVATE void arraylist_ensure_capacity(ArrayList* this, int minCapacity) {
+    if (minCapacity <= this->capacity) {
+        return;
+    }
+
+    int newCapacity = this->capacity + this->capacity / 2;
+
+    if (newCapacity < minCapacity) newCapacity = minCapacity;
+    if (newCapacity < 8) newCapacity = 8;
+
+    void* grown = realloc(this->elements, sizeof(void*) * (size_t) newCapacity);
+
+    if (!grown) {
+        /* Java would throw OutOfMemoryError; there is nothing to recover to. */
+        LOG_ERROR("out of memory growing an array to %d elements", newCapacity);
+        abort();
+    }
+
+    this->elements = (void**) grown;
+    this->capacity = newCapacity;
+}
+
+
+/*
  * Inserts `element` at `index`, shifting the tail one slot to the right.
  * Inserting at the end degenerates into add(); an index past the tail is
  * rejected, because honouring it would leave a meaningless gap.
@@ -46,14 +76,9 @@ PUBLIC void arraylist_add_to(ArrayList* this, int index, void* element) {
     } else {
         int size = this->size + 1;
 
-        if (size > this->capacity) {
-            this->elements = realloc(this->elements, sizeof(void*) * size);
-            this->capacity = size;
-        }
+        arraylist_ensure_capacity(this, size);
 
-        for (int i = this->size; i > index; --i) {
-            this->elements[i] = this->elements[i - 1];
-        }
+        memmove(this->elements + index + 1, this->elements + index, sizeof(void*) * (size_t) (this->size - index));
 
         this->elements[index] = element;
         this->size = size;
@@ -65,16 +90,7 @@ PUBLIC void arraylist_add_to(ArrayList* this, int index, void* element) {
 PUBLIC void arraylist_add(ArrayList* this, void* element) {
     int size = this->size + 1;
 
-    if (size > this->capacity) {
-        if (this->elements) {
-            this->elements = realloc(this->elements, sizeof(void*) * size);
-
-        } else {
-            this->elements = malloc(sizeof(void*) * size);
-        }
-
-        this->capacity = size;
-    }
+    arraylist_ensure_capacity(this, size);
 
     this->size = size;
     this->elements[this->size - 1] = element;
@@ -105,9 +121,7 @@ PUBLIC void* arraylist_remove_at(ArrayList* this, int index) {
     void* element = this->elements[index];
 
     if (index < this->size - 1) {
-        for (int i = index + 1; i < this->size; ++i) {
-            this->elements[i - 1] = this->elements[i];
-        }
+        memmove(this->elements + index, this->elements + index + 1, sizeof(void*) * (size_t) (this->size - index - 1));
     }
 
     --this->size;
@@ -117,25 +131,33 @@ PUBLIC void* arraylist_remove_at(ArrayList* this, int index) {
 
 /* Removes and returns the last element; the storage keeps its capacity. */
 PUBLIC void* arraylist_pop(ArrayList* this) {
+    if (this->size == 0) {
+        LOG_WARN("Tried popping from an empty array!");
+        return null;
+    }
+
     --this->size;
 
     return this->elements[this->size];
 }
 
 
-/* Frees every element and then the storage. The list must not be reused. */
+/* Frees every element and then the storage, leaving an empty, reusable list. */
 PUBLIC void arraylist_free_each(ArrayList* this) {
     for (int i = 0; i < this->size; ++i) {
-        free(this->elements[i]);
+        delete(this->elements[i]);
     }
 
-    free(this->elements);
+    arraylist_free(this);
 }
 
 
 /* Frees the storage only; somebody else owns the elements. */
 PUBLIC void arraylist_free(ArrayList* this) {
-    free(this->elements);
+    delete(this->elements);
+
+    this->capacity = 0;
+    this->size     = 0;
 }
 
 

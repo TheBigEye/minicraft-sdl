@@ -9,7 +9,7 @@
 #include "../game.h"
 #include "../gfx/color.h"
 #include "../gfx/font.h"
-#include "../inputhandler.h"
+#include "../input_handler.h"
 #include "menu.h"
 
 
@@ -39,10 +39,10 @@ PUBLIC void instructionsmenu_create(InstructionsMenu* this) {
 
 
 /* Java: InstructionsMenu.tick(). Any confirm returns to the parent menu. */
-PUBLIC void instructionsmenu_tick(Menu* this) {
+PUBLIC OVERRIDE void instructionsmenu_tick(Menu* this) {
     (void) this;
 
-    if (attack.clicked || menu.clicked) {
+    if (input_attack.clicked || input_menu.clicked) {
         game_set_menu(menu_parent);
     }
 }
@@ -56,14 +56,14 @@ PUBLIC void instructionsmenu_init(Menu* this) {
 
 /* Java: InstructionsMenu.render(Screen). Draws the static instruction
  * lines. */
-PUBLIC void instructionsmenu_render(Menu* this, Screen* screen) {
+PUBLIC OVERRIDE void instructionsmenu_render(Menu* this, Screen* screen) {
     (void) this;
 
     screen->clear(screen, 0);
 
-    int col = get_color4(0, 333, 333, 333);
+    int col = color_get4(0, 333, 333, 333);
 
-    font_draw(s1, strlen(s1), screen, 4 * 8 + 4, 1 * 8, get_color4(0, 555, 555, 555));
+    font_draw(s1, strlen(s1), screen, 4 * 8 + 4, 1 * 8, color_get4(0, 555, 555, 555));
 
     font_draw(s2, strlen(s2), screen, 0 * 8 + 4, 3 * 8, col);
     font_draw(s3, strlen(s3), screen, 0 * 8 + 4, 4 * 8, col);

@@ -3,15 +3,15 @@
  *                   (Java: com.mojang.ld22.item.resource.FoodResource).
  */
 #ifndef ITEM_RESOURCE_FOOD_RESOURCE_H_
-#define ITEM_RESOURCE_FOOD_RESOURCE_H_
+#define ITEM_RESOURCE_FOOD_RESOURCE_H_ 1
 
 #include "../../utils/javalang.h"
 
 struct Resource;
 
-typedef struct res_food res_food;
+typedef struct FoodResource FoodResource;
 
-struct res_food {
+struct FoodResource {
     /* Health restored per bite. Java: `private int heal` */
     int heal;
     /* Stamina spent per bite. Java: `private int staminaCost` */
@@ -22,6 +22,6 @@ struct res_food {
  * Constructor: fills the Resource fields, then the food-specific values.
  * Java: FoodResource(String, int, int, int heal, int staminaCost)
  */
-PUBLIC void init_food_resource(struct Resource* this, const char* name, int sprite, int color, int heal, int staminaCost);
+PUBLIC void foodresource_init(struct Resource* this, const char* name, int sprite, int color, int heal, int staminaCost);
 
 #endif /* ITEM_RESOURCE_FOOD_RESOURCE_H_ */

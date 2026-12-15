@@ -33,9 +33,9 @@ PUBLIC void leveltransitionmenu_create(LevelTransitionMenu* this);
 PUBLIC void leveltransitionmenu_init(Menu* this);
 
 /* Java: LevelTransitionMenu.render(Screen) */
-PUBLIC void leveltransitionmenu_render(Menu* this, Screen* screen);
+PUBLIC OVERRIDE void leveltransitionmenu_render(Menu* this, Screen* screen);
 
 /* Java: LevelTransitionMenu.tick() */
-PUBLIC void leveltransitionmenu_tick(Menu* this);
+PUBLIC OVERRIDE void leveltransitionmenu_tick(Menu* this);
 
 #endif /* SCREEN_LEVEL_TRANSITION_MENU_H_ */

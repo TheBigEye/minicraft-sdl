@@ -31,19 +31,19 @@
  */
 typedef enum SoundId {
     /* Sound.playerHurt  -> playerhurt.wav  */
-    SND_PLAYERHURT = 0,
+    SOUND_PLAYERHURT = 0,
     /* Sound.playerDeath -> death.wav       */
-    SND_PLAYERDEATH,
+    SOUND_PLAYERDEATH,
     /* Sound.monsterHurt -> monsterhurt.wav */
-    SND_MONSTERHURT,
+    SOUND_MONSTERHURT,
     /* Sound.test        -> test.wav        */
-    SND_TEST,
+    SOUND_TEST,
     /* Sound.pickup      -> pickup.wav      */
-    SND_PICKUP,
+    SOUND_PICKUP,
     /* Sound.bossdeath   -> bossdeath.wav   */
-    SND_BOSSDEATH,
+    SOUND_BOSSDEATH,
     /* Sound.craft       -> craft.wav       */
-    SND_CRAFT,
+    SOUND_CRAFT,
     SOUND_COUNT
 } SoundId;
 

@@ -1,12 +1,12 @@
 /*
- * textparticle.c - The TextParticle
+ * text_particle.c - The TextParticle
  *                  (Java: com.mojang.ld22.entity.particle.TextParticle).
  *
  * Floating text with simple ballistics: spawned with a random gaussian
  * velocity, it arcs under gravity, bounces on the ground with friction
  * and fades out after 60 ticks. It is drawn twice, for a drop shadow.
  */
-#include "textparticle.h"
+#include "text_particle.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -30,7 +30,7 @@ PUBLIC void textparticle_create(TextParticle* this, String message, int x, int y
     this->entity.render = (entity_render_fn) textparticle_render;
     this->entity.free   = (entity_free_fn) textparticle_free;
 
-    this->entity.type = TEXTPARTICLE;
+    this->entity.type = ENTITY_TEXTPARTICLE;
 
     this->time = 0;
     this->owns_msg = true;
@@ -52,7 +52,7 @@ PUBLIC void textparticle_create(TextParticle* this, String message, int x, int y
 
 /* Integrates velocity into position: gravity pulls zz down and ground
  * hits bounce with damping. It removes itself after 60 ticks. */
-PUBLIC void textparticle_tick(TextParticle* this) {
+PUBLIC OVERRIDE void textparticle_tick(TextParticle* this) {
     ++this->time;
 
     if (this->time > 60) {
@@ -79,17 +79,17 @@ PUBLIC void textparticle_tick(TextParticle* this) {
 
 /* Draws the message horizontally centred at its height, first in black
  * one pixel off, as a shadow, then in the particle's own colour. */
-PUBLIC void textparticle_render(TextParticle* this, Screen* screen) {
+PUBLIC OVERRIDE void textparticle_render(TextParticle* this, Screen* screen) {
     int x = this->entity.x;
     int y = this->entity.y;
 
-    font_draw(this->msg, this->msgLen, screen, x - this->msgLen * 4 + 1, y - (int) this->zz + 1, get_color4(-1, 0, 0, 0));
+    font_draw(this->msg, this->msgLen, screen, x - this->msgLen * 4 + 1, y - (int) this->zz + 1, color_get4(-1, 0, 0, 0));
     font_draw(this->msg, this->msgLen, screen, x - this->msgLen * 4, y - (int) this->zz, this->col);
 }
 
 
 /* Releases the message buffer, but only when the particle owns it. */
-PUBLIC void textparticle_free(TextParticle* this) {
+PUBLIC OVERRIDE void textparticle_free(TextParticle* this) {
     if (this->owns_msg) {
         delete(this->msg);
     }

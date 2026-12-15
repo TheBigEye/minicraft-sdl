@@ -1,10 +1,10 @@
 /*
- * resourceitem.h - The resource item
+ * resource_item.h - The resource item
  *                  (Java: com.mojang.ld22.item.ResourceItem): a stackable
  *                  count of one resource kind.
  */
-#ifndef RESOURCEITEM_H
-#define RESOURCEITEM_H 1
+#ifndef ITEM_RESOURCE_ITEM_H_
+#define ITEM_RESOURCE_ITEM_H_ 1
 
 #include "../entity/player.h"
 #include "../utils/javalang.h"
@@ -43,7 +43,7 @@ PUBLIC String resourceitem_get_name(Item* this);
  * Uses one unit through the resource's own tile interaction.
  * Java: ResourceItem.interactOn(Tile, Level, int, int, Player, int)
  */
-PUBLIC boolean resourceitem_interact_on(Item* this, TileID tile, Level* level, int xt, int yt, Player* player, int attackDir);
+PUBLIC boolean resourceitem_interact_on(Item* this, TileId tile, Level* level, int xt, int yt, Player* player, int attackDir);
 
 /*
  * True when the stack count has dropped to zero.
@@ -51,4 +51,4 @@ PUBLIC boolean resourceitem_interact_on(Item* this, TileID tile, Level* level, i
  */
 PUBLIC boolean resourceitem_is_depleted(Item* this);
 
-#endif /* RESOURCEITEM_H */
+#endif /* ITEM_RESOURCE_ITEM_H_ */

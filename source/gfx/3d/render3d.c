@@ -8,11 +8,11 @@
  * frame to view3d.c. Nothing here writes to a Level, an Entity or a Tile.
  *
  * It does not talk to SDL at all. Every key it reads is one of the game's own
- * Key objects, filled by inputhandler.c from the event loop - the same Key
+ * Key objects, filled by input_handler.c from the event loop - the same Key
  * objects the flat game plays with. That is not a stylistic choice: SDL 1.2,
  * SDL2 and SDL3 disagree about how to ask whether a key is down (the return
  * type changed, SDL3 added an argument to the scancode lookup), and the whole
- * point of inputhandler.c is that exactly one file in the tree knows those
+ * point of input_handler.c is that exactly one file in the tree knows those
  * differences. Reading the Key objects keeps that promise and compiles
  * unchanged against all three.
  *
@@ -32,7 +32,7 @@
 #include <math.h>
 
 #include "../../game.h"
-#include "../../inputhandler.h"
+#include "../../input_handler.h"
 #include "../../log.h"
 #include "../../utils/utils.h"
 #include "texture3d.h"
@@ -61,11 +61,11 @@ PRIVATE Render3D render3d;
  * F7, edge-detected.
  *
  * The key is not one the game tracks, because no menu needs it, so it is read
- * where every other key is read: inputhandler.c feeds this Key from the
+ * where every other key is read: input_handler.c feeds this Key from the
  * event loop, and the mode only has to notice the moment it goes down.
  */
 PUBLIC boolean render3d_toggle_down(void) {
-    return toggle_key.down;
+    return input_toggleKey.down;
 }
 
 
@@ -76,7 +76,7 @@ PUBLIC boolean render3d_active(void) {
 
 PUBLIC void render3d_set(boolean on) {
     /* Java: the static constructor. Idempotent; methods install once. */
-    static boolean created = false;
+    STATIC boolean created = false;
 
     if (!created) {
         view3d_create();

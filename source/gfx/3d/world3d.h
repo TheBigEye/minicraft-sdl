@@ -1,17 +1,17 @@
 /*
- * world3d_terrain.h - Volumetric 3D terrain profiles for the F7 view.
+ * world3d.h - Volumetric 3D terrain profiles for the F7 view.
  *
  * Pure geometry / colour queries (no framebuffer access):
  *   - Full-block stepped voxel mountain terraces on surface rock massifs,
  *     strictly inside solid tiles so vanilla collision stays untouched,
  *     with a low rock podium around the surface up-stairs to the sky.
  *   - Continuous pillowy cloud-island domes and drooping edge billows for
- *     CLOUD tiles on the sky level.
+ *     TILE_CLOUD tiles on the sky level.
  *   - Irregular vaulted cave ceilings sewn flush to y = 1 wall tops.
  *   - Distant aerial colours linking sky <-> surface along real world X/Z.
  */
 #ifndef GFX_3D_WORLD3D_H_
-#define GFX_3D_WORLD3D_H_
+#define GFX_3D_WORLD3D_H_ 1
 
 #include <stdint.h>
 
@@ -26,7 +26,7 @@
 #define WORLD3D_TIER_4 4.0f
 #define WORLD3D_TIER_5 5.0f
 
-/* Low rock podium around surface STAIRS_UP so sky stairs stay visible. */
+/* Low rock podium around surface TILE_STAIRS_UP so sky stairs stay visible. */
 #define WORLD3D_STAIR_RING_H 0.42f
 
 /* Cloud island vertical profile (blocks relative to floor y = 0). */
@@ -92,7 +92,7 @@ PUBLIC float world3d_mountain_height(const Level* level, int tx, int tz);
 PUBLIC boolean world3d_is_cloud_mass(const Level* level, int tx, int tz);
 
 /*
- * Continuous domed cloud height at world (wx, wz) inside a CLOUD tile.
+ * Continuous domed cloud height at world (wx, wz) inside a TILE_CLOUD tile.
  * Shared tile edges evaluate the exact same corner heights (the interior
  * pillow term vanishes on edges), so adjacent tiles have zero cracks.
  */
@@ -136,7 +136,7 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
 PUBLIC uint32_t world3d_sky_underside_color(const Level* sky, double wx, double wz,
                                           boolean* outHit);
 
-#endif /* GFX_3D_WORLD3D_H_ */
-
 /* Bytes of world3d static state (0: heights are computed on demand). */
 PUBLIC size_t world3d_cache_bytes(void);
+
+#endif /* GFX_3D_WORLD3D_H_ */

@@ -176,7 +176,7 @@ def generate_c(png_path, out_base, prefix):
         "#ifndef %s\n"
         "#define %s\n"
         "\n"
-        '#include "../gfx/spritesheet.h"\n'
+        '#include "../gfx/sprite_sheet.h"\n'
         "\n"
         "extern const SpriteSheet %s_spritesheet;\n"
         "\n"

@@ -26,7 +26,7 @@
 
 
 /* Furniture always blocks other entities, as in Java. */
-PUBLIC boolean furniture_blocks(Furniture* this, Entity* other) {
+PUBLIC OVERRIDE boolean furniture_blocks(Furniture* this, Entity* other) {
     /* Java: Furniture.blocks(Entity e) { return true; } */
     (void) this;
     (void) other;
@@ -38,12 +38,12 @@ PUBLIC boolean furniture_blocks(Furniture* this, Entity* other) {
 /* Class-tag test for the six furniture subclasses. */
 PUBLIC boolean entity_is_furniture(Entity* entity) {
     switch (entity->type) {
-        case ANVIL:
-        case CHEST:
-        case FURNACE:
-        case LANTERN:
-        case OVEN:
-        case WORKBENCH:
+        case ENTITY_ANVIL:
+        case ENTITY_CHEST:
+        case ENTITY_FURNACE:
+        case ENTITY_LANTERN:
+        case ENTITY_OVEN:
+        case ENTITY_WORKBENCH:
             return true;
         default:
             return false;
@@ -56,27 +56,27 @@ PUBLIC Furniture* entity_create_furniture(EntityId id) {
     Furniture* furn = null;
 
     switch (id) {
-        case ANVIL:
+        case ENTITY_ANVIL:
             furn = (Furniture*) new(Anvil);
             if (furn) anvil_create((Anvil*) furn);
             break;
-        case CHEST:
+        case ENTITY_CHEST:
             furn = (Furniture*) new(Chest);
             if (furn) chest_create((Chest*) furn);
             break;
-        case FURNACE:
+        case ENTITY_FURNACE:
             furn = (Furniture*) new(Furnace);
             if (furn) furnace_create((Furnace*) furn);
             break;
-        case LANTERN:
+        case ENTITY_LANTERN:
             furn = (Furniture*) new(Lantern);
             if (furn) lantern_create((Lantern*) furn);
             break;
-        case OVEN:
+        case ENTITY_OVEN:
             furn = (Furniture*) new(Oven);
             if (furn) oven_create((Oven*) furn);
             break;
-        case WORKBENCH:
+        case ENTITY_WORKBENCH:
             furn = (Furniture*) new(Workbench);
             if (furn) workbench_create((Workbench*) furn);
             break;
@@ -118,32 +118,32 @@ PUBLIC Furniture* furniture_create_copy(Furniture* old) {
      * straight back.
      */
     switch (old->entity.type) {
-        case WORKBENCH:
+        case ENTITY_WORKBENCH:
             copy = new(Furniture);
             workbench_create(copy);
             break;
 
-        case LANTERN:
+        case ENTITY_LANTERN:
             copy = new(Furniture);
             lantern_create(copy);
             break;
 
-        case OVEN:
+        case ENTITY_OVEN:
             copy = new(Furniture);
             oven_create(copy);
             break;
 
-        case FURNACE:
+        case ENTITY_FURNACE:
             copy = new(Furniture);
             furnace_create(copy);
             break;
 
-        case ANVIL:
+        case ENTITY_ANVIL:
             copy = new(Furniture);
             anvil_create(copy);
             break;
 
-        case CHEST: {
+        case ENTITY_CHEST: {
             Chest* c = new(Chest);
             chest_create(c);
             copy = &c->furniture;
@@ -209,11 +209,11 @@ PUBLIC void furniture_create(Furniture* this, String name) {
 
 
 /* Base furniture has no per-tick behaviour of its own. */
-PUBLIC void furniture_tick(Furniture* this) {
+PUBLIC OVERRIDE void furniture_tick(Furniture* this) {
     if (this->shouldTake) {
         Item* item = this->shouldTake->activeItem;
 
-        if (item && item->id == POWERGLOVE) {
+        if (item && item->id == ITEM_POWERGLOVE) {
             Furniture* cp = furniture_create_copy(this);
 
             /*
@@ -246,7 +246,7 @@ PUBLIC void furniture_tick(Furniture* this) {
 
 
 /* Draws the furniture's single sprite at its position. */
-PUBLIC void furniture_render(Furniture* this, Screen* screen) {
+PUBLIC OVERRIDE void furniture_render(Furniture* this, Screen* screen) {
     int x = this->entity.x;
     int y = this->entity.y;
     int sprite = this->sprite;
@@ -260,8 +260,8 @@ PUBLIC void furniture_render(Furniture* this, Screen* screen) {
 
 
 /* A player walking into it pushes it, in the direction it is facing. */
-PUBLIC void furniture_touched_by(Furniture* this, Entity* entity) {
-    if (entity->type == PLAYER && this->pushTime == 0) {
+PUBLIC OVERRIDE void furniture_touched_by(Furniture* this, Entity* entity) {
+    if (instanceof(entity, ENTITY_PLAYER) && this->pushTime == 0) {
         this->pushDir = ((Mob*) entity)->dir;
         this->pushTime = 10;
     }
@@ -275,6 +275,6 @@ PUBLIC void furniture_take(Furniture* this, Player* player) {
 
 
 /* Releases the heap-allocated display name. */
-PUBLIC void furniture_free(Furniture* this) {
+PUBLIC OVERRIDE void furniture_free(Furniture* this) {
     delete(this->name);
 }

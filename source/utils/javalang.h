@@ -21,6 +21,25 @@
  *
  *   FINAL     Compiles to `const`.
  *
+ *   OVERRIDE  Expands to nothing. Java's @Override: put it in front of a
+ *             function that replaces a method of the base class, i.e. one
+ *             the constructor installs over an inherited slot. The base's
+ *             own implementation does not carry it.
+ *
+ * NAMING, in one place, because it is what makes the files read alike:
+ *
+ *   Types          PascalCase, as in Java: Player, TileId, MenuId.
+ *   Enum constants PREFIX_NAME, the prefix being the enum's own name:
+ *                  TILE_GRASS, ENTITY_PLAYER, ITEM_TOOL, TOOL_AXE.
+ *   Methods        lowercase class name, an underscore, the Java name in
+ *                  snake_case: player_find_start_pos(). The receiver is
+ *                  always called `this`.
+ *   Static fields  class_camelCase for variables (game_gameTime) and
+ *                  CLASS_NAME for constants (TOOLITEM_MAX_LEVEL).
+ *   Members        camelCase, the Java name unchanged.
+ *   Files          the class name in snake_case: power_glove_item.c.
+ *                  Guards are the path in capitals: ENTITY_MOB_H_.
+ *
  * There is deliberately no marker for struct members. C has no member level
  * access control, so a macro there could only ever be a comment pretending
  * to be a keyword. Every class that must be embedded by value (the whole
@@ -39,9 +58,10 @@
  *             which C accepts as an ordinary identifier.
  */
 
-#ifndef JAVALANG_H
-#define JAVALANG_H 1
+#ifndef UTILS_JAVALANG_H_
+#define UTILS_JAVALANG_H_ 1
 
+#include <stdio.h>
 #include <stddef.h>
 #include <stdlib.h>
 
@@ -59,6 +79,9 @@
 /** Cannot be reassigned or written through. */
 #define FINAL     const
 #define final     const
+
+/** Replaces a method of the base class. Documentation only. */
+#define OVERRIDE
 
 /* ---- Primitive types --------------------------------------------------- */
 
@@ -84,10 +107,59 @@ typedef int boolean;
 #endif /* null */
 
 /**
+ * Java's `byte`, but unsigned. Minicraft's Java reads every byte[] through
+ * `& 0xff` (tile ids, tile data, palette indices), so the port stores those
+ * values as 0-255 directly and the mask disappears. The type is the same as
+ * `unsigned char`, so it mixes freely with the SDL and libc APIs.
+ */
+typedef unsigned char byte;
+
+/**
  * Java's `String`. Only for owned, mutable buffers: assigning a literal to
  * it draws -Wdiscarded-qualifiers, so literals stay `const char*`.
  */
 typedef char* String;
+
+/* ---- Arrays and java.lang.Math ------------------------------------------ */
+
+/**
+ * Java's `array.length`, for a real array (not a pointer to one): the
+ * compiler folds it to a constant, so it costs nothing.
+ *
+ *     for (int i = 0; i < array_length(sources); ++i) { ... }
+ */
+#define array_length(a)     (sizeof(a) / sizeof((a)[0]))
+
+/**
+ * Math.min / Math.max / Math.abs / Math.clamp for ints. They are inline
+ * functions, not macros, so an argument is evaluated exactly once, and at
+ * -O2 they compile to the same code as the hand-written comparison.
+ *
+ * math_clamp() lowers to `lo` first and then caps at `hi`, which is what
+ * the two `if` statements it replaces did: when `hi < lo`, `hi` wins.
+ */
+STATIC inline int math_min(int a, int b)             { return a < b ? a : b; }
+STATIC inline int math_max(int a, int b)             { return a > b ? a : b; }
+STATIC inline int math_abs(int a)                    { return a < 0 ? -a : a; }
+STATIC inline int math_clamp(int v, int lo, int hi)  { v = v < lo ? lo : v; return v > hi ? hi : v; }
+
+/* ---- java.lang.String --------------------------------------------------- */
+
+/**
+ * String.format() into a fixed buffer: snprintf() sized by the array itself,
+ * so the text can never run past the end and the size can never drift out of
+ * step with the declaration. `buf` must be an array, not a pointer: a pointer
+ * would make sizeof() lie, so that is rejected at compile time.
+ *
+ *     char text[16];
+ *     string_format(text, "%d/%d", have, need);
+ */
+#define string_format(buf, ...) \
+    ((void) sizeof(char[1 - 2 * !!__builtin_types_compatible_p(__typeof__(buf), __typeof__(&(buf)[0]))]), \
+     snprintf((buf), sizeof(buf), __VA_ARGS__))
+
+/* Assigning a String to a fixed buffer: the truncating `buf = value`. */
+#define string_copy(buf, value)   string_format(buf, "%s", value)
 
 /* ---- Overloading ------------------------------------------------------- */
 
@@ -121,7 +193,7 @@ typedef char* String;
  *
  *                       #define game_set_menu(m)                      \
  *                           _Generic((m),                             \
- *                               menu_id: game_set_menu_id,            \
+ *                               MenuId: game_set_menu_id,            \
  *                               int:     game_set_menu_id,            \
  *                               default: game_set_menu_obj)(m)
  *
@@ -135,8 +207,8 @@ typedef char* String;
  *                     call goes on the outside, applied to whichever
  *                     function the type picks.
  *                   - enumeration *constants* are of type int in C, not of
- *                     the enum type, so `mid_TITLE` needs an `int:` branch
- *                     next to the `menu_id:` one for variables.
+ *                     the enum type, so `MENU_TITLE` needs an `int:` branch
+ *                     next to the `MenuId:` one for variables.
  *
  *                   The overloads may then take different parameter types,
  *                   which is the whole point.
@@ -177,4 +249,4 @@ typedef char* String;
 /** Frees `obj` and clears the pointer, so a second delete is harmless. */
 #define delete(obj)         do { free((void*) (obj)); (obj) = null; } while (0)
 
-#endif /* JAVALANG_H */
+#endif /* UTILS_JAVALANG_H_ */

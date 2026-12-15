@@ -5,8 +5,8 @@
  * A Mob plus inventory, stamina, the selected and the swung items, and the
  * interaction boxes used to attack, use and interact with the world.
  */
-#ifndef PLAYER_H
-#define PLAYER_H 1
+#ifndef ENTITY_PLAYER_H_
+#define ENTITY_PLAYER_H_ 1
 
 #include "inventory.h"
 #include "mob.h"
@@ -47,7 +47,7 @@ struct Player {
 /*
  * Two fields of Java's Player have no counterpart here: `private
  * InputHandler input` and `public Game game`. The port keeps both as
- * globals (inputhandler.h and game.h), so they are not stored per player.
+ * globals (input_handler.h and game.h), so they are not stored per player.
  */
 
 /* Constructor: 10 hp, 10 stamina, workbench plus power glove.
@@ -55,16 +55,16 @@ struct Player {
 PUBLIC void player_create(Player* this);
 
 /* Java: Player.tick() */
-PUBLIC void player_tick(Player* this);
+PUBLIC OVERRIDE void player_tick(Player* this);
 
 /* Java: Player.render(Screen) */
-PUBLIC void player_render(Player* this, Screen* screen);
+PUBLIC OVERRIDE void player_render(Player* this, Screen* screen);
 
 /* Java: Player.touchItem(ItemEntity) */
-PUBLIC void player_touch_item(Player* this, struct ItemEntity* itemEntity);
+PUBLIC OVERRIDE void player_touch_item(Player* this, struct ItemEntity* itemEntity);
 
 /* Players always can. Java: Player.canSwim() { return true; } */
-PUBLIC boolean player_can_swim(Player* this);
+PUBLIC OVERRIDE boolean player_can_swim(Player* this);
 
 /* Java: Player.findStartPos(Level) */
 PUBLIC boolean player_find_start_pos(Player* this, Level* level);
@@ -73,22 +73,22 @@ PUBLIC boolean player_find_start_pos(Player* this, Level* level);
 PUBLIC boolean player_pay_stamina(Player* this, int cost);
 
 /* 2, or the carried furniture's radius. Java: Player.getLightRadius() */
-PUBLIC int player_get_light_radius(Player* this);
+PUBLIC OVERRIDE int player_get_light_radius(Player* this);
 
 /* Java: Player.die() */
-PUBLIC void player_die(Player* this);
+PUBLIC OVERRIDE void player_die(Player* this);
 
 /* Java: Player.touchedBy(Entity) */
-PUBLIC void player_touched_by(Player* this, Entity* entity);
+PUBLIC OVERRIDE void player_touched_by(Player* this, Entity* entity);
 
 /* Java: Mob.doHurt(int, int), overridden by Player. */
-PUBLIC void player_do_hurt(Player* this, int damage, int attackDir);
+PUBLIC OVERRIDE void player_do_hurt(Player* this, int damage, int attackDir);
 
 /* Marks the game as won. Java: Player.gameWon() */
 PUBLIC void player_game_won(Player* this);
 
 /* C-only: releases everything the player owns. */
-PUBLIC void player_free(Player* this);
+PUBLIC OVERRIDE void player_free(Player* this);
 
 /*
  * The helpers Java marks private are deliberately absent from this header:
@@ -100,4 +100,4 @@ PUBLIC void player_free(Player* this);
  * player.c defines a single name for them as well; see javalang.h.
  */
 
-#endif /* PLAYER_H */
+#endif /* ENTITY_PLAYER_H_ */

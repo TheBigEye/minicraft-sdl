@@ -1,5 +1,5 @@
 /*
- * levelgen.c - Level generation (Java: com.mojang.ld22.level.levelgen.LevelGen).
+ * level_gen.c - Level generation (Java: com.mojang.ld22.level.levelgen.LevelGen).
  *
  * Terrain is built from diamond-square noise fields: several fields are
  * combined, pushed away from the map border and thresholded into tile ids;
@@ -7,15 +7,15 @@
  * cacti and cloud cacti. The validating wrappers regenerate the whole map
  * until its tile census looks playable.
  */
-#include "levelgen.h"
+#include "level_gen.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../tile/tileids.h"
+#include "../tile/tile_id.h"
 #include "../../log.h"
-#include "../../utils/javarandom.h"
+#include "../../utils/java_random.h"
 #include "../../utils/utils.h"
 
 /*
@@ -61,10 +61,10 @@ PRIVATE void set_sample(LevelGen* this, int x, int y, double value) {
  */
 PUBLIC void levelgen_preinit(void) {
     random_create(&lg_random);
-    /* get_time_ms(), not get_time_us() / 1000, so that the MINICRAFT_SEED
+    /* utils_get_time_ms(), not utils_get_time_us() / 1000, so that the MINICRAFT_SEED
      * test hook decides this seed too. Unset, the two are the same
      * number; set, both this and every Level seed become reproducible. */
-    lg_random.set_seed(&lg_random, (int) get_time_ms());
+    lg_random.set_seed(&lg_random, (int) utils_get_time_ms());
 }
 
 
@@ -148,7 +148,7 @@ PRIVATE void levelgen_init(LevelGen* this, int w, int h, int featureSize) {
  * it scatters ore blobs and, above depth 3, up to four down-stairs.
  * Java: private static byte[][] createUndergroundMap(int w, int h, int depth)
  */
-PRIVATE void create_underground_map(unsigned char** map_r, unsigned char** data_r, int w, int h, int depth) {
+PRIVATE void create_underground_map(byte** map_r, byte** data_r, int w, int h, int depth) {
     LevelGen mnoise1, mnoise2, mnoise3;
     LevelGen nnoise1, nnoise2, nnoise3;
     LevelGen wnoise1, wnoise2, wnoise3;
@@ -169,24 +169,24 @@ PRIVATE void create_underground_map(unsigned char** map_r, unsigned char** data_
     levelgen_init(&noise1, w, h, 32);
     levelgen_init(&noise2, w, h, 32);
 
-    unsigned char* map = new_array(unsigned char, w * h);
-    unsigned char* data = new_array(unsigned char, w * h);
+    byte* map = new_array(byte, w * h);
+    byte* data = new_array(byte, w * h);
 
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             int i = x + y * w;
 
-            double val = dabs(noise1.values[i] - noise2.values[i]) * 3 - 2;
+            double val = utils_dabs(noise1.values[i] - noise2.values[i]) * 3 - 2;
 
-            double mval = dabs(mnoise1.values[i] - mnoise2.values[i]);
-            mval = dabs(mval - mnoise3.values[i]) * 3 - 2;
+            double mval = utils_dabs(mnoise1.values[i] - mnoise2.values[i]);
+            mval = utils_dabs(mval - mnoise3.values[i]) * 3 - 2;
 
-            double nval = dabs(nnoise1.values[i] - nnoise2.values[i]);
-            nval = dabs(nval - nnoise3.values[i]) * 3 - 2;
+            double nval = utils_dabs(nnoise1.values[i] - nnoise2.values[i]);
+            nval = utils_dabs(nval - nnoise3.values[i]) * 3 - 2;
 
-            double wval = dabs(wnoise1.values[i] - wnoise2.values[i]);
+            double wval = utils_dabs(wnoise1.values[i] - wnoise2.values[i]);
             /* Notch forgot to replace nval with wval here; kept as is. */
-            wval = dabs(nval - wnoise3.values[i]) * 3 - 2;
+            wval = utils_dabs(nval - wnoise3.values[i]) * 3 - 2;
 
             double xd = x / (w - 1.0) * 2 - 1;
             double yd = y / (h - 1.0) * 2 - 1;
@@ -201,11 +201,11 @@ PRIVATE void create_underground_map(unsigned char** map_r, unsigned char** data_
             val = val + 1 - dist * 20;
 
             if (val > -2 && wval < -2.0 + depth / 2 * 3) {
-                map[i] = depth > 2 ? LAVA : WATER;
+                map[i] = depth > 2 ? TILE_LAVA : TILE_WATER;
             } else if (val > -2 && (mval < -1.7 || nval < -1.4)) {
-                map[i] = DIRT;
+                map[i] = TILE_DIRT;
             } else {
-                map[i] = ROCK;
+                map[i] = TILE_ROCK;
             }
         }
     }
@@ -223,7 +223,7 @@ PRIVATE void create_underground_map(unsigned char** map_r, unsigned char** data_
 
             if (xx >= r && yy >= r && xx < w - r && yy < h - r) {
                 /* Kinda unsafe, Notch: it assumes the three ores are consecutive ids. */
-                if (map[xx + yy * w] == ROCK) map[xx + yy * w] = IRON_ORE + depth - 1;
+                if (map[xx + yy * w] == TILE_ROCK) map[xx + yy * w] = TILE_IRON_ORE + depth - 1;
             }
         }
     }
@@ -237,11 +237,11 @@ PRIVATE void create_underground_map(unsigned char** map_r, unsigned char** data_
 
             for (int yy = y - 1; yy <= y + 1; ++yy) {
                 for (int xx = x - 1; xx <= x + 1; ++xx) {
-                    if (map[xx + yy * w] != ROCK) goto cont_loop_1;
+                    if (map[xx + yy * w] != TILE_ROCK) goto cont_loop_1;
                 }
             }
 
-            map[x + y * w] = STAIRS_DOWN;
+            map[x + y * w] = TILE_STAIRS_DOWN;
             ++count;
 
             if (count == 4) break;
@@ -276,20 +276,20 @@ PRIVATE void create_underground_map(unsigned char** map_r, unsigned char** data_
  * plus scattered cloud cacti and two down-stairs.
  * Java: private static byte[][] createSkyMap(int w, int h)
  */
-PRIVATE void create_sky_map(unsigned char** map_r, unsigned char** data_r, int w, int h) {
+PRIVATE void create_sky_map(byte** map_r, byte** data_r, int w, int h) {
     LevelGen noise1, noise2;
 
     levelgen_init(&noise1, w, h, 8);
     levelgen_init(&noise2, w, h, 8);
 
-    unsigned char* map = new_array(unsigned char, w * h);
-    unsigned char* data = new_array(unsigned char, w * h);
+    byte* map = new_array(byte, w * h);
+    byte* data = new_array(byte, w * h);
 
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             int i = x + y * w;
 
-            double val = dabs(noise1.values[i] - noise2.values[i]) * 3 - 2;
+            double val = utils_dabs(noise1.values[i] - noise2.values[i]) * 3 - 2;
 
             double xd = x / (w - 1.0) * 2 - 1;
             double yd = y / (h - 1.0) * 2 - 1;
@@ -304,7 +304,7 @@ PRIVATE void create_sky_map(unsigned char** map_r, unsigned char** data_r, int w
             val = -val * 1 - 2.2;
             val = val + 1 - dist * 20;
 
-            map[i] = val < -0.25 ? INFINITE_FALL : CLOUD;
+            map[i] = val < -0.25 ? TILE_INFINITE_FALL : TILE_CLOUD;
         }
     }
 
@@ -314,11 +314,11 @@ PRIVATE void create_sky_map(unsigned char** map_r, unsigned char** data_r, int w
 
         for (int yy = y - 1; yy <= y + 1; ++yy) {
             for (int xx = x - 1; xx <= x + 1; ++xx) {
-                if (map[xx + yy * w] != CLOUD) goto loop_cloudcacti_fail;
+                if (map[xx + yy * w] != TILE_CLOUD) goto loop_cloudcacti_fail;
             }
         }
 
-        map[x + y * w] = CLOUD_CACTUS;
+        map[x + y * w] = TILE_CLOUD_CACTUS;
 
     loop_cloudcacti_fail:
         continue;
@@ -332,11 +332,11 @@ PRIVATE void create_sky_map(unsigned char** map_r, unsigned char** data_r, int w
 
         for (int yy = y - 1; yy <= y + 1; ++yy) {
             for (int xx = x - 1; xx <= x + 1; ++xx) {
-                if (map[xx + yy * w] != CLOUD) goto loop_stairs_fail;
+                if (map[xx + yy * w] != TILE_CLOUD) goto loop_stairs_fail;
             }
         }
 
-        map[x + y * w] = STAIRS_DOWN;
+        map[x + y * w] = TILE_STAIRS_DOWN;
         ++count;
 
         if (count == 2) break;
@@ -359,7 +359,7 @@ PRIVATE void create_sky_map(unsigned char** map_r, unsigned char** data_r, int w
  * data, cacti on sand and up to four down-stairs in rock.
  * Java: private static byte[][] createTopMap(int w, int h)
  */
-PRIVATE void create_top_map(unsigned char** map_r, unsigned char** data_r, int w, int h) {
+PRIVATE void create_top_map(byte** map_r, byte** data_r, int w, int h) {
     LevelGen mnoise1, mnoise2, mnoise3, noise1, noise2;
 
     levelgen_init(&mnoise1, w, h, 16);
@@ -369,17 +369,17 @@ PRIVATE void create_top_map(unsigned char** map_r, unsigned char** data_r, int w
     levelgen_init(&noise1, w, h, 32);
     levelgen_init(&noise2, w, h, 32);
 
-    unsigned char* map = new_array(unsigned char, w * h);
-    unsigned char* data = new_array(unsigned char, w * h);
+    byte* map = new_array(byte, w * h);
+    byte* data = new_array(byte, w * h);
 
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             int i = x + y * w;
 
-            double val = dabs(noise1.values[i] - noise2.values[i]) * 3 - 2;
+            double val = utils_dabs(noise1.values[i] - noise2.values[i]) * 3 - 2;
 
-            double mval = dabs(mnoise1.values[i] - mnoise2.values[i]);
-            mval = dabs(mval - mnoise3.values[i]) * 3 - 2;
+            double mval = utils_dabs(mnoise1.values[i] - mnoise2.values[i]);
+            mval = utils_dabs(mval - mnoise3.values[i]) * 3 - 2;
 
             double xd = x / (w - 1.0) * 2 - 1;
             double yd = y / (h - 1.0) * 2 - 1;
@@ -393,9 +393,9 @@ PRIVATE void create_top_map(unsigned char** map_r, unsigned char** data_r, int w
             dist = dist * dist * dist * dist;
             val = val + 1 - dist * 20;
 
-            if (val < -0.5) map[i] = WATER;
-            else if (val > 0.5 && mval < -1.5) map[i] = ROCK;
-            else map[i] = GRASS;
+            if (val < -0.5) map[i] = TILE_WATER;
+            else if (val > 0.5 && mval < -1.5) map[i] = TILE_ROCK;
+            else map[i] = TILE_GRASS;
         }
     }
 
@@ -415,7 +415,7 @@ PRIVATE void create_top_map(unsigned char** map_r, unsigned char** data_r, int w
                 for (int yy = yo - 1; yy <= yo + 1; ++yy) {
                     for (int xx = xo - 1; xx <= xo + 1; ++xx) {
                         if (xx >= 0 && yy >= 0 && xx < w && yy < h) {
-                            if (map[xx + yy * w] == GRASS) map[xx + yy * w] = SAND;
+                            if (map[xx + yy * w] == TILE_GRASS) map[xx + yy * w] = TILE_SAND;
                         }
                     }
                 }
@@ -433,7 +433,7 @@ PRIVATE void create_top_map(unsigned char** map_r, unsigned char** data_r, int w
             int yy = y + lg_random.next_int(&lg_random, 15) - lg_random.next_int(&lg_random, 15);
 
             if (xx >= 0 && yy >= 0 && xx < w && yy < h) {
-                if (map[xx + yy * w] == GRASS) map[xx + yy * w] = TREE;
+                if (map[xx + yy * w] == TILE_GRASS) map[xx + yy * w] = TILE_TREE;
             }
         }
     }
@@ -449,9 +449,9 @@ PRIVATE void create_top_map(unsigned char** map_r, unsigned char** data_r, int w
             int yy = y + lg_random.next_int(&lg_random, 5) - lg_random.next_int(&lg_random, 5);
 
             if (xx >= 0 && yy >= 0 && xx < w && yy < h) {
-                if (map[xx + yy * w] == GRASS) {
-                    map[xx + yy * w] = FLOWER;
-                    data[xx + yy * w] = (unsigned char) (col + lg_random.next_int(&lg_random, 4) * 16);
+                if (map[xx + yy * w] == TILE_GRASS) {
+                    map[xx + yy * w] = TILE_FLOWER;
+                    data[xx + yy * w] = (byte) (col + lg_random.next_int(&lg_random, 4) * 16);
                 }
             }
         }
@@ -463,7 +463,7 @@ PRIVATE void create_top_map(unsigned char** map_r, unsigned char** data_r, int w
         int yy = lg_random.next_int(&lg_random, h);
 
         if (xx >= 0 && yy >= 0 && xx < w && yy < h) {
-            if (map[xx + yy * w] == SAND) map[xx + yy * w] = CACTUS;
+            if (map[xx + yy * w] == TILE_SAND) map[xx + yy * w] = TILE_CACTUS;
         }
     }
 
@@ -475,11 +475,11 @@ PRIVATE void create_top_map(unsigned char** map_r, unsigned char** data_r, int w
 
         for (int yy = y - 1; yy <= y + 1; ++yy) {
             for (int xx = x - 1; xx <= x + 1; ++xx) {
-                if (map[xx + yy * w] != ROCK) goto cont_loop_1;
+                if (map[xx + yy * w] != TILE_ROCK) goto cont_loop_1;
             }
         }
 
-        map[x + y * w] = STAIRS_DOWN;
+        map[x + y * w] = TILE_STAIRS_DOWN;
         ++count;
 
         if (count == 4) break;
@@ -504,7 +504,7 @@ PRIVATE void create_top_map(unsigned char** map_r, unsigned char** data_r, int w
  * down-stairs, freeing every failed attempt.
  * Java: public static byte[][] createAndValidateSkyMap(int w, int h)
  */
-PUBLIC void create_and_validate_sky_map(unsigned char** map_r, unsigned char** data_r, int w, int h) {
+PUBLIC void levelgen_create_and_validate_sky_map(byte** map_r, byte** data_r, int w, int h) {
     int count[256];
 
     do {
@@ -512,19 +512,19 @@ PUBLIC void create_and_validate_sky_map(unsigned char** map_r, unsigned char** d
 
         create_sky_map(map_r, data_r, w, h);
 
-        unsigned char* map = *map_r;
+        byte* map = *map_r;
 
         for (int i = 0; i < w * h; ++i) {
             ++count[map[i]];
         }
 
-        if (count[CLOUD] < 2000) goto genfail;
-        if (count[STAIRS_DOWN] < 2) goto genfail;
+        if (count[TILE_CLOUD] < 2000) goto genfail;
+        if (count[TILE_STAIRS_DOWN] < 2) goto genfail;
 
         break;
 
     genfail:
-        LOG_TRACE("Sky gen failed: cloud=%d stairsDown=%d", count[CLOUD], count[STAIRS_DOWN]);
+        LOG_TRACE("Sky gen failed: cloud=%d stairsDown=%d", count[TILE_CLOUD], count[TILE_STAIRS_DOWN]);
 
         delete(map);
         delete(*data_r);
@@ -538,7 +538,7 @@ PUBLIC void create_and_validate_sky_map(unsigned char** map_r, unsigned char** d
  * the down-stairs count are acceptable for the depth.
  * Java: public static byte[][] createAndValidateUndergroundMap(int, int, int)
  */
-PUBLIC void create_and_validate_underground_map(unsigned char** map_r, unsigned char** data_r, int w, int h, int depth) {
+PUBLIC void levelgen_create_and_validate_underground_map(byte** map_r, byte** data_r, int w, int h, int depth) {
     int count[256];
 
     do {
@@ -546,17 +546,17 @@ PUBLIC void create_and_validate_underground_map(unsigned char** map_r, unsigned 
 
         create_underground_map(map_r, data_r, w, h, depth);
 
-        unsigned char* map = *map_r;
+        byte* map = *map_r;
 
         for (int i = 0; i < w * h; ++i) {
             ++count[map[i]];
         }
 
-        if (count[ROCK] < 100) goto genfail;
-        if (count[DIRT] < 100) goto genfail;
+        if (count[TILE_ROCK] < 100) goto genfail;
+        if (count[TILE_DIRT] < 100) goto genfail;
         /* Unsafe x2: it assumes the three ores are consecutive ids. */
-        if (count[IRON_ORE + depth - 1] < 20) goto genfail;
-        if (depth < 3 && count[STAIRS_DOWN] < 2) goto genfail;
+        if (count[TILE_IRON_ORE + depth - 1] < 20) goto genfail;
+        if (depth < 3 && count[TILE_STAIRS_DOWN] < 2) goto genfail;
 
         break;
 
@@ -573,7 +573,7 @@ PUBLIC void create_and_validate_underground_map(unsigned char** map_r, unsigned 
  * down-stairs are present in sufficient quantity.
  * Java: public static byte[][] createAndValidateTopMap(int w, int h)
  */
-PUBLIC void create_and_validate_top_map(unsigned char** map_r, unsigned char** data_r, int w, int h) {
+PUBLIC void levelgen_create_and_validate_top_map(byte** map_r, byte** data_r, int w, int h) {
     int count[256];
 
     do {
@@ -581,17 +581,17 @@ PUBLIC void create_and_validate_top_map(unsigned char** map_r, unsigned char** d
 
         create_top_map(map_r, data_r, w, h);
 
-        unsigned char* map = *map_r;
+        byte* map = *map_r;
 
         for (int i = 0; i < w * h; ++i) {
             ++count[map[i]];
         }
 
-        if (count[ROCK] < 100) goto genfail;
-        if (count[SAND] < 100) goto genfail;
-        if (count[GRASS] < 100) goto genfail;
-        if (count[TREE] < 100) goto genfail;
-        if (count[STAIRS_DOWN] < 2) goto genfail;
+        if (count[TILE_ROCK] < 100) goto genfail;
+        if (count[TILE_SAND] < 100) goto genfail;
+        if (count[TILE_GRASS] < 100) goto genfail;
+        if (count[TILE_TREE] < 100) goto genfail;
+        if (count[TILE_STAIRS_DOWN] < 2) goto genfail;
 
         break;
 

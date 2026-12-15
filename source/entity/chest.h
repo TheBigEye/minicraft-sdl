@@ -3,8 +3,8 @@
  *           own that persists in the world
  *           (Java: com.mojang.ld22.entity.Chest).
  */
-#ifndef CHEST_H
-#define CHEST_H 1
+#ifndef ENTITY_CHEST_H_
+#define ENTITY_CHEST_H_ 1
 
 #include "furniture.h"
 #include "inventory.h"
@@ -26,9 +26,9 @@ struct Chest {
 PUBLIC void chest_create(Chest* this);
 
 /* Java: Chest.use(Player, int) */
-PUBLIC boolean chest_use(Chest* this, struct Player* player, int attackDir);
+PUBLIC OVERRIDE boolean chest_use(Chest* this, struct Player* player, int attackDir);
 
 /* Releases the name and the inventory. Java: Chest's own destructor. */
-PUBLIC void chest_free(Chest* this);
+PUBLIC OVERRIDE void chest_free(Chest* this);
 
-#endif /* CHEST_H */
+#endif /* ENTITY_CHEST_H_ */

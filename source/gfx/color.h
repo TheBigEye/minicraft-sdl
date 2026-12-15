@@ -8,12 +8,17 @@
  * single 32-bit value. Palette index 255 means "transparent".
  */
 #ifndef GFX_COLOR_H_
-#define GFX_COLOR_H_
+#define GFX_COLOR_H_ 1
 
 #include "../utils/javalang.h"
 
-/* One shade triple -> palette index; negative input means transparent. */
-#define GETCOLOR(d) (d < 0 ? 255 : ((d / 100 % 10) * 36 + (d / 10 % 10) * 6 + (d % 10)))
+/*
+ * One shade triple -> palette index; negative input means transparent. The
+ * argument is evaluated several times, so pass a constant or a plain
+ * variable, never an expression with side effects.
+ */
+#define GETCOLOR(d) \
+    ((d) < 0 ? 255 : (((d) / 100 % 10) * 36 + ((d) / 10 % 10) * 6 + ((d) % 10)))
 
 /*
  * Four shade triples -> the 4 bytes picked by sprite shades 0..3.
@@ -34,9 +39,9 @@
          | ((unsigned) GETCOLOR(a)))
 
 /* Function form of GETCOLOR, for translation units without the macro. */
-PUBLIC int get_color(int d);
+PUBLIC int color_get(int d);
 
 /* Function form of GETCOLOR4. */
-PUBLIC int get_color4(int a, int b, int c, int d);
+PUBLIC int color_get4(int a, int b, int c, int d);
 
 #endif /* GFX_COLOR_H_ */

@@ -14,7 +14,7 @@
 
 
 /* Java: Lantern.getLightRadius() { return 8; } */
-PUBLIC int lantern_get_light_radius(Lantern* this) {
+PUBLIC OVERRIDE int lantern_get_light_radius(Lantern* this) {
     (void) this;
 
     return 8;
@@ -37,8 +37,8 @@ PUBLIC void lantern_create(Lantern* this) {
     /* Java: class Lantern extends Furniture */
     this->entity.get_light_radius = (entity_get_light_radius_fn) lantern_get_light_radius;
 
-    this->entity.type = LANTERN;
-    this->col = get_color4(-1, 000, 111, 555);
+    this->entity.type = ENTITY_LANTERN;
+    this->col = color_get4(-1, 000, 111, 555);
     this->sprite = 5;
     this->entity.xr = 3;
     this->entity.yr = 2;

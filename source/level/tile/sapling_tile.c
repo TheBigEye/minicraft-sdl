@@ -11,7 +11,7 @@
 
 
 /* Constructor: stores the ground and the tile it grows into, copying flags. */
-PUBLIC void saplingtile_init(Tile* this, TileID id, TileID onType, TileID growsTo) {
+PUBLIC void saplingtile_init(Tile* this, TileId id, TileId onType, TileId growsTo) {
     tile_init(this, id);
 
     this->render = saplingtile_render;
@@ -21,7 +21,7 @@ PUBLIC void saplingtile_init(Tile* this, TileID id, TileID onType, TileID growsT
     this->add.sapling.onType  = onType;
     this->add.sapling.growsTo = growsTo;
 
-    Tile* on = tiles[onType];
+    Tile* on = tile_tiles[onType];
 
     this->connects_to_sand  = on->connects_to_sand;
     this->connects_to_grass = on->connects_to_grass;
@@ -31,23 +31,23 @@ PUBLIC void saplingtile_init(Tile* this, TileID id, TileID onType, TileID growsT
 
 
 /* The ground underneath, with the sapling on top of it. */
-PUBLIC void saplingtile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
-    Tile* on = tiles[this->add.sapling.onType];
+PUBLIC OVERRIDE void saplingtile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+    Tile* on = tile_tiles[this->add.sapling.onType];
 
     on->render(on, screen, level, x, y);
 
-    int col = get_color4(10, 40, 50, -1);
+    int col = color_get4(10, 40, 50, -1);
 
     screen->render(screen, x * 16 + 4, y * 16 + 4, 11 + 3 * 32, col, 0);
 }
 
 
 /* Ages one step per tick; once past 100 it grows. */
-PUBLIC void saplingtile_tick(Tile* this, Level* level, int xt, int yt) {
+PUBLIC OVERRIDE void saplingtile_tick(Tile* this, Level* level, int xt, int yt) {
     int age = level->get_data(level, xt, yt) + 1;
 
     if (age > 100) {
-        level->set_tile(level, xt, yt, tiles[this->add.sapling.growsTo], 0);
+        level->set_tile(level, xt, yt, tile_tiles[this->add.sapling.growsTo], 0);
     } else {
         level->set_data(level, xt, yt, age);
     }
@@ -55,10 +55,10 @@ PUBLIC void saplingtile_tick(Tile* this, Level* level, int xt, int yt) {
 
 
 /* Any hit uproots it: it becomes the bare ground again. */
-PUBLIC void saplingtile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
+PUBLIC OVERRIDE void saplingtile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
     (void) source;
     (void) dmg;
     (void) attackDir;
 
-    level->set_tile(level, x, y, tiles[this->add.sapling.onType], 0);
+    level->set_tile(level, x, y, tile_tiles[this->add.sapling.onType], 0);
 }

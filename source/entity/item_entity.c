@@ -1,18 +1,18 @@
 /*
- * itementity.c - The ItemEntity (Java: com.mojang.ld22.entity.ItemEntity).
+ * item_entity.c - The ItemEntity (Java: com.mojang.ld22.entity.ItemEntity).
  *
  * The physical form of a dropped item: it pops with a small ballistic arc,
  * rests on the ground, expires after about 10 seconds and can be collected
  * by a player walking over it.
  */
-#include "itementity.h"
+#include "item_entity.h"
 
 #include "../gfx/color.h"
 #include "../sound/sound.h"
 
 
 /* Java: ItemEntity.touchedBy(entity) { if (time > 30) entity.touchItem(this); } */
-PUBLIC void itementity_touched_by(ItemEntity* this, Entity* entity) {
+PUBLIC OVERRIDE void itementity_touched_by(ItemEntity* this, Entity* entity) {
     if (this->time > 30) {
         entity->touch_item(entity, this);
     }
@@ -20,7 +20,7 @@ PUBLIC void itementity_touched_by(ItemEntity* this, Entity* entity) {
 
 
 /* Java: ItemEntity.isBlockableBy(Mob mob) { return false; } */
-PUBLIC boolean itementity_is_blockable_by(ItemEntity* this, struct Mob* mob) {
+PUBLIC OVERRIDE boolean itementity_is_blockable_by(ItemEntity* this, struct Mob* mob) {
     (void) this;
     (void) mob;
 
@@ -42,7 +42,7 @@ PUBLIC void itementity_create(ItemEntity* this, Item item, int x, int y) {
     this->entity.touched_by      = (entity_touched_by_fn) itementity_touched_by;
     this->entity.is_blockable_by = (entity_is_blockable_by_fn) itementity_is_blockable_by;
 
-    this->entity.type = ITEMENTITY;
+    this->entity.type = ENTITY_ITEMENTITY;
 
     this->walkDist = 0;
     this->dir = 0;
@@ -70,7 +70,7 @@ PUBLIC void itementity_create(ItemEntity* this, Item item, int x, int y) {
  * Ages and moves the dropped item: a ballistic pop with friction, then it
  * rests; it removes itself once the lifetime expires.
  */
-PUBLIC void itementity_tick(ItemEntity* this) {
+PUBLIC OVERRIDE void itementity_tick(ItemEntity* this) {
     ++this->time;
 
     if (this->time >= this->lifeTime) {
@@ -111,7 +111,7 @@ PUBLIC void itementity_tick(ItemEntity* this) {
 
 
 /* Draws the item's icon with a small vertical bob and a shadow. */
-PUBLIC void itementity_render(ItemEntity* this, Screen* screen) {
+PUBLIC OVERRIDE void itementity_render(ItemEntity* this, Screen* screen) {
     /* It blinks for the last two seconds of its life. */
     if (this->time >= this->lifeTime - 6 * 20) {
         if (this->time / 6 % 2 == 0) return;
@@ -120,7 +120,7 @@ PUBLIC void itementity_render(ItemEntity* this, Screen* screen) {
     int x = this->entity.x;
     int y = this->entity.y;
 
-    screen->render(screen, x - 4, y - 4, item_get_sprite(&this->item), get_color4(-1, 0, 0, 0), 0);
+    screen->render(screen, x - 4, y - 4, item_get_sprite(&this->item), color_get4(-1, 0, 0, 0), 0);
     screen->render(screen, x - 4, y - 4 - this->zz, item_get_sprite(&this->item), item_get_color(&this->item), 0);
 }
 
@@ -131,7 +131,7 @@ PUBLIC void itementity_render(ItemEntity* this, Screen* screen) {
  */
 PUBLIC void itementity_take(ItemEntity* this, Player* player) {
     /* Sound.pickup.play() */
-    sound_play(SND_PICKUP);
+    sound_play(SOUND_PICKUP);
 
     ++player->score;
     item_on_take(&this->item, this);

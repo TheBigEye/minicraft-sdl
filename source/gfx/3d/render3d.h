@@ -2,8 +2,8 @@
  * render3d.h - The 3D mode's whole public surface
  *              (C-only: the one header the game includes).
  *
- * TODO.txt asks for a minimal seam: the 3D renderer must not modify the
- * game and must not depend on its internals. This header is that seam, and
+ * The 3D renderer is a minimal seam: it must not modify the game and must
+ * not depend on its internals. This header is that seam, and
  * it is deliberately four functions wide.
  *
  * The game says three things to it: "draw this frame", "give me the RGB at

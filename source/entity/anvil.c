@@ -31,8 +31,8 @@ PUBLIC void anvil_create(Anvil* this) {
     /* Java: class Anvil extends Furniture */
     this->entity.use = (entity_use_fn) anvil_use;
 
-    this->entity.type = ANVIL;
-    this->col = get_color4(-1, 000, 111, 222);
+    this->entity.type = ENTITY_ANVIL;
+    this->col = color_get4(-1, 000, 111, 222);
     this->sprite = 0;
     this->entity.xr = 3;
     this->entity.yr = 2;
@@ -40,13 +40,13 @@ PUBLIC void anvil_create(Anvil* this) {
 
 
 /* Opens the crafting menu on the anvil recipe list; it always succeeds. */
-PUBLIC boolean anvil_use(Anvil* this, struct Player* player, int attackDir) {
+PUBLIC OVERRIDE boolean anvil_use(Anvil* this, struct Player* player, int attackDir) {
     (void) this;
     (void) player;
     (void) attackDir;
 
-    crmenu_recipes = &anvilRecipes;
-    game_set_menu(mid_CRAFTING);
+    craftingmenu_recipes = &crafting_anvilRecipes;
+    game_set_menu(MENU_CRAFTING);
 
     return true;
 }

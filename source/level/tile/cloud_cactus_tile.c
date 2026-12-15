@@ -11,14 +11,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "../../entity/particle/smashparticle.h"
-#include "../../entity/particle/textparticle.h"
+#include "../../entity/particle/smash_particle.h"
+#include "../../entity/particle/text_particle.h"
 #include "../../gfx/color.h"
 #include "../../item/item.h"
 
 
 /* Constructor: a sky obstacle, harmful on contact. */
-PUBLIC void cloudcactustile_init(Tile* this, TileID id) {
+PUBLIC void cloudcactustile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
     this->render      = cloudcactustile_render;
@@ -30,11 +30,11 @@ PUBLIC void cloudcactustile_init(Tile* this, TileID id) {
 
 
 /* Draws the cactus on the cloud background. */
-PUBLIC void cloudcactustile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+PUBLIC OVERRIDE void cloudcactustile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
     (void) this;
     (void) level;
 
-    int col = get_color4(444, 111, 333, 555);
+    int col = color_get4(444, 111, 333, 555);
 
     screen->render(screen, x * 16 + 0, y * 16 + 0, 17 + 1 * 32, col, 0);
     screen->render(screen, x * 16 + 8, y * 16 + 0, 18 + 1 * 32, col, 0);
@@ -44,25 +44,25 @@ PUBLIC void cloudcactustile_render(Tile* this, Screen* screen, Level* level, int
 
 
 /* Only the Air Wizard gets through. Java: CloudCactusTile.mayPass() */
-PUBLIC boolean cloudcactustile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
+PUBLIC OVERRIDE boolean cloudcactustile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
     (void) this;
     (void) level;
     (void) x;
     (void) y;
 
 #ifdef GODMODE
-    if (e->type == PLAYER) return true;
+    if (instanceof(e, ENTITY_PLAYER)) return true;
 #endif
 
-    return e->type == AIRWIZARD;
+    return instanceof(e, ENTITY_AIRWIZARD);
 }
 
 
 /* Pricks hard, 3 damage, everyone but the Air Wizard. */
-PUBLIC void cloudcactustile_bumped_into(Tile* this, Level* level, int xt, int yt, Entity* entity) {
+PUBLIC OVERRIDE void cloudcactustile_bumped_into(Tile* this, Level* level, int xt, int yt, Entity* entity) {
     (void) level;
 
-    if (entity->type == AIRWIZARD) return;
+    if (instanceof(entity, ENTITY_AIRWIZARD)) return;
 
     entity->hurt_tile(entity, this->id, xt, yt, 3);
 }
@@ -86,12 +86,12 @@ PUBLIC void cloudcactustile_hurt_dmg(Tile* this, Level* level, int x, int y, int
     String txt = new_array(char, 16);
 
     sprintf(txt, "%d", dmg);
-    textparticle_create(text, txt, x * 16 + 8, y * 16 + 8, get_color4(-1, 500, 500, 500));
+    textparticle_create(text, txt, x * 16 + 8, y * 16 + 8, color_get4(-1, 500, 500, 500));
     level->add(level, &text->entity);
 
     if (dmg > 0) {
         if (damage >= 10) {
-            level->set_tile(level, x, y, tiles[CLOUD], 0);
+            level->set_tile(level, x, y, tile_tiles[TILE_CLOUD], 0);
         } else {
             level->set_data(level, x, y, damage);
         }
@@ -100,11 +100,11 @@ PUBLIC void cloudcactustile_hurt_dmg(Tile* this, Level* level, int x, int y, int
 
 
 /* The pickaxe mines it, spending stamina. */
-PUBLIC boolean cloudcactustile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
+PUBLIC OVERRIDE boolean cloudcactustile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
     (void) attackDir;
 
-    if (item->id == TOOL) {
-        if (item->add.tool.type == PICKAXE) {
+    if (item->id == ITEM_TOOL) {
+        if (item->add.tool.type == TOOL_PICKAXE) {
             if (player_pay_stamina(player, 6 - item->add.tool.level)) {
                 cloudcactustile_hurt_dmg(this, level, xt, yt, 1);
                 return true;
@@ -117,7 +117,7 @@ PUBLIC boolean cloudcactustile_interact(Tile* this, Level* level, int xt, int yt
 
 
 /* Being attacked does not break it: it only shows the impact. */
-PUBLIC void cloudcactustile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
+PUBLIC OVERRIDE void cloudcactustile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
     (void) source;
     (void) dmg;
     (void) attackDir;

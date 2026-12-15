@@ -40,7 +40,7 @@
  * do in two dimensions.
  */
 #ifndef GFX_3D_VIEW3D_H_
-#define GFX_3D_VIEW3D_H_
+#define GFX_3D_VIEW3D_H_ 1
 
 #include <stdint.h>
 
@@ -48,10 +48,6 @@
 #include "camera.h"
 #include "framebuffer.h"
 #include "lightgrid.h"
-
-/* 288x176 leaves the bottom 16 rows (HEIGHT - 16 .. HEIGHT) for the 2D HUD. */
-#define VIEW3D_W 288
-#define VIEW3D_H 176
 
 struct Level;
 struct Player;

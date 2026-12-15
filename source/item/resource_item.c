@@ -1,8 +1,8 @@
 /*
- * resourceitem.c - The resource item
+ * resource_item.c - The resource item
  *                  (Java: com.mojang.ld22.item.ResourceItem).
  */
-#include "resourceitem.h"
+#include "resource_item.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,14 +10,14 @@
 
 #include "../gfx/color.h"
 #include "../gfx/font.h"
-#include "itemids.h"
+#include "item_id.h"
 #include "resource/resource.h"
 
 
 /* Constructor: a stack of a single unit.
  * Java: ResourceItem(Resource resource) */
 PUBLIC void resourceitem_create_2(Item* this, Resource* resource) {
-    this->id = RESOURCE;
+    this->id = ITEM_RESOURCE;
     this->add.resource.resource = resource;
     this->add.resource.count = 1;
 }
@@ -26,7 +26,7 @@ PUBLIC void resourceitem_create_2(Item* this, Resource* resource) {
 /* Constructor: a stack with an explicit initial count.
  * Java: ResourceItem(Resource resource, int count) */
 PUBLIC void resourceitem_create_3(Item* this, Resource* resource, int count) {
-    this->id = RESOURCE;
+    this->id = ITEM_RESOURCE;
     this->add.resource.resource = resource;
     this->add.resource.count = count;
 }
@@ -58,7 +58,7 @@ PUBLIC void resourceitem_render_icon(Item* this, Screen* screen, int x, int y) {
  */
 PUBLIC void resourceitem_render_inventory(Item* this, Screen* screen, int x, int y) {
     screen->render(screen, x, y, this->add.resource.resource->sprite, this->add.resource.resource->color, 0);
-    font_draw(this->add.resource.resource->name, strlen(this->add.resource.resource->name), screen, x + 32, y, get_color4(-1, 555, 555, 555));
+    font_draw(this->add.resource.resource->name, strlen(this->add.resource.resource->name), screen, x + 32, y, color_get4(-1, 555, 555, 555));
 
     int cc = this->add.resource.count;
 
@@ -71,8 +71,8 @@ PUBLIC void resourceitem_render_inventory(Item* this, Screen* screen, int x, int
      */
     char num[16] = {0};
 
-    sprintf(num, "%d", cc);
-    font_draw(num, 3, screen, x + 8, y, get_color4(-1, 444, 444, 444));
+    string_format(num, "%d", cc);
+    font_draw(num, 3, screen, x + 8, y, color_get4(-1, 444, 444, 444));
 }
 
 
@@ -88,7 +88,7 @@ PUBLIC String resourceitem_get_name(Item* this) {
  * Delegates to the resource's tile interaction and consumes one unit from
  * the stack when it succeeds.
  */
-PUBLIC boolean resourceitem_interact_on(Item* this, TileID tile, Level* level, int xt, int yt, Player* player, int attackDir) {
+PUBLIC boolean resourceitem_interact_on(Item* this, TileId tile, Level* level, int xt, int yt, Player* player, int attackDir) {
     if (resource_interact_on(this->add.resource.resource, tile, level, xt, yt, player, attackDir)) {
         --this->add.resource.count;
 

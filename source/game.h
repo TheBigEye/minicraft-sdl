@@ -3,14 +3,14 @@
  *          (Java: com.mojang.ld22.Game): window geometry, the player, run
  *          state and the level-change plumbing shared by every screen.
  */
-#ifndef GAME_H
-#define GAME_H 1
+#ifndef GAME_H_
+#define GAME_H_ 1
 
 #include "utils/javalang.h"
 
 #include "entity/player.h"
 #include "level/level.h"
-#include "gfx/spritesheet.h"
+#include "gfx/sprite_sheet.h"
 #include "screen/menu.h"
 
 #define HEIGHT 192  /* Internal screen height in pixels. */
@@ -31,7 +31,7 @@ extern int game_pendingLevelChange;
  * Set once "Start game" is chosen. C-only: the port keeps an empty world
  * ticking behind the title menu, and this says whether there is one.
  */
-extern boolean isingame;
+extern boolean game_isInGame;
 
 /* Main framebuffer the world and the HUD draw into.
  * Java: `private Screen screen` */
@@ -58,7 +58,7 @@ PUBLIC Level* game_levels_get(int index);
  * Two overloads, dispatched on the argument type by _Generic (see the
  * "Overloading" note in javalang.h for why the branches hold the function name):
  *
- *   game_set_menu(mid_TITLE);      by id, the form used all over the port
+ *   game_set_menu(MENU_TITLE);      by id, the form used all over the port
  *   game_set_menu(&titlemenu);     by object, as Java passes a reference;
  *                                  Menu is the first member of every
  *                                  screen, so any of them works
@@ -67,11 +67,11 @@ PUBLIC Level* game_levels_get(int index);
  * Either way the screen's init() hook runs, which is what setMenu() does in
  * Java.
  */
-PUBLIC void game_set_menu_id(menu_id menu);
+PUBLIC void game_set_menu_id(MenuId menu);
 PUBLIC void game_set_menu_obj(void* menu);
 
 /*
- * The selection carries an `int` branch as well as the `menu_id` one, so
+ * The selection carries an `int` branch as well as the `MenuId` one, so
  * that a plain integer still lands on game_set_menu_id(), the way Java
  * would accept any expression of the enum's underlying type.
  *
@@ -88,15 +88,15 @@ PUBLIC void game_set_menu_obj(void* menu);
  * It defines __INTELLISENSE__, so real builds keep the int association
  * exactly as before, and IntelliSense sees a selection with no duplicate
  * types and stays quiet. Call sites are unaffected either way: every one
- * of them passes a menu_id constant, a menu object or null.
+ * of them passes a MenuId constant, a menu object or null.
  */
 #ifdef __INTELLISENSE__
     #define game_set_menu(m)  _Generic((m),         \
-            menu_id: game_set_menu_id,              \
+            MenuId: game_set_menu_id,              \
             default: game_set_menu_obj)(m)
 #else
     #define game_set_menu(m)  _Generic((m),         \
-            menu_id: game_set_menu_id,              \
+            MenuId: game_set_menu_id,              \
             int:     game_set_menu_id,              \
             default: game_set_menu_obj)(m)
 #endif /* __INTELLISENSE__ */
@@ -115,4 +115,4 @@ PUBLIC boolean game_debug_jump_level(int dir);
 #endif
 
 
-#endif /* GAME_H */
+#endif /* GAME_H_ */

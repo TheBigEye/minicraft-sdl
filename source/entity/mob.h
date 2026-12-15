@@ -13,13 +13,13 @@
  * the Mob methods that no subclass overrides go here: move(), heal() and
  * findStartPos().
  */
-#ifndef MOB_H
-#define MOB_H 1
+#ifndef ENTITY_MOB_H_
+#define ENTITY_MOB_H_ 1
 
 #include "entity.h"
 
 #include "../utils/javalang.h"
-#include "../level/tile/tileids.h"
+#include "../level/tile/tile_id.h"
 
 struct Level;
 
@@ -74,34 +74,34 @@ PUBLIC void mob_create(Mob* this);
 /* --- Mob's implementations (Java: the body of the Mob class) --- */
 
 /* Per-tick update: lava damage, death check, hurt cooldown. */
-PUBLIC void mob_tick(Mob* this);
+PUBLIC OVERRIDE void mob_tick(Mob* this);
 
 /* Removes the mob from the level. Java: Mob.die() */
-PUBLIC void mob_die(Mob* this);
+PUBLIC OVERRIDE void mob_die(Mob* this);
 
 /* Movement with knockback, swim pacing and facing update. */
-PUBLIC boolean mob_move(Mob* this, int xa, int ya);
+PUBLIC OVERRIDE boolean mob_move(Mob* this, int xa, int ya);
 
 /* True while standing in water or lava. Java: Mob.isSwimming() */
-PUBLIC boolean mob_is_swimming(Mob* this);
+PUBLIC OVERRIDE boolean mob_is_swimming(Mob* this);
 
 /* A mob blocks the entities that report isBlockableBy(mob). */
-PUBLIC boolean mob_blocks(Mob* this, Entity* entity);
+PUBLIC OVERRIDE boolean mob_blocks(Mob* this, Entity* entity);
 
 /* Restores health, capped at maxHealth, with a green number popup. */
-PUBLIC void mob_heal(Mob* this, int heal);
+PUBLIC OVERRIDE void mob_heal(Mob* this, int heal);
 
 /* Applies damage: red number popup, knockback and hurt cooldown. */
-PUBLIC void mob_do_hurt(Mob* this, int damage, int attackDir);
+PUBLIC OVERRIDE void mob_do_hurt(Mob* this, int damage, int attackDir);
 
 /* Picks a random spawn tile far from the player and from other mobs. */
-PUBLIC boolean mob_find_start_pos(Mob* this, struct Level* level);
+PUBLIC OVERRIDE boolean mob_find_start_pos(Mob* this, struct Level* level);
 
 /*
  * Damage coming from a tile, lava or a cactus: it forwards to do_hurt.
  * Java: Mob.hurt(Tile tile, int x, int y, int damage)
  */
-PUBLIC void mob_hurt_tile(Mob* this, TileID tile, int x, int y, int damage);
+PUBLIC OVERRIDE void mob_hurt_tile(Mob* this, TileId tile, int x, int y, int damage);
 
 /*
  * Damage coming from another mob: it forwards to the virtual do_hurt.
@@ -110,6 +110,6 @@ PUBLIC void mob_hurt_tile(Mob* this, TileID tile, int x, int y, int damage);
  * Java overloads hurt() on its arguments, so the port keeps one name per
  * signature: this one and mob_hurt_tile above. See javalang.h.
  */
-PUBLIC void mob_hurt(Mob* this, Mob* by, int damage, int attackDir);
+PUBLIC OVERRIDE void mob_hurt(Mob* this, Mob* by, int damage, int attackDir);
 
-#endif /* MOB_H */
+#endif /* ENTITY_MOB_H_ */

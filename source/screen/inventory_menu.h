@@ -3,8 +3,8 @@
  *                    (Java: com.mojang.ld22.screen.InventoryMenu): browse
  *                    and equip the carried items.
  */
-#ifndef INVENTORY_MENU_H
-#define INVENTORY_MENU_H 1
+#ifndef SCREEN_INVENTORY_MENU_H_
+#define SCREEN_INVENTORY_MENU_H_ 1
 
 #include "../utils/javalang.h"
 #include "menu.h"
@@ -25,12 +25,12 @@ extern InventoryMenu inventorymenu;
 PUBLIC void inventorymenu_create(InventoryMenu* this);
 
 /* Java: InventoryMenu.tick() */
-PUBLIC void inventorymenu_tick(Menu* this);
+PUBLIC OVERRIDE void inventorymenu_tick(Menu* this);
 
 /* Java: InventoryMenu.init() */
 PUBLIC void inventorymenu_init(Menu* this);
 
 /* Java: InventoryMenu.render(Screen) */
-PUBLIC void inventorymenu_render(Menu* this, Screen* screen);
+PUBLIC OVERRIDE void inventorymenu_render(Menu* this, Screen* screen);
 
-#endif /* INVENTORY_MENU_H */
+#endif /* SCREEN_INVENTORY_MENU_H_ */

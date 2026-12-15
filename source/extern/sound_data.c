@@ -6216,11 +6216,11 @@ static const int16_t snd_test_samples[4856] = {
 };
 
 const SoundData sound_data_table[SOUND_COUNT] = {
-	[SND_BOSSDEATH] = { snd_bossdeath_samples, 46540u, 44100u },
-	[SND_CRAFT] = { snd_craft_samples, 4744u, 44100u },
-	[SND_MONSTERHURT] = { snd_monsterhurt_samples, 2358u, 44100u },
-	[SND_PICKUP] = { snd_pickup_samples, 1373u, 44100u },
-	[SND_PLAYERDEATH] = { snd_death_samples, 36619u, 44100u },
-	[SND_PLAYERHURT] = { snd_playerhurt_samples, 2391u, 44100u },
-	[SND_TEST] = { snd_test_samples, 4856u, 44100u },
+	[SOUND_BOSSDEATH] = { snd_bossdeath_samples, 46540u, 44100u },
+	[SOUND_CRAFT] = { snd_craft_samples, 4744u, 44100u },
+	[SOUND_MONSTERHURT] = { snd_monsterhurt_samples, 2358u, 44100u },
+	[SOUND_PICKUP] = { snd_pickup_samples, 1373u, 44100u },
+	[SOUND_PLAYERDEATH] = { snd_death_samples, 36619u, 44100u },
+	[SOUND_PLAYERHURT] = { snd_playerhurt_samples, 2391u, 44100u },
+	[SOUND_TEST] = { snd_test_samples, 4856u, 44100u },
 };

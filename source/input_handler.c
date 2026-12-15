@@ -1,31 +1,31 @@
 /*
- * inputhandler.c - Translates SDL key events into the six game actions
+ * input_handler.c - Translates SDL key events into the six game actions
  *                  (Java: com.mojang.ld22.InputHandler).
  *
  * The keymap keeps the original's quirks (the "6" key for moving right, for
  * instance) and offers several aliases per action, as the Java original did
  * for arrows and letters.
  */
-#include "inputhandler.h"
+#include "input_handler.h"
 
 #include "log.h"
 
 
-Key up;
-Key down;
-Key left;
-Key right;
-Key attack;
-Key menu;
+Key input_up;
+Key input_down;
+Key input_left;
+Key input_right;
+Key input_attack;
+Key input_menu;
 
-/* The physical split the 3D mode reads; see inputhandler.h. */
-Key turn_left;
-Key turn_right;
-Key walk_forward;
-Key walk_back;
+/* The physical split the 3D mode reads; see input_handler.h. */
+Key input_turnLeft;
+Key input_turnRight;
+Key input_walkForward;
+Key input_walkBack;
 
-/* -DGODMODE level-jump modifier; see inputhandler.h. */
-Key shift_key;
+/* -DGODMODE level-jump modifier; see input_handler.h. */
+Key input_shiftKey;
 
 /*
  * Which of the two meanings the movement keys have.
@@ -40,7 +40,7 @@ Key shift_key;
  * see the intents they care about.
  */
 PRIVATE boolean firstPerson = false;
-Key toggle_key;
+Key input_toggleKey;
 
 /*
  * Whether a menu is up, in which case the movement keys mean "move the
@@ -154,17 +154,17 @@ PUBLIC void input_set_first_person(boolean on) {
 
 
 PUBLIC void input_tick(void) {
-    key_tick(&up);
-    key_tick(&down);
-    key_tick(&left);
-    key_tick(&right);
-    key_tick(&attack);
-    key_tick(&menu);
-    key_tick(&turn_left);
-    key_tick(&turn_right);
-    key_tick(&walk_forward);
-    key_tick(&walk_back);
-    key_tick(&toggle_key);
+    key_tick(&input_up);
+    key_tick(&input_down);
+    key_tick(&input_left);
+    key_tick(&input_right);
+    key_tick(&input_attack);
+    key_tick(&input_menu);
+    key_tick(&input_turnLeft);
+    key_tick(&input_turnRight);
+    key_tick(&input_walkForward);
+    key_tick(&input_walkBack);
+    key_tick(&input_toggleKey);
 }
 
 
@@ -187,17 +187,17 @@ PRIVATE void key_release(Key* this) {
  * unfocused tick (some drivers can still queue key events without focus).
  */
 PUBLIC void input_release_all(void) {
-    key_release(&up);
-    key_release(&turn_left);
-    key_release(&turn_right);
-    key_release(&walk_forward);
-    key_release(&walk_back);
-    key_release(&toggle_key);
-    key_release(&down);
-    key_release(&left);
-    key_release(&right);
-    key_release(&attack);
-    key_release(&menu);
+    key_release(&input_up);
+    key_release(&input_turnLeft);
+    key_release(&input_turnRight);
+    key_release(&input_walkForward);
+    key_release(&input_walkBack);
+    key_release(&input_toggleKey);
+    key_release(&input_down);
+    key_release(&input_left);
+    key_release(&input_right);
+    key_release(&input_attack);
+    key_release(&input_menu);
 }
 
 
@@ -231,19 +231,19 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
          * its own walk when W was held.
          */
         case SDLK_UP:
-            if (usingWalkKeys()) key_toggle(&walk_forward, pressed);
-            else key_toggle(&up, pressed);
+            if (usingWalkKeys()) key_toggle(&input_walkForward, pressed);
+            else key_toggle(&input_up, pressed);
             break;
         case SDLK_DOWN:
-            if (usingWalkKeys()) key_toggle(&walk_back, pressed);
-            else key_toggle(&down, pressed);
+            if (usingWalkKeys()) key_toggle(&input_walkBack, pressed);
+            else key_toggle(&input_down, pressed);
             break;
         case SDLK_LEFT:
-            key_toggle(usingWalkKeys() ? &turn_left : &left, pressed);
+            key_toggle(usingWalkKeys() ? &input_turnLeft : &input_left, pressed);
             break;
         case SDLK_6:
         case SDLK_RIGHT:
-            key_toggle(usingWalkKeys() ? &turn_right : &right, pressed);
+            key_toggle(usingWalkKeys() ? &input_turnRight : &input_right, pressed);
             break;
         /*
          * A and D. In two dimensions these walk sideways, which is what the
@@ -256,14 +256,14 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
 #else
         case SDLK_a:
 #endif
-            key_toggle(usingWalkKeys() ? &turn_left : &left, pressed);
+            key_toggle(usingWalkKeys() ? &input_turnLeft : &input_left, pressed);
             break;
 #ifdef USE_SDL3
         case SDLK_D:
 #else
         case SDLK_d:
 #endif
-            key_toggle(usingWalkKeys() ? &turn_right : &right, pressed);
+            key_toggle(usingWalkKeys() ? &input_turnRight : &input_right, pressed);
             break;
         /*
          * W and S. The vertical arrows already walk, so these are the same
@@ -274,23 +274,23 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
 #else
         case SDLK_w:
 #endif
-            if (usingWalkKeys()) key_toggle(&walk_forward, pressed);
-            else key_toggle(&up, pressed);
+            if (usingWalkKeys()) key_toggle(&input_walkForward, pressed);
+            else key_toggle(&input_up, pressed);
             break;
 #ifdef USE_SDL3
         case SDLK_S:
 #else
         case SDLK_s:
 #endif
-            if (usingWalkKeys()) key_toggle(&walk_back, pressed);
-            else key_toggle(&down, pressed);
+            if (usingWalkKeys()) key_toggle(&input_walkBack, pressed);
+            else key_toggle(&input_down, pressed);
             break;
         case SDLK_F7:
-            key_toggle(&toggle_key, pressed);
+            key_toggle(&input_toggleKey, pressed);
             break;
         case SDLK_LSHIFT:
         case SDLK_RSHIFT:
-            key_toggle(&shift_key, pressed);
+            key_toggle(&input_shiftKey, pressed);
             break;
         case SDLK_TAB:
         case SDLK_LALT:
@@ -301,7 +301,7 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
 #else
         case SDLK_x:
 #endif
-            key_toggle(&menu, pressed);
+            key_toggle(&input_menu, pressed);
             break;
         case SDLK_SPACE:
         case SDLK_LCTRL:
@@ -311,7 +311,7 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
 #else
         case SDLK_c:
 #endif
-            key_toggle(&attack, pressed);
+            key_toggle(&input_attack, pressed);
             break;
         default:
             break;

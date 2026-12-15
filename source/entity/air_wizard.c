@@ -1,11 +1,11 @@
 /*
- * airwizard.c - The Air Wizard boss (Java: com.mojang.ld22.entity.AirWizard).
+ * air_wizard.c - The Air Wizard boss (Java: com.mojang.ld22.entity.AirWizard).
  *
  * The game's final challenge: it wanders the sky island and fires spark
  * projectiles at the player in attack cycles. Killing it ends the game
  * with a win.
  */
-#include "airwizard.h"
+#include "air_wizard.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -30,7 +30,7 @@ PUBLIC void airwizard_create(AirWizard* this) {
     this->mob.entity.die        = (entity_die_fn) airwizard_die;
     this->mob.entity.do_hurt    = (entity_do_hurt_fn) airwizard_do_hurt;
 
-    this->mob.entity.type = AIRWIZARD;
+    this->mob.entity.type = ENTITY_AIRWIZARD;
     this->mob.entity.x = this->mob.entity.random.next_int(&this->mob.entity.random, 64 * 16);
     this->mob.entity.y = this->mob.entity.random.next_int(&this->mob.entity.random, 64 * 16);
     this->mob.health = this->mob.maxHealth = 2000;
@@ -48,7 +48,7 @@ PUBLIC void airwizard_create(AirWizard* this) {
  * cycles that spawn sparks aimed around the player; the shape of the
  * cycle depends on the current attackType.
  */
-PUBLIC void airwizard_tick(AirWizard* this) {
+PUBLIC OVERRIDE void airwizard_tick(AirWizard* this) {
     mob_tick(&this->mob);   /* Java: super.tick() */
 
     if (this->attackDelay > 0) {
@@ -147,7 +147,7 @@ PUBLIC void airwizard_tick(AirWizard* this) {
 
 
 /* A hit always starts an attack cycle. */
-PUBLIC void airwizard_do_hurt(AirWizard* this, int damage, int attackDir) {
+PUBLIC OVERRIDE void airwizard_do_hurt(AirWizard* this, int damage, int attackDir) {
     mob_do_hurt(&this->mob, damage, attackDir);   /* Java: super.doHurt() */
 
     if (this->attackDelay == 0 && this->attackTime == 0) {
@@ -157,7 +157,7 @@ PUBLIC void airwizard_do_hurt(AirWizard* this, int damage, int attackDir) {
 
 
 /* Draws the wizard sprite with its walk animation and facing. */
-PUBLIC void airwizard_render(AirWizard* this, Screen* screen) {
+PUBLIC OVERRIDE void airwizard_render(AirWizard* this, Screen* screen) {
     int xt = 8;
     int yt = 14;
 
@@ -178,25 +178,25 @@ PUBLIC void airwizard_render(AirWizard* this, Screen* screen) {
     int xo = this->mob.entity.x - 8;
     int yo = this->mob.entity.y - 11;
 
-    int col1 = get_color4(-1, 100, 500, 555);
-    int col2 = get_color4(-1, 100, 500, 532);
+    int col1 = color_get4(-1, 100, 500, 555);
+    int col2 = color_get4(-1, 100, 500, 532);
 
     /* It flashes red as it gets closer to dying. */
     if (this->mob.health < 200) {
         if (this->mob.tickTime / 3 % 2 == 0) {
-            col1 = get_color4(-1, 500, 100, 555);
-            col2 = get_color4(-1, 500, 100, 532);
+            col1 = color_get4(-1, 500, 100, 555);
+            col2 = color_get4(-1, 500, 100, 532);
         }
     } else if (this->mob.health < 1000) {
         if (this->mob.tickTime / 5 % 4 == 0) {
-            col1 = get_color4(-1, 500, 100, 555);
-            col2 = get_color4(-1, 500, 100, 532);
+            col1 = color_get4(-1, 500, 100, 555);
+            col2 = color_get4(-1, 500, 100, 532);
         }
     }
 
     if (this->mob.hurtTime > 0) {
-        col1 = get_color4(-1, 555, 555, 555);
-        col2 = get_color4(-1, 555, 555, 555);
+        col1 = color_get4(-1, 555, 555, 555);
+        col2 = color_get4(-1, 555, 555, 555);
     }
 
     screen->render(screen, xo + 8 * flip1, yo + 0, xt + yt * 32, col1, flip1);
@@ -207,8 +207,8 @@ PUBLIC void airwizard_render(AirWizard* this, Screen* screen) {
 
 
 /* Hurts the player on contact, for 3 damage. */
-PUBLIC void airwizard_touched_by(AirWizard* this, Entity* entity) {
-    if (entity->type == PLAYER) {
+PUBLIC OVERRIDE void airwizard_touched_by(AirWizard* this, Entity* entity) {
+    if (instanceof(entity, ENTITY_PLAYER)) {
         entity->hurt(entity, &this->mob, 3, this->mob.dir);
     }
 }
@@ -218,7 +218,7 @@ PUBLIC void airwizard_touched_by(AirWizard* this, Entity* entity) {
  * Boss death (Java: AirWizard.die): it awards 1000 score, starts the win
  * sequence through player_game_won() and plays bossdeath.
  */
-PUBLIC void airwizard_die(AirWizard* this) {
+PUBLIC OVERRIDE void airwizard_die(AirWizard* this) {
     mob_die(&this->mob);   /* Java: super.die() */
 
     if (game_player->mob.entity.level == this->mob.entity.level) {
@@ -227,5 +227,5 @@ PUBLIC void airwizard_die(AirWizard* this) {
     }
 
     /* Sound.bossdeath.play() */
-    sound_play(SND_BOSSDEATH);
+    sound_play(SOUND_BOSSDEATH);
 }

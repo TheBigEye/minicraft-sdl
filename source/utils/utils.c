@@ -5,7 +5,7 @@
 
 #include <sys/time.h>
 
-#include "../sdlcompat.h"
+#include "../sdl_compat.h"
 
 #if defined(USE_SDL1) && defined(_WIN32)
 #include <windows.h>
@@ -101,7 +101,7 @@ PRIVATE unsigned long long monotonic_time_us(void) {
 
 
 /* In-place ASCII upper-casing of the first `size` bytes of `str`. */
-PUBLIC void str_to_upper(char* str, int size) {
+PUBLIC void utils_str_to_upper(char* str, int size) {
     for (int i = 0; i < size; ++i) {
         char c = str[i];
 
@@ -118,7 +118,7 @@ PUBLIC void str_to_upper(char* str, int size) {
  * can no longer underflow `now - lastTime` in the main loop, and the clamp
  * also absorbs small cross-CPU timer jitters on older firmware.
  */
-PUBLIC unsigned long long int get_time_us(void) {
+PUBLIC unsigned long long int utils_get_time_us(void) {
     unsigned long long mono = monotonic_time_us();
 
     if (!clock_initialized) {
@@ -157,10 +157,10 @@ PUBLIC unsigned long long int get_time_us(void) {
  * It reads the variable once. Unset - the normal case, and the only case a
  * player ever sees - the wall clock is used exactly as before.
  */
-PUBLIC unsigned long long int get_time_ms(void) {
-    static boolean checked = false;
-    static boolean fixed = false;
-    static unsigned long long int fixedValue = 0;
+PUBLIC unsigned long long int utils_get_time_ms(void) {
+    STATIC boolean checked = false;
+    STATIC boolean fixed = false;
+    STATIC unsigned long long int fixedValue = 0;
 
     if (!checked) {
         const char* env = getenv("MINICRAFT_SEED");
@@ -175,11 +175,11 @@ PUBLIC unsigned long long int get_time_ms(void) {
 
     if (fixed) return fixedValue;
 
-    return get_time_us() / 1000;
+    return utils_get_time_us() / 1000;
 }
 
 
 /* Absolute value of a double, for code that would rather avoid math.h. */
-PUBLIC double dabs(double d) {
+PUBLIC double utils_dabs(double d) {
     return d < 0 ? -d : d;
 }

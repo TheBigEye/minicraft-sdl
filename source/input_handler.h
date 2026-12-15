@@ -1,17 +1,17 @@
 /*
- * inputhandler.h - Keyboard state for the six game actions
+ * input_handler.h - Keyboard state for the six game actions
  *                  (Java: com.mojang.ld22.InputHandler).
  *
  * Every Key counts the presses since the last game tick, and the game code
  * "absorbs" them one by one, so that a single tap is noticed exactly once
  * even if it happens between ticks.
  */
-#ifndef INPUTHANDLER_H_
-#define INPUTHANDLER_H_ 1
+#ifndef INPUT_HANDLER_H_
+#define INPUT_HANDLER_H_ 1
 
 #include "utils/javalang.h"
 
-#include "sdlcompat.h"
+#include "sdl_compat.h"
 
 typedef struct Key Key;
 
@@ -27,7 +27,7 @@ struct Key {
 
 /* The six tracked actions: movement, attacking and opening menus.
  * Java: `public Key up, down, left, right, attack, menu` */
-extern Key up, down, left, right, attack, menu;
+extern Key input_up, input_down, input_left, input_right, input_attack, input_menu;
 
 /*
  * The same keys, split by what the finger physically pressed, for the 3D
@@ -40,14 +40,14 @@ extern Key up, down, left, right, attack, menu;
  * so the physical presses are kept apart here, while `left` and `right`
  * keep mirroring both halves and no 2D behaviour changes.
  */
-extern Key turn_left, turn_right, walk_forward, walk_back;
+extern Key input_turnLeft, input_turnRight, input_walkForward, input_walkBack;
 
 /*
  * F7, the first-person view's toggle. It is fed from the event loop like
  * every other key so that the renderer never has to ask SDL anything
  * directly - the three SDL generations disagree about how.
  */
-extern Key toggle_key;
+extern Key input_toggleKey;
 
 /*
  * -DGODMODE: left/right Shift, held down as a modifier for the level-jump
@@ -57,7 +57,7 @@ extern Key toggle_key;
  * Only the debug builds look at it; in a normal build it is registered and
  * never read.
  */
-extern Key shift_key;
+extern Key input_shiftKey;
 
 /* Registers a press (true) or a release (false); counts the press for this
  * tick. Java: Key.toggle(boolean pressed) */
@@ -105,4 +105,4 @@ PUBLIC boolean input_menu_open(void);
  */
 PUBLIC void input_release_all(void);
 
-#endif /* INPUTHANDLER_H_ */
+#endif /* INPUT_HANDLER_H_ */

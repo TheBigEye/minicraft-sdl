@@ -15,9 +15,9 @@
  *     screen->clear(screen, color);
  */
 #ifndef GFX_SCREEN_H_
-#define GFX_SCREEN_H_
+#define GFX_SCREEN_H_ 1
 
-#include "spritesheet.h"
+#include "sprite_sheet.h"
 #include "../utils/javalang.h"
 
 /* Mirror flags accepted by the `bits` argument of render(). */
@@ -25,10 +25,10 @@
 #define BIT_MIRROR_Y 0x02
 
 /*
- * The 4x4 Bayer threshold matrix used to dither darkness. In Java this was
+ * The 4x4 Bayer threshold matrix used to screen_dither darkness. In Java this was
  * a static field of Screen.
  */
-extern const int dither[16];
+extern const int screen_dither[16];
 
 typedef struct Screen Screen;
 
@@ -64,7 +64,7 @@ struct Screen {
     int w;
     int h;
     /* Palette indices, w*h bytes. */
-    unsigned char* pixels;
+    byte* pixels;
     /* Cached w*h, so the loops do not recompute it. */
     int pixelsSize;
     /* The spritesheet render() blits from. */

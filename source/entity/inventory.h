@@ -3,11 +3,11 @@
  *               and the chests
  *               (Java: com.mojang.ld22.entity.Inventory).
  */
-#ifndef INVENTORY_H
-#define INVENTORY_H 1
+#ifndef ENTITY_INVENTORY_H_
+#define ENTITY_INVENTORY_H_ 1
 
 #include "../utils/javalang.h"
-#include "../utils/arraylist.h"
+#include "../utils/array_list.h"
 #include "../item/resource/resource.h"
 
 struct Item;
@@ -62,4 +62,4 @@ PUBLIC int inventory_count(Inventory* this, struct Item* item);
 /* C-only: releases every stored item and then the list storage. */
 PUBLIC void inventory_free(Inventory* this);
 
-#endif /* INVENTORY_H */
+#endif /* ENTITY_INVENTORY_H_ */

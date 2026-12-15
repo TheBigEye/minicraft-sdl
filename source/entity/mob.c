@@ -14,10 +14,10 @@
 #include "../game.h"
 #include "../gfx/color.h"
 #include "../level/tile/tile.h"
-#include "../level/tile/tileids.h"
+#include "../level/tile/tile_id.h"
 #include "../sound/sound.h"
 #include "entity.h"
-#include "particle/textparticle.h"
+#include "particle/text_particle.h"
 
 
 /*
@@ -58,10 +58,10 @@ PUBLIC void mob_create(Mob* this) {
 /* Class-tag test for the four Mob subclasses (Java: instanceof Mob). */
 PUBLIC boolean entity_is_mob(Entity* entity) {
     switch (entity->type) {
-        case SLIME:
-        case ZOMBIE:
-        case AIRWIZARD:
-        case PLAYER:
+        case ENTITY_SLIME:
+        case ENTITY_ZOMBIE:
+        case ENTITY_AIRWIZARD:
+        case ENTITY_PLAYER:
             return true;
         default:
             return false;
@@ -75,7 +75,7 @@ PUBLIC boolean entity_is_mob(Entity* entity) {
  * within 80 pixels, spawns a red damage number, subtracts health and
  * queues knockback opposite to the attack direction.
  */
-PUBLIC void mob_do_hurt(Mob* this, int damage, int attackDir) {
+PUBLIC OVERRIDE void mob_do_hurt(Mob* this, int damage, int attackDir) {
     if (this->hurtTime > 0) return;
 
     /* Java: `if (level.player != null)`. Here the mob is already in a
@@ -87,7 +87,7 @@ PUBLIC void mob_do_hurt(Mob* this, int damage, int attackDir) {
         int yd = game_player->mob.entity.y - this->entity.y;
 
         if (xd * xd + yd * yd < 80 * 80) {
-            sound_play(SND_MONSTERHURT);
+            sound_play(SOUND_MONSTERHURT);
         }
     }
 
@@ -95,7 +95,7 @@ PUBLIC void mob_do_hurt(Mob* this, int damage, int attackDir) {
     String text = new_array(char, 16);
 
     sprintf(text, "%d", damage);
-    textparticle_create(text_particle, text, this->entity.x, this->entity.y, get_color4(-1, 500, 500, 500));
+    textparticle_create(text_particle, text, this->entity.x, this->entity.y, color_get4(-1, 500, 500, 500));
     this->entity.level->add(this->entity.level, &text_particle->entity);
 
     this->health -= damage;
@@ -113,7 +113,7 @@ PUBLIC void mob_do_hurt(Mob* this, int damage, int attackDir) {
  * do_hurt, so Player's override, with its invulnerability frames and
  * death, applies.
  * Java: Mob.hurt(Mob mob, int damage, int attackDir) */
-PUBLIC void mob_hurt(Mob* this, Mob* by, int damage, int attackDir) {
+PUBLIC OVERRIDE void mob_hurt(Mob* this, Mob* by, int damage, int attackDir) {
     (void) by;
 
     /* Java: doHurt() is virtual, Player overrides it. */
@@ -126,7 +126,7 @@ PUBLIC void mob_hurt(Mob* this, Mob* by, int damage, int attackDir) {
  * attack direction is the opposite of the mob's facing, as in Java.
  * Java: Mob.hurt(Tile tile, int x, int y, int damage)
  */
-PUBLIC void mob_hurt_tile(Mob* this, TileID tile, int x, int y, int damage) {
+PUBLIC OVERRIDE void mob_hurt_tile(Mob* this, TileId tile, int x, int y, int damage) {
     (void) tile;
     (void) x;
     (void) y;
@@ -139,7 +139,7 @@ PUBLIC void mob_hurt_tile(Mob* this, TileID tile, int x, int y, int damage) {
 
 /* Collision query: whether `entity` stops this mob's movement. The
  * decision is delegated to the other entity, mirroring Java. */
-PUBLIC boolean mob_blocks(Mob* this, Entity* entity) {
+PUBLIC OVERRIDE boolean mob_blocks(Mob* this, Entity* entity) {
     /* Java: Mob.blocks(e) { return e.isBlockableBy(this); } */
     return entity->is_blockable_by(entity, this);
 }
@@ -152,7 +152,7 @@ PUBLIC boolean mob_blocks(Mob* this, Entity* entity) {
  * tile itself to let this mob pass. Returns success; whoever spawns
  * retries until it succeeds.
  */
-PUBLIC boolean mob_find_start_pos(Mob* this, Level* level) {
+PUBLIC OVERRIDE boolean mob_find_start_pos(Mob* this, Level* level) {
     Random* random = &this->entity.random;
 
     int x = random->next_int(random, level->w);
@@ -211,7 +211,7 @@ PUBLIC boolean mob_find_start_pos(Mob* this, Level* level) {
 
 /* Base death: it only removes the entity; Player and AirWizard override
  * it to drop loot, play sounds or end the game. */
-PUBLIC void mob_die(Mob* this) {
+PUBLIC OVERRIDE void mob_die(Mob* this) {
     entity_remove(&this->entity);
 }
 
@@ -221,12 +221,12 @@ PUBLIC void mob_die(Mob* this) {
  * mob hurts it, zero or less health triggers the virtual die(), and the
  * hurt invulnerability cooldown decays.
  */
-PUBLIC void mob_tick(Mob* this) {
+PUBLIC OVERRIDE void mob_tick(Mob* this) {
     ++this->tickTime;
 
     Tile* under = this->entity.level->get_tile(this->entity.level, this->entity.x >> 4, this->entity.y >> 4);
 
-    if (under == tiles[LAVA]) {
+    if (under == tile_tiles[TILE_LAVA]) {
         mob_hurt(this, this, 4, this->dir ^ 1);
     }
 
@@ -242,16 +242,16 @@ PUBLIC void mob_tick(Mob* this) {
 
 
 /* Swimming test: the tile under the mob's centre is water or lava. */
-PUBLIC boolean mob_is_swimming(Mob* this) {
+PUBLIC OVERRIDE boolean mob_is_swimming(Mob* this) {
     Tile* tile = this->entity.level->get_tile(this->entity.level, this->entity.x >> 4, this->entity.y >> 4);
 
-    return tile == tiles[WATER] || tile == tiles[LAVA];
+    return tile == tile_tiles[TILE_WATER] || tile == tile_tiles[TILE_LAVA];
 }
 
 
 /* Heals the mob, though not while recently hurt, shows a green number
  * popup and clamps health at maxHealth, as Java's Mob.heal(). */
-PUBLIC void mob_heal(Mob* this, int heal) {
+PUBLIC OVERRIDE void mob_heal(Mob* this, int heal) {
     if (this->hurtTime > 0) {
         return;
     }
@@ -262,7 +262,7 @@ PUBLIC void mob_heal(Mob* this, int heal) {
 
     TextParticle* text_particle = new(TextParticle);
 
-    textparticle_create(text_particle, text, this->entity.x, this->entity.y, get_color4(-1, 50, 50, 50));
+    textparticle_create(text_particle, text, this->entity.x, this->entity.y, color_get4(-1, 50, 50, 50));
     this->entity.level->add(this->entity.level, &text_particle->entity);
 
     this->health += heal;
@@ -280,7 +280,7 @@ PUBLIC void mob_heal(Mob* this, int heal) {
  * the animation counter update from the requested velocity before the
  * collision work is delegated to entity_move().
  */
-PUBLIC boolean mob_move(Mob* this, int xa, int ya) {
+PUBLIC OVERRIDE boolean mob_move(Mob* this, int xa, int ya) {
     if (this->entity.is_swimming(&this->entity)) {
         if (this->swimTimer++ % 2 == 0) {
             return true;

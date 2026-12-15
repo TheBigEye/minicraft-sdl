@@ -1,9 +1,9 @@
 /*
- * textparticle.h - The floating text effect: damage numbers, pickup
+ * text_particle.h - The floating text effect: damage numbers, pickup
  *                  labels (Java: com.mojang.ld22.entity.particle.TextParticle).
  */
-#ifndef TEXTPARTICLE_H
-#define TEXTPARTICLE_H 1
+#ifndef ENTITY_PARTICLE_TEXT_PARTICLE_H_
+#define ENTITY_PARTICLE_TEXT_PARTICLE_H_ 1
 
 #include "../entity.h"
 
@@ -38,12 +38,12 @@ struct TextParticle {
 PUBLIC void textparticle_create(TextParticle* this, String message, int x, int y, int col);
 
 /* Advances the ballistic motion: gravity plus the ground bounce. */
-PUBLIC void textparticle_tick(TextParticle* this);
+PUBLIC OVERRIDE void textparticle_tick(TextParticle* this);
 
 /* Draws the text centred, with a black shadow one pixel behind. */
-PUBLIC void textparticle_render(TextParticle* this, Screen* screen);
+PUBLIC OVERRIDE void textparticle_render(TextParticle* this, Screen* screen);
 
 /* Frees the message string when the particle owns it. C-only. */
-PUBLIC void textparticle_free(TextParticle* this);
+PUBLIC OVERRIDE void textparticle_free(TextParticle* this);
 
-#endif /* TEXTPARTICLE_H */
+#endif /* ENTITY_PARTICLE_TEXT_PARTICLE_H_ */

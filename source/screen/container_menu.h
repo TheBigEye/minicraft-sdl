@@ -3,8 +3,8 @@
  *                    (Java: com.mojang.ld22.screen.ContainerMenu): the
  *                    two-pane chest transfer screen.
  */
-#ifndef CONTAINER_MENU_H
-#define CONTAINER_MENU_H 1
+#ifndef SCREEN_CONTAINER_MENU_H_
+#define SCREEN_CONTAINER_MENU_H_ 1
 
 #include "../entity/inventory.h"
 #include "../utils/javalang.h"
@@ -32,20 +32,20 @@ extern ContainerMenu containermenu;
  * The port sets it just before opening the menu, together with the title,
  * which is the constructor's job in Java.
  */
-extern Inventory* contmenu_container;
+extern Inventory* containermenu_container;
 /* Window caption. Java: `private String title` */
-extern char contmenu_title[64];
+extern char containermenu_title[64];
 
 /* Constructor: installs the ContainerMenu methods. Java: new ContainerMenu() */
 PUBLIC void containermenu_create(ContainerMenu* this);
 
 /* Java: ContainerMenu.tick() */
-PUBLIC void containermenu_tick(Menu* this);
+PUBLIC OVERRIDE void containermenu_tick(Menu* this);
 
 /* Java: ContainerMenu.init() */
 PUBLIC void containermenu_init(Menu* this);
 
 /* Java: ContainerMenu.render(Screen) */
-PUBLIC void containermenu_render(Menu* this, Screen* screen);
+PUBLIC OVERRIDE void containermenu_render(Menu* this, Screen* screen);
 
-#endif /* CONTAINER_MENU_H */
+#endif /* SCREEN_CONTAINER_MENU_H_ */

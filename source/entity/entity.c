@@ -12,7 +12,7 @@
 
 #include "../item/item.h"
 #include "../level/tile/tile.h"
-#include "../level/tile/tileids.h"
+#include "../level/tile/tile_id.h"
 #include "../log.h"
 
 
@@ -45,10 +45,10 @@ PUBLIC void entity_create(Entity* this) {
     this->tileX = this->tileY = -1;
     this->removed = false;
     this->level = null;
-    this->type = NONE;
+    this->type = ENTITY_NONE;
 
     random_create(&this->random);
-    this->random.set_seed(&this->random, get_time_ms());
+    this->random.set_seed(&this->random, utils_get_time_ms());
 }
 
 
@@ -133,7 +133,7 @@ PUBLIC void entity_hurt(Entity* this, Mob* source, int dmg, int attackDir) {
 
 
 /* Base hurt_tile(): immune to tile damage, mining or hoeing, by default. */
-PUBLIC void entity_hurt_tile(Entity* this, TileID tile, int x, int y, int dmg) {
+PUBLIC void entity_hurt_tile(Entity* this, TileId tile, int x, int y, int dmg) {
     /* public void hurt(Tile tile, int x, int y, int dmg) {} */
     (void) this;
     (void) tile;
@@ -279,7 +279,7 @@ PUBLIC boolean entity_move2(Entity* this, int xa, int ya) {
     /*
      * Hard world edge, checked before the tiles.
      *
-     * level_get_tile() answers ROCK out of bounds, which blocks a normal
+     * level_get_tile() answers TILE_ROCK out of bounds, which blocks a normal
      * player but not a debug one: -DGODMODE makes rock passable, and then
      * nothing stops the player from walking off the map into the void. The
      * boundary is a rule of the world, not a property of a tile, so it is

@@ -1,5 +1,5 @@
 /*
- * sdlcompat.h - The one place that knows how SDL 1.2, SDL2 and SDL3 differ.
+ * sdl_compat.h - The one place that knows how SDL 1.2, SDL2 and SDL3 differ.
  *
  * The port builds against any of the three; the Makefile picks SDL3 by
  * default and walks down to SDL2 and then to SDL1 when a newer one is not
@@ -13,8 +13,8 @@
  * differently. Keeping them here means game.c and sound.c stay readable
  * instead of turning into a thicket of nested #ifdefs.
  */
-#ifndef SDLCONFIG_H_
-#define SDLCONFIG_H_ 1
+#ifndef SDL_COMPAT_H_
+#define SDL_COMPAT_H_ 1
 
 #if defined(USE_SDL3)
     #include <SDL3/SDL.h>
@@ -219,4 +219,4 @@
  */
 #define SDL_SET_HINT(name, value) do { (void) SDL_SetHint((name), (value)); } while (0)
 
-#endif /* SDLCONFIG_H_ */
+#endif /* SDL_COMPAT_H_ */

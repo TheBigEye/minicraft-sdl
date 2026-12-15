@@ -13,12 +13,12 @@
 #include "../../entity/entity.h"
 
 /* Constructor */
-PUBLIC void holetile_init(Tile* this, TileID id);
+PUBLIC void holetile_init(Tile* this, TileId id);
 
 /* Java: HoleTile.render(Screen, Level, int, int) */
-PUBLIC void holetile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void holetile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: HoleTile.mayPass(Level, int, int, Entity) */
-PUBLIC boolean holetile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
+PUBLIC OVERRIDE boolean holetile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
 
 #endif /* LEVEL_TILE_HOLE_TILE_H_ */

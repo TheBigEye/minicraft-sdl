@@ -1,9 +1,9 @@
 /*
- * itementity.h - A dropped item lying in the world, waiting to be picked
+ * item_entity.h - A dropped item lying in the world, waiting to be picked
  *                up by a player (Java: com.mojang.ld22.entity.ItemEntity).
  */
-#ifndef ITEMENTITY_H
-#define ITEMENTITY_H 1
+#ifndef ENTITY_ITEM_ENTITY_H_
+#define ENTITY_ITEM_ENTITY_H_ 1
 
 #include "entity.h"
 
@@ -41,18 +41,18 @@ struct ItemEntity {
 PUBLIC void itementity_create(ItemEntity* this, Item item, int x, int y);
 
 /* Java: ItemEntity.render(Screen) */
-PUBLIC void itementity_render(ItemEntity* this, Screen* screen);
+PUBLIC OVERRIDE void itementity_render(ItemEntity* this, Screen* screen);
 
 /* Java: ItemEntity.tick() */
-PUBLIC void itementity_tick(ItemEntity* this);
+PUBLIC OVERRIDE void itementity_tick(ItemEntity* this);
 
 /* Java: ItemEntity.touchedBy(Entity) */
-PUBLIC void itementity_touched_by(ItemEntity* this, Entity* entity);
+PUBLIC OVERRIDE void itementity_touched_by(ItemEntity* this, Entity* entity);
 
 /* Java: ItemEntity.take(Player) */
 PUBLIC void itementity_take(ItemEntity* this, Player* player);
 
 /* Java: ItemEntity.isBlockableBy(Mob mob) { return false; } */
-PUBLIC boolean itementity_is_blockable_by(ItemEntity* this, struct Mob* mob);
+PUBLIC OVERRIDE boolean itementity_is_blockable_by(ItemEntity* this, struct Mob* mob);
 
-#endif /* ITEMENTITY_H */
+#endif /* ENTITY_ITEM_ENTITY_H_ */

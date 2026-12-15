@@ -10,7 +10,7 @@
 #include "../game.h"
 #include "../gfx/color.h"
 #include "../gfx/font.h"
-#include "../inputhandler.h"
+#include "../input_handler.h"
 #include "../utils/javalang.h"
 #include "../log.h"
 #include "../sound/sound.h"
@@ -61,7 +61,7 @@ PUBLIC void titlemenu_init(Menu* this) {
  * Draws the logo band, the three options (highlighted pair on the
  * selection) and the controls hint.
  */
-PUBLIC void titlemenu_render(Menu* this, Screen* screen) {
+PUBLIC OVERRIDE void titlemenu_render(Menu* this, Screen* screen) {
     TitleMenu* title = (TitleMenu*) this;
 
     screen->clear(screen, 0);
@@ -71,7 +71,7 @@ PUBLIC void titlemenu_render(Menu* this, Screen* screen) {
     int yo = 24;
     int xo = (screen->w - w * 8) / 2;
 
-    int titleColor = get_color4(0, 10, 131, 551);
+    int titleColor = color_get4(0, 10, 131, 551);
 
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
@@ -81,10 +81,10 @@ PUBLIC void titlemenu_render(Menu* this, Screen* screen) {
 
     for (int i = 0; i < 3; ++i) {
         char* option = titlemenu_options[i];
-        int col = get_color4(0, 222, 222, 222);
+        int col = color_get4(0, 222, 222, 222);
 
         if (i == title->selected) {
-            col = get_color4(0, 555, 555, 555);
+            col = color_get4(0, 555, 555, 555);
             option = s_titlemenu_options[i];
         }
 
@@ -93,7 +93,7 @@ PUBLIC void titlemenu_render(Menu* this, Screen* screen) {
         font_draw(option, optionLength, screen, (screen->w - optionLength * 8) / 2, (8 + i) * 8, col);
     }
 
-    font_draw(small_help_msg, strlen(small_help_msg), screen, 0, screen->h - 8, get_color4(0, 111, 111, 111));
+    font_draw(small_help_msg, strlen(small_help_msg), screen, 0, screen->h - 8, color_get4(0, 111, 111, 111));
 
     LOG_TRACE("title menu render");
 }
@@ -106,20 +106,20 @@ PUBLIC void titlemenu_render(Menu* this, Screen* screen) {
  * the instructions and about menus, remembering this one as the parent to
  * return to.
  */
-PUBLIC void titlemenu_tick(Menu* this) {
+PUBLIC OVERRIDE void titlemenu_tick(Menu* this) {
     TitleMenu* title = (TitleMenu*) this;
 
-    if (up.clicked) --title->selected;
-    if (down.clicked) ++title->selected;
+    if (input_up.clicked) --title->selected;
+    if (input_down.clicked) ++title->selected;
 
     if (title->selected < 0) title->selected = 0;
     /* TODO: dynamic size maybe? */
     if (title->selected > 2) title->selected = 2;
 
-    if (attack.clicked || menu.clicked) {
+    if (input_attack.clicked || input_menu.clicked) {
         if (title->selected == 0) {
-            sound_play(SND_TEST);   /* Java: Sound.test.play() */
-            isingame = 1;
+            sound_play(SOUND_TEST);   /* Java: Sound.test.play() */
+            game_isInGame = 1;
             game_reset();
             game_set_menu(null);
         }

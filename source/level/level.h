@@ -11,7 +11,7 @@
  * The methods mirror Level.java, so the code reads the same:
  *
  *     Tile* t = level->get_tile(level, x, y);         // level.getTile(x, y)
- *     level->set_tile(level, x, y, tiles[DIRT], 0);    // level.setTile(x, y, Tile.dirt, 0)
+ *     level->set_tile(level, x, y, tile_tiles[TILE_DIRT], 0);    // level.setTile(x, y, Tile.dirt, 0)
  *     level->add(level, entity);                       // level.add(entity)
  */
 #ifndef LEVEL_LEVEL_H_
@@ -19,8 +19,8 @@
 
 #include "../entity/entity.h"
 #include "../gfx/screen.h"
-#include "../utils/arraylist.h"
-#include "../utils/javarandom.h"
+#include "../utils/array_list.h"
+#include "../utils/java_random.h"
 #include "tile/tile.h"
 #include "../utils/javalang.h"
 
@@ -33,7 +33,7 @@ typedef void          (*level_render_light_fn)     (Level* this, Screen* screen,
 typedef void          (*level_sort_and_render_fn)  (Level* this, Screen* screen, ArrayList* list);
 typedef Tile*         (*level_get_tile_fn)         (Level* this, int x, int y);
 typedef void          (*level_set_tile_fn)         (Level* this, int x, int y, Tile* t, int dataVal);
-typedef unsigned char (*level_get_data_fn)         (Level* this, int x, int y);
+typedef byte (*level_get_data_fn)         (Level* this, int x, int y);
 typedef void          (*level_set_data_fn)         (Level* this, int x, int y, int val);
 typedef void          (*level_add_fn)              (Level* this, Entity* entity);
 typedef void          (*level_remove_fn)           (Level* this, Entity* e);
@@ -87,9 +87,9 @@ struct Level {
     /* Size in tiles. Java: public int w, h */
     int w, h;
     /* Grid of tile ids, w*h bytes. Java: public byte[] tiles */
-    unsigned char* tiles;
+    byte* tiles;
     /* Grid of per-tile data. Java: public byte[] data */
-    unsigned char* data;
+    byte* data;
     /* One entity bucket per tile. Java: public List<Entity>[] entitiesInTiles */
     ArrayList* entitiesInTiles;
     /* Palette index of grass here. Java: public int grassColor = 141 */
@@ -126,7 +126,7 @@ PUBLIC void          level_render_light(Level* this, Screen* screen, int xScroll
 PUBLIC void          level_sort_and_render(Level* this, Screen* screen, ArrayList* list);
 PUBLIC Tile*         level_get_tile(Level* this, int x, int y);
 PUBLIC void          level_set_tile(Level* this, int x, int y, Tile* t, int dataVal);
-PUBLIC unsigned char level_get_data(Level* this, int x, int y);
+PUBLIC byte level_get_data(Level* this, int x, int y);
 PUBLIC void          level_set_data(Level* this, int x, int y, int val);
 PUBLIC void          level_add(Level* this, Entity* entity);
 PUBLIC void          level_remove(Level* this, Entity* e);

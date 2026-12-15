@@ -1,5 +1,5 @@
 /*
- * tex3d_art.c - Minicraft-native tile texture cache and procedural sky.
+ * texture3d.c - Minicraft-native tile texture cache and procedural sky.
  *
  * C-only: walls, floors, banks and vegetation are rasterised through a
  * 16x16 Screen using Minicraft's own Tile.render() methods, so every
@@ -45,7 +45,7 @@
 #define TEX3D_RGB(r, g, b) ((uint32_t) (((r) << 16) | ((g) << 8) | (b)))
 
 uint32_t tex3d_pal_rgb[256];
-unsigned char tex3d_crack_tex[3][TEX3D_TEX_PIXELS];
+byte tex3d_crack_tex[3][TEX3D_TEX_PIXELS];
 
 typedef struct Tex3dTexSlot {
     uint32_t rgb[TEX3D_TEX_PIXELS];
@@ -222,7 +222,7 @@ PRIVATE void build_cracks(void) {
 
                 if (x < 1 || x > 14 || y < 1 || y > 14) break;
 
-                tex3d_crack_tex[stage][x + y * TEX3D_TEX_SIZE] = (unsigned char) (110 + stage * 40);
+                tex3d_crack_tex[stage][x + y * TEX3D_TEX_SIZE] = (byte) (110 + stage * 40);
             }
         }
     }
@@ -315,11 +315,11 @@ PRIVATE Tex3dTexSlot* next_work_slot(void) {
 
 /*
  * Converts the 16x16 palette scratch into RGB. Pixels left at 255 (only
- * cloud edges against INFINITE_FALL, or cutout vegetation) take `fallback`.
+ * cloud edges against TILE_INFINITE_FALL, or cutout vegetation) take `fallback`.
  */
 PRIVATE void flush_scratch(uint32_t* out, uint32_t fallback) {
     for (int i = 0; i < TEX3D_TEX_PIXELS; ++i) {
-        unsigned char p = tileScr.pixels[i];
+        byte p = tileScr.pixels[i];
 
         out[i] = p == 255 ? fallback : tex3d_pal_rgb[p];
     }
@@ -342,9 +342,9 @@ PRIVATE void render_tile_scratch(Tile* t, Level* level, int tx, int tz) {
 }
 
 
-PRIVATE boolean is_solid_wall_id(TileID id) {
-    return id == ROCK || id == HARD_ROCK
-        || id == IRON_ORE || id == GOLD_ORE || id == GEM_ORE;
+PRIVATE boolean is_solid_wall_id(TileId id) {
+    return id == TILE_ROCK || id == TILE_HARD_ROCK
+        || id == TILE_IRON_ORE || id == TILE_GOLD_ORE || id == TILE_GEM_ORE;
 }
 
 
@@ -361,10 +361,10 @@ PRIVATE Tile* wall_shim_get_tile(Level* this, int x, int y) {
     int dy = y - wallCtx.cz;
 
     if (dx == 0 && dy == 0) return wallCtx.mat;
-    if (dy < 0) return wallCtx.openTop ? tiles[DIRT] : wallCtx.mat;
-    if (dy > 0) return wallCtx.openBottom ? tiles[DIRT] : wallCtx.mat;
-    if (dx < 0) return wallCtx.capL ? tiles[DIRT] : wallCtx.mat;
-    return wallCtx.capR ? tiles[DIRT] : wallCtx.mat;
+    if (dy < 0) return wallCtx.openTop ? tile_tiles[TILE_DIRT] : wallCtx.mat;
+    if (dy > 0) return wallCtx.openBottom ? tile_tiles[TILE_DIRT] : wallCtx.mat;
+    if (dx < 0) return wallCtx.capL ? tile_tiles[TILE_DIRT] : wallCtx.mat;
+    return wallCtx.capR ? tile_tiles[TILE_DIRT] : wallCtx.mat;
 }
 
 
@@ -373,7 +373,7 @@ PRIVATE Tile* wall_shim_get_tile(Level* this, int x, int y) {
  *
  * The texture builders hand the tile's own renderer a Level and let it ask
  * for its neighbours. tile->render() goes through get_tile(), and that one
- * answers ROCK outside the map - which is what the game logic wants, but not
+ * answers TILE_ROCK outside the map - which is what the game logic wants, but not
  * what the camera sees. Handing the liquid renderer this shim instead lets
  * the open sea past the edge see more open sea, so it is drawn as calm water
  * and not as a shoreline.
@@ -389,19 +389,19 @@ PRIVATE Tile* vis_shim_get_tile(Level* this, int x, int y) {
 
 
 /* Ground tile drawn underneath vegetation in 3D (plants are cutout sprites). */
-PRIVATE TileID ground_under(Level* level, TileID id) {
+PRIVATE TileId ground_under(Level* level, TileId id) {
     switch (id) {
-        case TREE:
-        case FLOWER:
-        case TREE_SAPLING:
-            return GRASS;
-        case CACTUS:
-        case CACTUS_SAPLING:
-            return SAND;
-        case CLOUD_CACTUS:
-            return CLOUD;
-        case WHEAT:
-            return FARMLAND;
+        case TILE_TREE:
+        case TILE_FLOWER:
+        case TILE_TREE_SAPLING:
+            return TILE_GRASS;
+        case TILE_CACTUS:
+        case TILE_CACTUS_SAPLING:
+            return TILE_SAND;
+        case TILE_CLOUD_CACTUS:
+            return TILE_CLOUD;
+        case TILE_WHEAT:
+            return TILE_FARMLAND;
         /*
          * Ores are billboards now, so the tile under one is not the ore: it
          * is whatever the ore is growing out of. Leaving it as `default` made
@@ -415,21 +415,21 @@ PRIVATE TileID ground_under(Level* level, TileID id) {
          * what goes underneath: dirt near the surface, rock deeper, which is
          * the same rule the rest of the cave floor follows.
          */
-        case IRON_ORE:
-        case GOLD_ORE:
-        case GEM_ORE:
+        case TILE_IRON_ORE:
+        case TILE_GOLD_ORE:
+        case TILE_GEM_ORE:
             /*
              * A vein is a sprite standing on the ground, so the tile under it
-             * is the ground of the place it is in - and that ground is DIRT,
+             * is the ground of the place it is in - and that ground is TILE_DIRT,
              * not rock. In Minicraft the cave floor is dirt tinted by
              * level->dirtColor (222 underground, 322 on the surface); rock is
-             * the wall material. Returning ROCK here painted a pale stone
+             * the wall material. Returning TILE_ROCK here painted a pale stone
              * square under every vein, which is exactly the mismatched patch
-             * this has to avoid. DIRT picks up the level's own dirt colour,
+             * this has to avoid. TILE_DIRT picks up the level's own dirt colour,
              * so the patch disappears.
              */
             (void) level;
-            return DIRT;
+            return TILE_DIRT;
         default:
             (void) level;
             return id;
@@ -446,7 +446,7 @@ PUBLIC size_t tex3d_work_bytes(void) {
  * The uncached builder: exactly what this function used to be, called only on
  * a cache miss now.
  */
-PRIVATE const uint32_t* build_floor_texture(Level* level, int tx, int tz, TileID id) {
+PRIVATE const uint32_t* build_floor_texture(Level* level, int tx, int tz, TileId id) {
     if (!scrReady) return fallbackTex;
 
     /*
@@ -458,23 +458,23 @@ PRIVATE const uint32_t* build_floor_texture(Level* level, int tx, int tz, TileID
      * renderer walks its neighbours itself (see vis_shim_get_tile below for
      * the one thing that must be adjusted about that).
      */
-    TileID fid = ground_under(level, id);
+    TileId fid = ground_under(level, id);
 
     Tex3dTexSlot* slot = next_work_slot();
 
     if (is_solid_wall_id(fid)) {
         /* Floor hidden inside/under a solid block: seamless interior rock. */
         Level shim = *level;
-        TileID base = fid == HARD_ROCK ? HARD_ROCK : ROCK;
+        TileId base = fid == TILE_HARD_ROCK ? TILE_HARD_ROCK : TILE_ROCK;
 
         wallCtx.cx = tx;
         wallCtx.cz = tz;
-        wallCtx.mat = tiles[base];
+        wallCtx.mat = tile_tiles[base];
         wallCtx.capL = wallCtx.capR = false;
         wallCtx.openTop = wallCtx.openBottom = false;
         shim.get_tile = wall_shim_get_tile;
         render_tile_scratch(wallCtx.mat, &shim, tx, tz);
-    } else if (fid == WATER || fid == LAVA) {
+    } else if (fid == TILE_WATER || fid == TILE_LAVA) {
         /*
          * Liquids look at their neighbours to decide where the froth is, so
          * they are the one family that must see the visual world: past the
@@ -483,12 +483,12 @@ PRIVATE const uint32_t* build_floor_texture(Level* level, int tx, int tz, TileID
         visLevel = *level;
         visLevel.get_tile = vis_shim_get_tile;
         visSrc = level;
-        render_tile_scratch(tiles[fid], &visLevel, tx, tz);
+        render_tile_scratch(tile_tiles[fid], &visLevel, tx, tz);
     } else {
-        render_tile_scratch(tiles[fid], level, tx, tz);
+        render_tile_scratch(tile_tiles[fid], level, tx, tz);
     }
 
-    /* Sky-void blue shows through cloud edges against INFINITE_FALL. */
+    /* Sky-void blue shows through cloud edges against TILE_INFINITE_FALL. */
     flush_scratch(slot->rgb, TEX3D_RGB(16, 22, 44));
     return slot->rgb;
 }
@@ -514,8 +514,8 @@ PRIVATE const uint32_t* build_floor_texture(Level* level, int tx, int tz, TileID
  * cache hit at all: a field of grass is one texture, however many tiles it
  * covers.
  */
-PRIVATE uint32_t floor_texture_key(Level* level, int tx, int tz, TileID id) {
-    TileID fid = ground_under(level, id);
+PRIVATE uint32_t floor_texture_key(Level* level, int tx, int tz, TileId id) {
+    TileId fid = ground_under(level, id);
     uint32_t h = tex3d_mix(2166136261u, (uint32_t) (uintptr_t) level);
     h = tex3d_mix(h, (uint32_t) fid);
     h = tex3d_mix(h, (uint32_t) level->depth);
@@ -537,8 +537,8 @@ PRIVATE uint32_t floor_texture_key(Level* level, int tx, int tz, TileID id) {
      * of magnitude cheaper than the 256-pixel rebuild this replaces.
      */
     {
-        static const int ndx[4] = {0, 0, -1, 1};
-        static const int ndz[4] = {-1, 1, 0, 0};
+        STATIC const int ndx[4] = {0, 0, -1, 1};
+        STATIC const int ndz[4] = {-1, 1, 0, 0};
         uint32_t sig = 0;
         int shift = 0;
 
@@ -549,7 +549,7 @@ PRIVATE uint32_t floor_texture_key(Level* level, int tx, int tz, TileID id) {
          * The builder renders liquids against vis_shim_get_tile, whose
          * out-of-bounds answer is "open sea" - that is what lets the ocean
          * past the map edge draw as calm water instead of a shoreline. The
-         * physical get_tile answers ROCK out there. Keying on the physical
+         * physical get_tile answers TILE_ROCK out there. Keying on the physical
          * answer and building from the visual one meant two ocean tiles at
          * the rim hashed alike while their builders disagreed, and the frame
          * came out with a lattice of wrong texels along the horizon.
@@ -598,8 +598,8 @@ PRIVATE uint32_t floor_texture_key(Level* level, int tx, int tz, TileID id) {
      * The coordinates go in the key, and the wave pattern comes back
      * identical to the uncached renderer.
      */
-    if (fid == WATER || fid == LAVA) {
-        h = tex3d_mix(h, (uint32_t) tile_tick_count);
+    if (fid == TILE_WATER || fid == TILE_LAVA) {
+        h = tex3d_mix(h, (uint32_t) tile_tickCount);
         h = tex3d_mix(h, (uint32_t) tx);
         h = tex3d_mix(h, (uint32_t) tz);
     }
@@ -621,21 +621,12 @@ PRIVATE uint32_t floor_texture_key(Level* level, int tx, int tz, TileID id) {
  * Tile.render() it replaces at a few hundred. It is still a large win, and
  * unlike the pointer dance it is correct without an argument.
  */
-static inline void tex3d_copy_out(uint32_t* dst, const uint32_t* src) {
+PRIVATE inline void tex3d_copy_out(uint32_t* dst, const uint32_t* src) {
     memcpy(dst, src, TEX3D_TEX_PIXELS * sizeof(uint32_t));
 }
 
 
-unsigned long prof_nondeterministic = 0;
-
-unsigned long prof_badhit = 0;
-PUBLIC void tex3d_debug_dump(int tx,int tz,int id,uint32_t*out,int useCache){
-    Level* lv=game_levels_get(3);
-    if(!useCache){ const uint32_t* r=build_floor_texture(lv,tx,tz,id); memcpy(out,r,1024); }
-    else { const uint32_t* r=tex3d_floor_texture(lv,tx,tz,(TileID)id); memcpy(out,r,1024); }
-}
-
-PUBLIC const uint32_t* tex3d_floor_texture(Level* level, int tx, int tz, TileID id) {
+PUBLIC const uint32_t* tex3d_floor_texture(Level* level, int tx, int tz, TileId id) {
     if (!scrReady) return fallbackTex;
 
     uint32_t key = floor_texture_key(level, tx, tz, id);
@@ -654,7 +645,7 @@ PUBLIC const uint32_t* tex3d_floor_texture(Level* level, int tx, int tz, TileID 
 }
 
 
-PUBLIC const uint32_t* tex3d_wall_texture(Level* level, int tx, int tz, TileID id, int openDir) {
+PUBLIC const uint32_t* tex3d_wall_texture(Level* level, int tx, int tz, TileId id, int openDir) {
     if (!scrReady) return fallbackTex;
 
     /* Step from this block to the left and right ends of the visible face,
@@ -673,14 +664,14 @@ PUBLIC const uint32_t* tex3d_wall_texture(Level* level, int tx, int tz, TileID i
 
     Tex3dTexSlot* slot = next_work_slot();
 
-    TileID base = id == HARD_ROCK ? HARD_ROCK : ROCK;
+    TileId base = id == TILE_HARD_ROCK ? TILE_HARD_ROCK : TILE_ROCK;
     Level shim = *level;
     uint32_t edgeRgb[TEX3D_TEX_PIXELS];
 
     shim.get_tile = wall_shim_get_tile;
     wallCtx.cx = tx;
     wallCtx.cz = tz;
-    wallCtx.mat = tiles[base];
+    wallCtx.mat = tile_tiles[base];
 
     /* 1) Seamless Minicraft rock interior (sprites 0..3, shades 444/333)
      *    across the whole vertical face. */
@@ -711,8 +702,8 @@ PUBLIC const uint32_t* tex3d_wall_texture(Level* level, int tx, int tz, TileID i
     }
 
     /* 3) Overlay Minicraft's own ore nuggets (shade 0 transparent). */
-    if (id == IRON_ORE || id == GOLD_ORE || id == GEM_ORE) {
-        Tile* ore = tiles[id];
+    if (id == TILE_IRON_ORE || id == TILE_GOLD_ORE || id == TILE_GEM_ORE) {
+        Tile* ore = tile_tiles[id];
         int col = (ore->add.ore.toDrop->color & (int) 0xffffff00) | 255;
         Screen* s = &tileScr;
 
@@ -725,7 +716,7 @@ PUBLIC const uint32_t* tex3d_wall_texture(Level* level, int tx, int tz, TileID i
         s->render(s, 8, 8, 18 + 2 * 32, col, 0);
 
         for (int i = 0; i < TEX3D_TEX_PIXELS; ++i) {
-            unsigned char p = s->pixels[i];
+            byte p = s->pixels[i];
 
             if (p != 255) slot->rgb[i] = tex3d_pal_rgb[p];
         }
@@ -735,16 +726,16 @@ PUBLIC const uint32_t* tex3d_wall_texture(Level* level, int tx, int tz, TileID i
 }
 
 
-PUBLIC const uint32_t* tex3d_interior_texture(Level* level, TileID id) {
+PUBLIC const uint32_t* tex3d_interior_texture(Level* level, TileId id) {
     if (!scrReady) return fallbackTex;
 
-    if (id != SAND && id != ROCK && id != HARD_ROCK && id != CLOUD) id = DIRT;
+    if (id != TILE_SAND && id != TILE_ROCK && id != TILE_HARD_ROCK && id != TILE_CLOUD) id = TILE_DIRT;
 
     Tex3dTexSlot* slot = next_work_slot();
 
     wallCtx.cx = 0;
     wallCtx.cz = 0;
-    wallCtx.mat = tiles[id];
+    wallCtx.mat = tile_tiles[id];
     wallCtx.capL = wallCtx.capR = false;
     wallCtx.openTop = wallCtx.openBottom = false;
 
@@ -757,21 +748,15 @@ PUBLIC const uint32_t* tex3d_interior_texture(Level* level, TileID id) {
 }
 
 
-PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, TileID id) {
+PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, TileId id) {
     if (!scrReady) return fallbackTex;
 
     unsigned int mask = 0;
 
-    if (id == TREE) {
-        static const int dx[8] = {0, 0, -1, 1, -1, 1, -1, 1};
-        static const int dz[8] = {-1, 1, 0, 0, -1, -1, 1, 1};
-
-        for (int i = 0; i < 8; ++i) {
-            if (tex3d_tile_id(level, tx + dx[i], tz + dz[i]) == TREE) mask |= 1u << i;
-        }
-    } else if (id == FLOWER) {
+    /* TILE_TREE needs no mask: a tree is always drawn as a lone tree, see below. */
+    if (id == TILE_FLOWER) {
         mask = (unsigned int) ((level->get_data(level, tx, tz) / 16) % 2);
-    } else if (id == WHEAT) {
+    } else if (id == TILE_WHEAT) {
         int icon = level->get_data(level, tx, tz) / 10;
         mask = (unsigned int) (icon > 5 ? 5 : icon);
     }
@@ -785,29 +770,32 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
     Screen* s = &tileScr;
 
     switch (id) {
-        case TREE: {
-            /* Exact treetile_render() sprites & colours, grass shade transparent. */
-            boolean u  = (mask & 1u) != 0;
-            boolean d  = (mask & 2u) != 0;
-            boolean l  = (mask & 4u) != 0;
-            boolean r  = (mask & 8u) != 0;
-            boolean ul = (mask & 16u) != 0;
-            boolean ur = (mask & 32u) != 0;
-            boolean dl = (mask & 64u) != 0;
-            boolean dr = (mask & 128u) != 0;
+        case TILE_TREE: {
+            /*
+             * Always the lone tree: the four quadrants treetile_render() picks
+             * when no neighbour is a tree.
+             *
+             * The flat game swaps in other quadrants where trees touch, so a
+             * clump reads as one dense forest with a tree in the middle of
+             * every group of four. That trick only works on a flat map, where
+             * the neighbouring tiles are drawn side by side in one picture.
+             * Here every tree is its own upright billboard, so the shared
+             * quadrants land in the wrong place: the "middle" tree shows up
+             * as a slab of foliage glued to the side of the next trunk.
+             * Each tree is therefore drawn complete, whatever grows around it.
+             */
+            int col = color_get4(10, 30, 151, -1);
+            int barkCol1 = color_get4(10, 30, 430, -1);
+            int barkCol2 = color_get4(10, 30, 320, -1);
 
-            int col = get_color4(10, 30, 151, -1);
-            int barkCol1 = get_color4(10, 30, 430, -1);
-            int barkCol2 = get_color4(10, 30, 320, -1);
-
-            s->render(s, 0, 0, (u && ul && l) ? 10 + 1 * 32 : 9 + 0 * 32, col, 0);
-            s->render(s, 8, 0, (u && ur && r) ? 10 + 2 * 32 : 10 + 0 * 32, (u && ur && r) ? barkCol2 : col, 0);
-            s->render(s, 0, 8, (d && dl && l) ? 10 + 2 * 32 : 9 + 1 * 32, (d && dl && l) ? barkCol2 : barkCol1, 0);
-            s->render(s, 8, 8, (d && dr && r) ? 10 + 1 * 32 : 10 + 3 * 32, (d && dr && r) ? col : barkCol2, 0);
+            s->render(s, 0, 0, 9 + 0 * 32, col, 0);
+            s->render(s, 8, 0, 10 + 0 * 32, col, 0);
+            s->render(s, 0, 8, 9 + 1 * 32, barkCol1, 0);
+            s->render(s, 8, 8, 10 + 3 * 32, barkCol2, 0);
             break;
         }
-        case CACTUS: {
-            int col = get_color4(20, 40, 50, -1);
+        case TILE_CACTUS: {
+            int col = color_get4(20, 40, 50, -1);
 
             s->render(s, 0, 0, 8 + 2 * 32, col, 0);
             s->render(s, 8, 0, 9 + 2 * 32, col, 0);
@@ -815,9 +803,9 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
             s->render(s, 8, 8, 9 + 3 * 32, col, 0);
             break;
         }
-        case CLOUD_CACTUS: {
+        case TILE_CLOUD_CACTUS: {
             /* Shares the ore sprite layout: shade 0 is the cloud background. */
-            int col = get_color4(-1, 111, 333, 555);
+            int col = color_get4(-1, 111, 333, 555);
 
             s->render(s, 0, 0, 17 + 1 * 32, col, 0);
             s->render(s, 8, 0, 18 + 1 * 32, col, 0);
@@ -838,21 +826,21 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
          * The rock under it comes from the same tile renderer the walls use,
          * so a vein looks like it is embedded in the stone it grew in.
          */
-        case IRON_ORE:
-        case GOLD_ORE:
-        case GEM_ORE: {
+        case TILE_IRON_ORE:
+        case TILE_GOLD_ORE:
+        case TILE_GEM_ORE: {
             /*
              * The same four 8x8 quadrants Minicraft's OreTile.render() draws,
              * but the flat game paints shade 0 as the dirt behind them and a
              * billboard cannot: whatever is behind the sprite has to show
              * through, or the vein becomes an opaque card hanging in the air.
              *
-             * So shade 0 is left transparent, exactly as CLOUD_CACTUS does.
+             * So shade 0 is left transparent, exactly as TILE_CLOUD_CACTUS does.
              * What is left is the metal: the nuggets, in the item's own
              * colour, floating in the world. Everything that used to be dirt
              * around them is now the world behind them.
              */
-            Tile* ore = tiles[id];
+            Tile* ore = tile_tiles[id];
             int col = (ore->add.ore.toDrop->color & (int) 0xffffff00) | 255;
 
             s->render(s, 0, 0, 17 + 1 * 32, col, 0);
@@ -863,28 +851,28 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
             flush_scratch(slot->rgb, TEX3D_TRANSPARENT);
             break;
         }
-        case TREE_SAPLING:
-        case CACTUS_SAPLING: {
-            int col = get_color4(10, 40, 50, -1);
+        case TILE_TREE_SAPLING:
+        case TILE_CACTUS_SAPLING: {
+            int col = color_get4(10, 40, 50, -1);
 
             s->render(s, 4, 4, 11 + 3 * 32, col, 0);
             break;
         }
-        case FLOWER: {
-            int col = get_color4(10, -1, 555, 440);
+        case TILE_FLOWER: {
+            int col = color_get4(10, -1, 555, 440);
             int ox = mask == 0 ? 0 : 8;
 
             s->render(s, ox, 0, 1 + 1 * 32, col, 0);
             s->render(s, 8 - ox, 8, 1 + 1 * 32, col, 0);
             break;
         }
-        case WHEAT: {
+        case TILE_WHEAT: {
             int dirt = level->dirtColor;
-            int col = get_color4(-1, -1, dirt, 50);
+            int col = color_get4(-1, -1, dirt, 50);
             int icon = (int) mask;
 
             if (icon >= 3) {
-                col = get_color4(-1, -1, 50 + icon * 100, 40 + (icon - 3) * 2 * 100);
+                col = color_get4(-1, -1, 50 + icon * 100, 40 + (icon - 3) * 2 * 100);
                 icon = 3;
             }
 
@@ -927,13 +915,15 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
 typedef struct CloudCell {
     int ix, iy;
     double n00, n10, n01, n11;
+    /* False until the slot has been filled; the array starts zeroed. */
+    boolean valid;
 } CloudCell;
 
 PRIVATE CloudCell cloudCells[CLOUD_CACHE_SLOTS];
-PRIVATE boolean cloudCellsValid = false;
 
 
 PRIVATE void cloudCell_fetch(int ix, int iy, CloudCell* out) {
+    out->valid = true;
     out->ix  = ix;
     out->iy  = iy;
     out->n00 = tex3d_hash2(ix, iy, 777u) / 255.0;
@@ -950,11 +940,12 @@ PRIVATE double cloud_noise(double x, double y) {
     double fy = y - iy;
     double sx = fx * fx * (3.0 - 2.0 * fx);
     double sy = fy * fy * (3.0 - 2.0 * fy);
-    unsigned int slot = (unsigned int) (ix * 73856093 ^ iy * 19349663) & (CLOUD_CACHE_SLOTS - 1);
+    /* Unsigned: the products overflow int, which is undefined behaviour. */
+    unsigned int slot = ((unsigned int) ix * 73856093u ^ (unsigned int) iy * 19349663u) & (CLOUD_CACHE_SLOTS - 1);
     CloudCell* c = &cloudCells[slot];
     double n00, n10, n01, n11;
 
-    if (cloudCellsValid && c->ix == ix && c->iy == iy) {
+    if (c->valid && c->ix == ix && c->iy == iy) {
         n00 = c->n00;
         n10 = c->n10;
         n01 = c->n01;
@@ -986,15 +977,6 @@ PUBLIC uint32_t tex3d_clear_sky_color(int depth, double elev) {
     return TEX3D_RGB((int) (168 - 98 * t),
                   (int) (198 - 62 * t),
                   (int) (232 - 12 * t));
-}
-
-
-/* Call once per frame, before the sky pass, to drop stale lattice rows. */
-PUBLIC void tex3d_sky_frame_begin(void) {
-    if (!cloudCellsValid) {
-        for (int i = 0; i < CLOUD_CACHE_SLOTS; ++i) cloudCells[i].ix = -999999;
-        cloudCellsValid = true;
-    }
 }
 
 

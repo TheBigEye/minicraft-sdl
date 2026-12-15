@@ -23,16 +23,16 @@
 #include "texture3d.h"
 #include "world3d.h"
 #include "../color.h"
-#include "../../entity/entityid.h"
+#include "../../entity/entity_id.h"
 #include "../../entity/furniture.h"
-#include "../../entity/itementity.h"
+#include "../../entity/item_entity.h"
 #include "../../entity/mob.h"
 #include "../../entity/player.h"
 #include "../../entity/slime.h"
 #include "../../entity/zombie.h"
 #include "../../extern/icons_data.h"
 #include "../../game.h"
-#include "../../inputhandler.h"
+#include "../../input_handler.h"
 #include "../../item/item.h"
 #include "../../level/level.h"
 #include "../../level/tile/tile.h"
@@ -41,9 +41,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-#define VIEW3D_PIXELS      (VIEW3D_W * VIEW3D_H)
 #define VIEW3D_NEAR        0.02
-#define VIEW3D_FAR         10000.0f
 #define VIEW3D_WALL_RADIUS 40
 #define VIEW3D_VIEW_DIST   30.0
 #define VIEW3D_SPR_RADIUS  16
@@ -70,8 +68,7 @@
  */
 #define VIEW3D_FOG_CLOSE    12.0
 /*
- * How far liquids and holes sit below the floor, in blocks. TODO.txt asks for
- * half a game pixel: a block is 16 pixels tall, so 0.5 px is 1/32 of a block.
+ * How far liquids and holes sit below the floor, in blocks: half a game pixel: a block is 16 pixels tall, so 0.5 px is 1/32 of a block.
  * The surface never lands at the same depth as the sand or dirt beside it,
  * which is what stops a shoreline from flickering.
  */
@@ -91,9 +88,9 @@
 
 
 typedef enum View3dRefKind {
-    REF_NONE,
-    REF_TILE,
-    REF_ENTITY
+    VIEW3D_REF_NONE,
+    VIEW3D_REF_TILE,
+    VIEW3D_REF_ENTITY
 } View3dRefKind;
 
 
@@ -217,36 +214,36 @@ PRIVATE uint32_t scale_color(uint32_t c, int num, int den) {
  * oretile_may_pass() still returns false, so a vein is exactly as solid to
  * walk into as it was. Only the drawing changed.
  */
-PRIVATE boolean is_solid_block_id(TileID id) {
-    return id == ROCK || id == HARD_ROCK;
+PRIVATE boolean is_solid_block_id(TileId id) {
+    return id == TILE_ROCK || id == TILE_HARD_ROCK;
 }
 
 
 /* Do we build wall faces for this tile? Same set as the columns above. */
-PRIVATE boolean is_wall_id(TileID id) {
-    return id == ROCK || id == HARD_ROCK;
+PRIVATE boolean is_wall_id(TileId id) {
+    return id == TILE_ROCK || id == TILE_HARD_ROCK;
 }
 
 
-PRIVATE boolean is_sunken_id(TileID id) {
-    return id == WATER || id == LAVA || id == HOLE || id == INFINITE_FALL;
+PRIVATE boolean is_sunken_id(TileId id) {
+    return id == TILE_WATER || id == TILE_LAVA || id == TILE_HOLE || id == TILE_INFINITE_FALL;
 }
 
 
-PRIVATE boolean is_ore_id(TileID id) {
-    return id == IRON_ORE || id == GOLD_ORE || id == GEM_ORE;
+PRIVATE boolean is_ore_id(TileId id) {
+    return id == TILE_IRON_ORE || id == TILE_GOLD_ORE || id == TILE_GEM_ORE;
 }
 
 
-PRIVATE boolean has_vegetation_id(TileID id) {
-    return id == TREE || id == CACTUS || id == CLOUD_CACTUS
-        || id == FLOWER || id == WHEAT
-        || id == TREE_SAPLING || id == CACTUS_SAPLING
+PRIVATE boolean has_vegetation_id(TileId id) {
+    return id == TILE_TREE || id == TILE_CACTUS || id == TILE_CLOUD_CACTUS
+        || id == TILE_FLOWER || id == TILE_WHEAT
+        || id == TILE_TREE_SAPLING || id == TILE_CACTUS_SAPLING
         || is_ore_id(id);
 }
 
 
-PRIVATE TileID tile_at(Level* level, int x, int z) {
+PRIVATE TileId tile_at(Level* level, int x, int z) {
     return level->get_tile(level, x, z)->id;
 }
 
@@ -256,7 +253,7 @@ PRIVATE TileID tile_at(Level* level, int x, int z) {
 
 /* 8x8 bare hand: Minicraft skin tones over the blue shirt cuff. */
 PRIVATE void build_fist(void) {
-    static const char* art[8] = {
+    STATIC const char* art[8] = {
         "..1111..",
         ".124421.",
         "12433421",
@@ -266,7 +263,7 @@ PRIVATE void build_fist(void) {
         ".156651.",
         "..1111.."
     };
-    static const uint32_t pal[7] = {
+    STATIC const uint32_t pal[7] = {
         0,
         VIEW3D_RGB(42, 22, 12),
         VIEW3D_RGB(178, 118, 76),
@@ -440,7 +437,7 @@ PRIVATE void view3d_reset_camera_impl(FirstPersonView* this, Player* player, boo
  *   - it called mob_move() itself while the game's own player_tick() moved
  *     the player too, because the mode also held the game's arrow keys down,
  *     so the player travelled at double speed in bursts;
- *   - it read walk_forward.down instead of the arrow key it was holding.
+ *   - it read input_walkForward.down instead of the arrow key it was holding.
  *
  * The fix is to let this function be the single authority. It owns the yaw,
  * it owns the sub-pixel carry, and it moves the player by calling mob_move()
@@ -463,8 +460,8 @@ PRIVATE void view3d_player_tick_impl(FirstPersonView* this, Player* player) {
      */
     double turn = 0.0;
 
-    if (turn_left.down) turn -= 1.0;
-    if (turn_right.down) turn += 1.0;
+    if (input_turnLeft.down) turn -= 1.0;
+    if (input_turnRight.down) turn += 1.0;
 
     v3.rota += turn * 0.030;
     v3.rota = clamp_double(v3.rota, -0.052, 0.052);
@@ -483,14 +480,14 @@ PRIVATE void view3d_player_tick_impl(FirstPersonView* this, Player* player) {
      * forward is where the camera looks, back is the other way. There is no
      * strafing, so the player always faces the way they are going.
      *
-     * The input is read from walk_forward/walk_back, the physical keys, and
+     * The input is read from input_walkForward/input_walkBack, the physical keys, and
      * not from the game's up/down: those are left alone so player_tick()
      * has nothing to walk with.
      */
     double fwd = 0.0;
 
-    if (walk_forward.down) fwd += 1.0;
-    if (walk_back.down) fwd -= 1.0;
+    if (input_walkForward.down) fwd += 1.0;
+    if (input_walkBack.down) fwd -= 1.0;
 
     /*
      * Turning while standing still still has to look alive, so the idle bob
@@ -593,12 +590,12 @@ PRIVATE void view3d_player_tick_impl(FirstPersonView* this, Player* player) {
 
 
 /* 0 = intact, 1..3 = mining crack stage from accumulated tile damage. */
-PRIVATE int wall_crack_stage(Level* level, TileID id, int x, int z) {
+PRIVATE int wall_crack_stage(Level* level, TileId id, int x, int z) {
     int hp;
 
     switch (id) {
-        case ROCK:      hp = 50; break;
-        case HARD_ROCK: hp = 200; break;
+        case TILE_ROCK:      hp = 50; break;
+        case TILE_HARD_ROCK: hp = 200; break;
         default:        hp = 12; break;
     }
 
@@ -640,7 +637,7 @@ PRIVATE void add_light(double x, double z, double radius, int r, int g, int b) {
 /*
  * Glow colour for a hostile mob, from the dominant colour of its own sprite.
  *
- * The palettes are the four `get_color4()` shades each renderer draws itself
+ * The palettes are the four `color_get4()` shades each renderer draws itself
  * with (see zombie_render / slime_render / airwizard_render), so the glow a
  * mob casts is literally made of the pixels you see on it: a level-1 zombie
  * glows a dark green, a level-3 one grey, the wizard a dull red. `hurtTime`
@@ -651,26 +648,26 @@ PRIVATE boolean hostile_mob_glow(Entity* e, int* outR, int* outG, int* outB) {
     int col = 0;
 
     switch (e->type) {
-        case ZOMBIE: {
+        case ENTITY_ZOMBIE: {
             int lvl = ((Zombie*) e)->lvl;
 
-            if (lvl == 2)      col = get_color4(-1, 100, 522, 050);
-            else if (lvl == 3) col = get_color4(-1, 111, 444, 050);
-            else if (lvl == 4) col = get_color4(-1, 000, 111, 020);
-            else               col = get_color4(-1, 10, 252, 050);
+            if (lvl == 2)      col = color_get4(-1, 100, 522, 050);
+            else if (lvl == 3) col = color_get4(-1, 111, 444, 050);
+            else if (lvl == 4) col = color_get4(-1, 000, 111, 020);
+            else               col = color_get4(-1, 10, 252, 050);
             break;
         }
-        case SLIME: {
+        case ENTITY_SLIME: {
             int lvl = ((Slime*) e)->lvl;
 
-            if (lvl == 2)      col = get_color4(-1, 100, 522, 555);
-            else if (lvl == 3) col = get_color4(-1, 111, 444, 555);
-            else if (lvl == 4) col = get_color4(-1, 000, 111, 224);
-            else               col = get_color4(-1, 10, 252, 555);
+            if (lvl == 2)      col = color_get4(-1, 100, 522, 555);
+            else if (lvl == 3) col = color_get4(-1, 111, 444, 555);
+            else if (lvl == 4) col = color_get4(-1, 000, 111, 224);
+            else               col = color_get4(-1, 10, 252, 555);
             break;
         }
-        case AIRWIZARD:
-            col = get_color4(-1, 100, 500, 555);   /* body */
+        case ENTITY_AIRWIZARD:
+            col = color_get4(-1, 100, 500, 555);   /* body */
             break;
         default:
             return false;
@@ -742,7 +739,7 @@ PRIVATE void collect_lights(Level* level, Player* player) {
         /* Held slightly ahead of the eyes, like POTC's hand torch. */
         double tx = v3.cam.x + v3.cam.sin * 0.35;
         double tz = v3.cam.z - v3.cam.cos * 0.35;
-        double flicker = 0.96 + 0.04 * sin((double) tile_tick_count * 0.45);
+        double flicker = 0.96 + 0.04 * sin((double) tile_tickCount * 0.45);
 
         add_light(tx, tz, torchR,
                   (int) (255.0 * flicker),
@@ -754,13 +751,13 @@ PRIVATE void collect_lights(Level* level, Player* player) {
     for (int i = 0; i < level->entities.size; ++i) {
         Entity* e = level->entities.elements[i];
 
-        if (e->removed || e->type == PLAYER) continue;
+        if (e->removed || instanceof(e, ENTITY_PLAYER)) continue;
 
         int lr = e->get_light_radius(e);
 
         if (lr > 0) {
             add_light(e->x / 16.0, e->y / 16.0, lr * 1.15, 255, 208, 136);
-        } else if (e->type == SPARK) {
+        } else if (instanceof(e, ENTITY_SPARK)) {
             add_light(e->x / 16.0, e->y / 16.0, 2.8, 255, 220, 160);
         } else if (level->depth < 0) {
             /*
@@ -801,9 +798,9 @@ PRIVATE void collect_lights(Level* level, Player* player) {
 
         for (int z = ocz - orr; z <= ocz + orr; ++z) {
             for (int x = ocx - orr; x <= ocx + orr; ++x) {
-                TileID id = tile_at(level, x, z);
+                TileId id = tile_at(level, x, z);
 
-                if (id != IRON_ORE && id != GOLD_ORE && id != GEM_ORE) continue;
+                if (id != TILE_IRON_ORE && id != TILE_GOLD_ORE && id != TILE_GEM_ORE) continue;
                 if (((x ^ z) & 1) == 0) continue;
 
                 /*
@@ -817,7 +814,7 @@ PRIVATE void collect_lights(Level* level, Player* player) {
                  * hue is kept and the total amount of light is pinned to the
                  * same low value for all three.
                  */
-                int dropCol = tiles[id]->add.ore.toDrop->color;
+                int dropCol = tile_tiles[id]->add.ore.toDrop->color;
                 /* Item colours are packed ABGR, so the palette index the
                  * mineral tint uses is the second byte. Byte 0 is the alpha
                  * and reads 255, which resolves to transparent: reading the
@@ -934,7 +931,7 @@ PRIVATE void build_light_grid(Level* level) {
                         int tx = (int) floor(wx) + lx;
                         int tz = (int) floor(wz) + lz;
 
-                        if (tile_at(level, tx, tz) != LAVA) continue;
+                        if (tile_at(level, tx, tz) != TILE_LAVA) continue;
 
                         /* Distance to the nearest point of that tile. */
                         double dx = wx - (tx + 0.5);
@@ -947,7 +944,7 @@ PRIVATE void build_light_grid(Level* level) {
                 }
 
                 if (bestLava > 0.0) {
-                    double flicker = 0.92 + 0.08 * sin((double) tile_tick_count * 0.21);
+                    double flicker = 0.92 + 0.08 * sin((double) tile_tickCount * 0.21);
 
                     f_lava = bestLava * bestLava * (1.15 - 0.15 * bestLava);
                     ar += f_lava * 255.0 * flicker * 4.0;
@@ -1017,7 +1014,7 @@ PRIVATE const View3dVert* project_vert(int vx, int vz) {
     int iz = vz - vertOrgZ;
 
     if (ix < 0 || ix >= VIEW3D_VERT_DIM || iz < 0 || iz >= VIEW3D_VERT_DIM) {
-        static View3dVert fallback;
+        STATIC View3dVert fallback;
 
         fallback.r = (vx - v3.cam.x) * v3.cam.cos + (vz - v3.cam.z) * v3.cam.sin;
         fallback.d = (vx - v3.cam.x) * v3.cam.sin - (vz - v3.cam.z) * v3.cam.cos;
@@ -1393,7 +1390,7 @@ PRIVATE void render_wall(double x0, double z0, double x1, double z1,
                         : (x1 > x0 ? TEX3D_TEX_SIZE : -TEX3D_TEX_SIZE);
     double topH = (yTop - v3.cam.y) * v3.cam.fov;
     double botH = (yBot - v3.cam.y) * v3.cam.fov;
-    const unsigned char* cracks = crackStage > 0 ? tex3d_crack_tex[crackStage - 1] : null;
+    const byte* cracks = crackStage > 0 ? tex3d_crack_tex[crackStage - 1] : null;
     boolean grounded = yBot <= 0.0;
     uint32_t stoneLip = tex3d_pal_rgb[GETCOLOR(v3.frameLevel->depth <= -2 ? 223 : 333)];
 
@@ -1486,9 +1483,9 @@ PRIVATE void render_walls(Level* level) {
     int cz = (int) floor(v3.cam.z);
     boolean cave = level->depth < 0;
     double maxD2 = cave ? (double) VIEW3D_WALL_RADIUS * VIEW3D_WALL_RADIUS : 35.0 * 35.0;
-    static const int nx[4] = {0, 1, 0, -1};
-    static const int nz[4] = {-1, 0, 1, 0};
-    static const int openDirMap[4] = {1, 3, 0, 2};
+    STATIC const int nx[4] = {0, 1, 0, -1};
+    STATIC const int nz[4] = {-1, 0, 1, 0};
+    STATIC const int openDirMap[4] = {1, 3, 0, 2};
 
     for (int x = 0; x < VIEW3D_W; ++x) {
         v3.zWall[x] = VIEW3D_FAR;
@@ -1498,7 +1495,7 @@ PRIVATE void render_walls(Level* level) {
         for (int x = cx - VIEW3D_WALL_RADIUS; x <= cx + VIEW3D_WALL_RADIUS; ++x) {
             /*
              * Ask the *visible* world. Physically the map stops at its edge
-             * and tex3d_tile_id() answers ROCK past it - correct for
+             * and tex3d_tile_id() answers TILE_ROCK past it - correct for
              * collision, wrong here.
              *
              * The surface is ringed by open sea, so past the edge there is
@@ -1508,11 +1505,11 @@ PRIVATE void render_walls(Level* level) {
              * emitted at y = 0 - a flat rock slab at water level, drawn with
              * the below-eye shade, spread over the whole ocean beyond the
              * map. That slab is the grey, non-animated band the sea showed
-             * past the map edge. With the visual id the outside is WATER,
+             * past the map edge. With the visual id the outside is TILE_WATER,
              * which is not a wall, so nothing is emitted there and the real
              * water floor shows through.
              */
-            TileID id = tex3d_vis_tile_id(level, x, z);
+            TileId id = tex3d_vis_tile_id(level, x, z);
 
             if (!is_wall_id(id)) continue;
 
@@ -1533,7 +1530,7 @@ PRIVATE void render_walls(Level* level) {
             for (int d = 0; d < 4; ++d) {
                 int nX = x + nx[d];
                 int nZ = z + nz[d];
-                TileID nid = tex3d_tile_id(level, nX, nZ);
+                TileId nid = tex3d_tile_id(level, nX, nZ);
                 /*
                  * Solid to the geometry, whether or not it draws faces. An
                  * ore neighbour keeps its full height here; otherwise the
@@ -1674,7 +1671,7 @@ PRIVATE void render_cloud_skirt(Level* level, int tx, int tz, int dir,
     /* Rounded 3D cotton-roll cross-section. Band 0 tucks just under the dome
      * edge; band 1 rolls outward and slightly UP (cotton shoulder) so the rim
      * reads as a plump 3D lip from above as well as from below. */
-    static const double bandSh[7] = {238.0, 255.0, 252.0, 232.0, 210.0, 190.0, 174.0};
+    STATIC const double bandSh[7] = {238.0, 255.0, 252.0, 232.0, 210.0, 190.0, 174.0};
 
     View3dCV prev[7];
     boolean havePrev = false;
@@ -1787,20 +1784,20 @@ PRIVATE void render_cloud_volume(Level* level) {
 
     int cx = (int) floor(v3.cam.x);
     int cz = (int) floor(v3.cam.z);
-    static const Level* cachedLevel = null;
-    static uint32_t domeTex[TEX3D_TEX_SIZE * TEX3D_TEX_SIZE];
-    static uint32_t skirtTex[TEX3D_TEX_SIZE * TEX3D_TEX_SIZE];
+    STATIC const Level* cachedLevel = null;
+    STATIC uint32_t domeTex[TEX3D_TEX_SIZE * TEX3D_TEX_SIZE];
+    STATIC uint32_t skirtTex[TEX3D_TEX_SIZE * TEX3D_TEX_SIZE];
 
     if (cachedLevel != level) {
-        build_soft_cloud_tex(tex3d_floor_texture(level, 0, 0, CLOUD), domeTex, 55);
-        build_soft_cloud_tex(tex3d_interior_texture(level, CLOUD), skirtTex, 45);
+        build_soft_cloud_tex(tex3d_floor_texture(level, 0, 0, TILE_CLOUD), domeTex, 55);
+        build_soft_cloud_tex(tex3d_interior_texture(level, TILE_CLOUD), skirtTex, 45);
         cachedLevel = level;
     }
 
     const uint32_t* puffTex = skirtTex;
     boolean drawKeel = v3.cam.y < -0.1;
-    static const int nx[4] = {0, 1, 0, -1};
-    static const int nz[4] = {-1, 0, 1, 0};
+    STATIC const int nx[4] = {0, 1, 0, -1};
+    STATIC const int nz[4] = {-1, 0, 1, 0};
 
     for (int z = cz - WORLD3D_CLOUD_RADIUS; z <= cz + WORLD3D_CLOUD_RADIUS; ++z) {
         for (int x = cx - WORLD3D_CLOUD_RADIUS; x <= cx + WORLD3D_CLOUD_RADIUS; ++x) {
@@ -1822,7 +1819,7 @@ PRIVATE void render_cloud_volume(Level* level) {
             render_cloud_dome_tile(level, x, z, n, topTex);
 
             for (int d = 0; d < 4; ++d) {
-                if (tex3d_tile_id(level, x + nx[d], z + nz[d]) == INFINITE_FALL) {
+                if (tex3d_tile_id(level, x + nx[d], z + nz[d]) == TILE_INFINITE_FALL) {
                     render_cloud_skirt(level, x, z, d, puffTex);
                 }
             }
@@ -1877,7 +1874,7 @@ PRIVATE void render_cave_ceiling(Level* level) {
     int cx = (int) floor(v3.cam.x);
     int cz = (int) floor(v3.cam.z);
     const uint32_t* ctex = hold_texture(
-        tex3d_interior_texture(level, level->depth <= -2 ? HARD_ROCK : ROCK));
+        tex3d_interior_texture(level, level->depth <= -2 ? TILE_HARD_ROCK : TILE_ROCK));
 
     for (int z = cz - VIEW3D_CAVE_CEIL_RADIUS; z <= cz + VIEW3D_CAVE_CEIL_RADIUS; ++z) {
         for (int x = cx - VIEW3D_CAVE_CEIL_RADIUS; x <= cx + VIEW3D_CAVE_CEIL_RADIUS; ++x) {
@@ -1933,15 +1930,15 @@ PRIVATE void render_banks(Level* level) {
     int cx = (int) floor(v3.cam.x);
     int cz = (int) floor(v3.cam.z);
     double maxD2 = (double) VIEW3D_WALL_RADIUS * VIEW3D_WALL_RADIUS;
-    static const int nx[4] = {0, 1, 0, -1};
-    static const int nz[4] = {-1, 0, 1, 0};
+    STATIC const int nx[4] = {0, 1, 0, -1};
+    STATIC const int nz[4] = {-1, 0, 1, 0};
 
     for (int z = cz - VIEW3D_WALL_RADIUS; z <= cz + VIEW3D_WALL_RADIUS; ++z) {
         for (int x = cx - VIEW3D_WALL_RADIUS; x <= cx + VIEW3D_WALL_RADIUS; ++x) {
-            TileID id = tex3d_vis_tile_id(level, x, z);
+            TileId id = tex3d_vis_tile_id(level, x, z);
 
             if (!is_sunken_id(id)) continue;
-            if (id == INFINITE_FALL && level->depth > 0) continue;
+            if (id == TILE_INFINITE_FALL && level->depth > 0) continue;
 
             double mx = x + 0.5 - v3.cam.x;
             double mz = z + 0.5 - v3.cam.z;
@@ -1955,7 +1952,7 @@ PRIVATE void render_banks(Level* level) {
                  * physical one.
                  *
                  * Physically the map stops at its edge and tex3d_tile_id()
-                 * reports ROCK for everything outside it. That is right for
+                 * reports TILE_ROCK for everything outside it. That is right for
                  * collision, and it used to be what this probe read. But the
                  * world the player sees does not stop there: it is ringed by
                  * open sea. So a water tile at the rim looked like it had a
@@ -1966,17 +1963,17 @@ PRIVATE void render_banks(Level* level) {
                  * makes the rim water report water on all four sides, so it
                  * gets no lip, exactly like any other open water.
                  */
-                TileID nid = tex3d_vis_tile_id(level, x + nx[d], z + nz[d]);
+                TileId nid = tex3d_vis_tile_id(level, x + nx[d], z + nz[d]);
 
                 if (is_solid_block_id(nid) || is_sunken_id(nid)) continue;
 
-                TileID soil = DIRT;
+                TileId soil = TILE_DIRT;
 
-                if (nid == SAND || nid == CACTUS || nid == CACTUS_SAPLING) {
-                    soil = SAND;
-                } else if (level->depth < 0 && nid != GRASS && nid != TREE
-                           && nid != FLOWER && nid != TREE_SAPLING) {
-                    soil = level->depth <= -2 ? HARD_ROCK : ROCK;
+                if (nid == TILE_SAND || nid == TILE_CACTUS || nid == TILE_CACTUS_SAPLING) {
+                    soil = TILE_SAND;
+                } else if (level->depth < 0 && nid != TILE_GRASS && nid != TILE_TREE
+                           && nid != TILE_FLOWER && nid != TILE_TREE_SAPLING) {
+                    soil = level->depth <= -2 ? TILE_HARD_ROCK : TILE_ROCK;
                 }
 
                 const uint32_t* btex = tex3d_interior_texture(level, soil);
@@ -2014,7 +2011,7 @@ PRIVATE void sample_floor_texel(Level* level, double xd, double yd, float* outD,
     int tx = (int) floor(wx);
     int tz = (int) floor(wz);
     /* Visual lookup: past the map edge the surface reads as open sea. */
-    TileID id = tex3d_vis_tile_id(level, tx, tz);
+    TileId id = tex3d_vis_tile_id(level, tx, tz);
 
     if (is_sunken_id(id)) {
         double d2 = (v3.cam.y + VIEW3D_SUNK) / yd;
@@ -2022,7 +2019,7 @@ PRIVATE void sample_floor_texel(Level* level, double xd, double yd, float* outD,
         double wz2 = v3.cam.z + d2 * rayZ;
         int tx2 = (int) floor(wx2);
         int tz2 = (int) floor(wz2);
-        TileID id2 = tex3d_vis_tile_id(level, tx2, tz2);
+        TileId id2 = tex3d_vis_tile_id(level, tx2, tz2);
 
         if (is_sunken_id(id2)) {
             d = d2;
@@ -2036,7 +2033,7 @@ PRIVATE void sample_floor_texel(Level* level, double xd, double yd, float* outD,
 
     int shade = 100;
 
-    if (id == GRASS || id == FLOWER) {
+    if (id == TILE_GRASS || id == TILE_FLOWER) {
         /* Gentle per-tile variation breaks up repeating 16x16 grass. */
         shade = 94 + (int) (tex3d_hash2(tx, tz, 61u) % 13u);
     }
@@ -2045,23 +2042,20 @@ PRIVATE void sample_floor_texel(Level* level, double xd, double yd, float* outD,
     int u = (int) floor((wx - tx) * TEX3D_TEX_SIZE) & (TEX3D_TEX_SIZE - 1);
     int v = (int) floor((wz - tz) * TEX3D_TEX_SIZE) & (TEX3D_TEX_SIZE - 1);
     uint32_t c = tex[u + v * TEX3D_TEX_SIZE];
-#ifdef DBG_COPY_FLOOR
-    { static uint32_t cp[TEX3D_TEX_PIXELS]; memcpy(cp, tex, sizeof(cp)); c = cp[u + v * TEX3D_TEX_SIZE]; }
-#endif
 
     *outD = (float) d;
     *outC = shade == 100 ? c : scale_color(c, shade, 100);
 
     /* The fog pass needs to know what it is looking through: water at a
      * distance keeps its own blue instead of dissolving into the sky. */
-    if (outWater) *outWater = (id == WATER);
+    if (outWater) *outWater = (id == TILE_WATER);
 }
 
 
 PRIVATE void render_floors(Level* level) {
     boolean hasCeiling = level->depth < 0;
     const uint32_t* ctex = hasCeiling
-                         ? hold_texture(tex3d_interior_texture(level, level->depth <= -2 ? HARD_ROCK : ROCK))
+                         ? hold_texture(tex3d_interior_texture(level, level->depth <= -2 ? TILE_HARD_ROCK : TILE_ROCK))
                          : null;
 
     for (int y = 0; y < VIEW3D_H; ++y) {
@@ -2128,21 +2122,21 @@ PRIVATE void render_floors(Level* level) {
                 int tz = (int) floor(wz);
                 /*
                  * Visual id, not physical. Past the map edge the physical
-                 * world answers ROCK, which is right for collisions and led
+                 * world answers TILE_ROCK, which is right for collisions and led
                  * this scan to treat the whole surround as solid ground: the
                  * sky island got a flat rock sea around it at y = 0 painted
                  * with the far-away rock texture, so standing at the rim you
                  * saw a solid dark-blue slab where the open sky should be.
-                 * Visually that surround is INFINITE_FALL on the sky level,
-                 * WATER on the surface and ROCK underground, which is
+                 * Visually that surround is TILE_INFINITE_FALL on the sky level,
+                 * TILE_WATER on the surface and TILE_ROCK underground, which is
                  * exactly what each of the three branches below expects.
                  */
-                TileID id = tex3d_vis_tile_id(level, tx, tz);
+                TileId id = tex3d_vis_tile_id(level, tx, tz);
 
                 /* The void around the sky island opens onto sky below too,
                  * but never erase a 3D cloud skirt hanging below y = 0 (its
                  * depth is greater than the y = 0 plane distance baseD). */
-                if (id == INFINITE_FALL && level->depth > 0) {
+                if (id == TILE_INFINITE_FALL && level->depth > 0) {
                     if (v3.fb.depth[idx] >= VIEW3D_FAR * 0.5f || v3.fb.depth[idx] < 0.0f) {
                         v3.fb.depth[idx] = -1.0f;
                     }
@@ -2152,7 +2146,7 @@ PRIVATE void render_floors(Level* level) {
                 /* Near sky-island clouds are drawn as a closed 3D volume;
                  * a flat y=0 sheet here would slice through the dipped rims
                  * and hanging billow skirts. */
-                if (level->depth > 0 && (id == CLOUD || id == CLOUD_CACTUS)) {
+                if (level->depth > 0 && (id == TILE_CLOUD || id == TILE_CLOUD_CACTUS)) {
                     int cdx = tx - (int) floor(v3.cam.x);
                     int cdz = tz - (int) floor(v3.cam.z);
 
@@ -2339,7 +2333,7 @@ PRIVATE void render_sprite_quad(double x0, double z0, double x1, double z1,
     double uD1 = u1 * invD1;
     double topH = (yTop - v3.cam.y) * v3.cam.fov;
     double botH = (yBot - v3.cam.y) * v3.cam.fov;
-    const unsigned char* pix = v3.scratch->pixels;
+    const byte* pix = v3.scratch->pixels;
 
     for (int x = ix0; x < ix1; ++x) {
         double pr = clamp_double((x + 0.5 - sx0) * invSpan, 0.0, 1.0);
@@ -2371,7 +2365,7 @@ PRIVATE void render_sprite_quad(double x0, double z0, double x1, double z1,
             if (z >= 0.0f && depth >= z) continue;
 
             int sv = sv0 + clamp_int((int) ((y + 0.5 - syT) * vScale), 0, (int) th - 1);
-            unsigned char p = pix[su + sv * VIEW3D_SCRATCH];
+            byte p = pix[su + sv * VIEW3D_SCRATCH];
 
             if (p == 255) continue;
 
@@ -2541,13 +2535,13 @@ PRIVATE void render_rgb_crossed(double cx, double cz, double w,
 }
 
 
-PRIVATE void draw_vegetation(Level* level, int x, int z, TileID id) {
+PRIVATE void draw_vegetation(Level* level, int x, int z, TileId id) {
     const uint32_t* tex = tex3d_vegetation_texture(level, x, z, id);
     double cx = x + 0.5;
     double cz = z + 0.5;
 
     switch (id) {
-        case TREE: {
+        case TILE_TREE: {
             /*
              * One billboard, and only one.
              *
@@ -2579,17 +2573,35 @@ PRIVATE void draw_vegetation(Level* level, int x, int z, TileID id) {
             int flash = dmg > 0 ? clamp_int(dmg * 160 / 20, 40, 160) : 0;
 
             render_rgb_billboard(cx, cz, 0.96, 0.02, 1.08, tex, flash);
+
+            /*
+             * The deep forest of the flat game. Where four trees meet in a
+             * 2x2 block, Minicraft swaps the quadrants that touch so that a
+             * fifth tree appears to grow in the middle. A cutout upright in
+             * 3D cannot share quadrants with its neighbours (see
+             * tex3d_vegetation_texture), so the fifth tree is just that: a
+             * normal tree planted on the corner the four tiles share.
+             *
+             * Each block is claimed by one tile, the one whose +x/+z
+             * neighbours complete it, so it is drawn once and never twice.
+             * It has no damage of its own to flash: it belongs to no tile.
+             */
+            if (tile_at(level, x + 1, z) == TILE_TREE
+                && tile_at(level, x, z + 1) == TILE_TREE
+                && tile_at(level, x + 1, z + 1) == TILE_TREE) {
+                render_rgb_billboard(x + 1.0, z + 1.0, 0.96, 0.02, 1.08, tex, 0);
+            }
             break;
         }
-        case CACTUS:
+        case TILE_CACTUS:
             render_rgb_billboard(cx, cz, 0.88, 0.0, 1.02, tex, 0);
             break;
-        case CLOUD_CACTUS:
+        case TILE_CLOUD_CACTUS:
             render_rgb_billboard(cx, cz, 0.88, 0.0, 1.05, tex, 0);
             break;
-        case IRON_ORE:
-        case GOLD_ORE:
-        case GEM_ORE: {
+        case TILE_IRON_ORE:
+        case TILE_GOLD_ORE:
+        case TILE_GEM_ORE: {
             /*
              * A vein is something you look at, not a block that encloses you,
              * so it is a billboard and not a wall face: the same treatment
@@ -2627,14 +2639,14 @@ PRIVATE void draw_vegetation(Level* level, int x, int z, TileID id) {
             render_rgb_billboard(cx, cz, 0.86, 0.0, 0.74, tex, flash);
             break;
         }
-        case TREE_SAPLING:
-        case CACTUS_SAPLING:
+        case TILE_TREE_SAPLING:
+        case TILE_CACTUS_SAPLING:
             render_rgb_crossed(cx, cz, 0.65, 0.0, 0.55, tex, 0);
             break;
-        case FLOWER:
+        case TILE_FLOWER:
             render_rgb_crossed(cx, cz, 0.65, 0.0, 0.40, tex, 0);
             break;
-        case WHEAT: {
+        case TILE_WHEAT: {
             int stage = level->get_data(level, x, z) / 10;
 
             if (stage > 3) stage = 3;
@@ -2683,11 +2695,11 @@ PRIVATE void draw_entity_sprite(Entity* e) {
     }
 
     switch (e->type) {
-        case ZOMBIE:
-        case AIRWIZARD: {
+        case ENTITY_ZOMBIE:
+        case ENTITY_AIRWIZARD: {
             Mob* mob = (Mob*) e;
             int savedDir = mob->dir;
-            boolean wizard = e->type == AIRWIZARD;
+            boolean wizard = instanceof(e, ENTITY_AIRWIZARD);
 
             mob->dir = sprite_facing_for_camera(mob);
             s->set_offset(s, e->x - 24, e->y - 28);
@@ -2702,14 +2714,14 @@ PRIVATE void draw_entity_sprite(Entity* e) {
             }
             break;
         }
-        case SLIME: {
+        case ENTITY_SLIME: {
             s->set_offset(s, e->x - 24, e->y - 28);
             e->render(e, s);
             s->set_offset(s, 0, 0);
             render_billboard(wx, wz, 0.78, 0.0, 0.80, 16, 12, 32, 34, 0);
             break;
         }
-        case ITEMENTITY: {
+        case ENTITY_ITEMENTITY: {
             /* No 2D drop shadow: just the item icon, hovering with zz. */
             ItemEntity* ie = (ItemEntity*) e;
 
@@ -2720,21 +2732,21 @@ PRIVATE void draw_entity_sprite(Entity* e) {
             render_billboard(wx, wz, 0.5, yb, yb + 0.5, 20, 16, 28, 24, 0);
             break;
         }
-        case SPARK: {
+        case ENTITY_SPARK: {
             s->set_offset(s, e->x - 24, e->y - 28);
             e->render(e, s);
             s->set_offset(s, 0, 0);
             render_billboard(wx, wz, 0.5, 0.45, 0.95, 20, 20, 28, 28, 0);
             break;
         }
-        case SMASHPARTICLE: {
+        case ENTITY_SMASHPARTICLE: {
             s->set_offset(s, e->x - 24, e->y - 28);
             e->render(e, s);
             s->set_offset(s, 0, 0);
             render_billboard(wx, wz, 0.75, 0.2, 0.95, 16, 18, 32, 34, 0);
             break;
         }
-        case TEXTPARTICLE: {
+        case ENTITY_TEXTPARTICLE: {
             s->set_offset(s, e->x - 24, e->y - 28);
             e->render(e, s);
             s->set_offset(s, 0, 0);
@@ -2777,7 +2789,7 @@ PRIVATE void render_sprites(Level* level) {
     for (int i = 0; i < level->entities.size; ++i) {
         Entity* e = level->entities.elements[i];
 
-        if (e->removed || e->type == PLAYER) continue;
+        if (e->removed || instanceof(e, ENTITY_PLAYER)) continue;
 
         double dx = e->x / 16.0 - v3.cam.x;
         double dz = e->y / 16.0 - v3.cam.z;
@@ -2790,7 +2802,7 @@ PRIVATE void render_sprites(Level* level) {
         /* Frustum check with margin for sprite width. */
         if (fabs(side) > d * 1.1 + 1.2) continue;
 
-        push_ref((float) d, REF_ENTITY, i, 0, e);
+        push_ref((float) d, VIEW3D_REF_ENTITY, i, 0, e);
     }
 
     int cx = (int) floor(v3.cam.x);
@@ -2799,7 +2811,7 @@ PRIVATE void render_sprites(Level* level) {
 
     for (int z = cz - VIEW3D_SPR_RADIUS; z <= cz + VIEW3D_SPR_RADIUS; ++z) {
         for (int x = cx - VIEW3D_SPR_RADIUS; x <= cx + VIEW3D_SPR_RADIUS; ++x) {
-            TileID id = tile_at(level, x, z);
+            TileId id = tile_at(level, x, z);
 
             if (!has_vegetation_id(id)) continue;
 
@@ -2816,7 +2828,7 @@ PRIVATE void render_sprites(Level* level) {
 
             if (fabs(side) > (d + 1.0) * 1.1 + 1.0) continue;
 
-            push_ref((float) (d > 0.01 ? d : 0.01), REF_TILE, x, z, null);
+            push_ref((float) (d > 0.01 ? d : 0.01), VIEW3D_REF_TILE, x, z, null);
         }
     }
 
@@ -2825,7 +2837,7 @@ PRIVATE void render_sprites(Level* level) {
     for (int i = 0; i < v3.numRefs; ++i) {
         const struct ViewSprRef* r = &v3.refs[i];
 
-        if (r->kind == REF_ENTITY) {
+        if (r->kind == VIEW3D_REF_ENTITY) {
             draw_entity_sprite(r->ent);
         } else {
             draw_vegetation(level, r->a, r->b, tile_at(level, r->a, r->b));
@@ -2847,7 +2859,7 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
     uint32_t horizonCol = 0;
 
     if (!cave) {
-        horizonCol = tex3d_sky_color(level->depth, v3.cam.yaw, 0.0, v3.cam.x, v3.cam.z, tile_tick_count);
+        horizonCol = tex3d_sky_color(level->depth, v3.cam.yaw, 0.0, v3.cam.x, v3.cam.z, tile_tickCount);
     }
 
     int fogR = (int) ((horizonCol >> 16) & 255u);
@@ -2881,7 +2893,7 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                     elev = 0.0;
                 }
 
-                c = tex3d_sky_color(level->depth, ang, elev, v3.cam.x, v3.cam.z, tile_tick_count);
+                c = tex3d_sky_color(level->depth, ang, elev, v3.cam.x, v3.cam.z, tile_tickCount);
 
                 if (surfBelow && y + 0.5 > v3.cam.yCenter) {
                     double yd = (y + 0.5 - v3.cam.yCenter) / v3.cam.fov;
@@ -2890,7 +2902,7 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                         double d = (v3.cam.y + WORLD3D_LINK_ALTITUDE) / yd;
                         double wx = v3.cam.x + d * (v3.cam.sin + xd * v3.cam.cos);
                         double wz = v3.cam.z + d * (xd * v3.cam.sin - v3.cam.cos);
-                        uint32_t g = world3d_surface_aerial_color(surfBelow, wx, wz, tile_tick_count);
+                        uint32_t g = world3d_surface_aerial_color(surfBelow, wx, wz, tile_tickCount);
                         uint32_t haze = scale_color(c, 80, 100);
                         double hf = 0.24 + 0.76 * clamp_double((d - 16.0) / 56.0, 0.0, 1.0);
                         int r0 = (int) (((g >> 16) & 255u) * 84 / 100);
@@ -2912,11 +2924,23 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                     double upMax = v3.cam.yCenter / v3.cam.fov;
 
                     if (up > 1e-4) {
-                        /* Continuous sky-dome mapping: top viewport row looks
-                         * at the real sky tile right overhead (R = 0), while
-                         * rows toward the horizon reach R -> infinity. Walking
-                         * away parallax-shifts the island down toward haze. */
-                        double r = 10.0 * (upMax / up - 1.0);
+                        /*
+                         * Where this pixel's ray meets the underside of the
+                         * sky level: a horizontal plane `skyH` above the eye,
+                         * the mirror image of the ground branch above, so the
+                         * perspective is the camera's own and the clouds stay
+                         * fixed in the world as the player walks under them.
+                         *
+                         * This used to be r = 10 * (upMax / up - 1), which is
+                         * not a projection: it pinned the top row to the one
+                         * tile straight over the camera (r = 0), so the whole
+                         * top of the screen was a single tile smeared across
+                         * its width, and every step handed that smear to the
+                         * next tile - the clouds stretched and jumped as the
+                         * player advanced.
+                         */
+                        double skyH = WORLD3D_LINK_ALTITUDE - v3.cam.y;
+                        double r = skyH / up;
                         double dirX = v3.cam.sin + xd * v3.cam.cos;
                         double dirZ = xd * v3.cam.sin - v3.cam.cos;
                         double wx = v3.cam.x + r * dirX;
@@ -2928,7 +2952,7 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                          * row (grazing foreshortening). Box-filter vertically
                          * across the pixel's span so distant coastlines stay
                          * smooth instead of shimmering into ragged teeth. */
-                        double drdy = 10.0 * upMax / (v3.cam.fov * up * up);
+                        double drdy = skyH / (v3.cam.fov * up * up);
                         int taps = drdy > 0.7 ? 3 : 1;
                         int cov = 0;
                         int ar = 0, ag = 0, ab = 0;
@@ -2942,7 +2966,7 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                                 double upS = up + (s == 1 ? 0.35 : -0.35) / v3.cam.fov;
 
                                 if (upS <= upMax && upS > 1e-4) {
-                                    rs = 10.0 * (upMax / upS - 1.0);
+                                    rs = skyH / upS;
                                     cs = world3d_sky_underside_color(skyAbove,
                                                                    v3.cam.x + rs * dirX,
                                                                    v3.cam.z + rs * dirZ,
@@ -2967,7 +2991,7 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                             uint32_t clearSky = tex3d_clear_sky_color(0, elev);
                             double alpha = (double) cov / taps;
                             double hf = 1.0 - alpha * (1.0 - (0.05 + 0.75 *
-                                clamp_double((r - 16.0) / 45.0, 0.0, 1.0)));
+                                clamp_double((r - 26.0) / 45.0, 0.0, 1.0)));
                             int ir = ar / cov;
                             int ig = ag / cov;
                             int ib = ab / cov;
@@ -3254,7 +3278,7 @@ PRIVATE void draw_held_item(Player* player) {
 
         for (int ty = 0; ty < 8; ++ty) {
             for (int tx = 0; tx < 8; ++tx) {
-                unsigned char p = v3.scratch->pixels[tx + ty * VIEW3D_SCRATCH];
+                byte p = v3.scratch->pixels[tx + ty * VIEW3D_SCRATCH];
 
                 itemIcon[tx + ty * 8] = p == 255 ? 0xFFFFFFFFu : tex3d_pal_rgb[p];
                 if (p != 255) any = true;
@@ -3331,8 +3355,8 @@ PRIVATE void draw_held_item(Player* player) {
 PRIVATE void draw_crosshair(void) {
     int cx = VIEW3D_W / 2;
     int cy = (int) v3.cam.yCenter;
-    static const int dx[5] = {0, -2, 2, 0, 0};
-    static const int dy[5] = {0, 0, 0, -2, 2};
+    STATIC const int dx[5] = {0, -2, 2, 0, 0};
+    STATIC const int dy[5] = {0, 0, 0, -2, 2};
 
     for (int i = 0; i < 5; ++i) {
         int x = cx + dx[i];
@@ -3388,13 +3412,13 @@ PRIVATE void view3d_render_impl(FirstPersonView* this, Level* level, Player* pla
     collect_lights(level, player);
     build_light_grid(level);
 
-    TileID camTile = tex3d_tile_id(level, (int) floor(v3.cam.x), (int) floor(v3.cam.z));
+    TileId camTile = tex3d_tile_id(level, (int) floor(v3.cam.x), (int) floor(v3.cam.z));
 
     if (is_solid_block_id(camTile)) {
         /* Teleport/knockback inside solid rock - or inside a vein, which fills
          * its column the same way: never expose sky or void through
          * back-facing faces; show close-up rock instead. */
-        const uint32_t* tex = tex3d_interior_texture(level, camTile == HARD_ROCK ? HARD_ROCK : ROCK);
+        const uint32_t* tex = tex3d_interior_texture(level, camTile == TILE_HARD_ROCK ? TILE_HARD_ROCK : TILE_ROCK);
 
         for (int y = 0; y < VIEW3D_H; ++y) {
             for (int x = 0; x < VIEW3D_W; ++x) {

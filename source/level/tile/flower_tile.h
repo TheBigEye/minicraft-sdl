@@ -15,15 +15,15 @@
 #include "../../item/item.h"
 
 /* Constructor */
-PUBLIC void flowertile_init(Tile* this, TileID id);
+PUBLIC void flowertile_init(Tile* this, TileId id);
 
 /* Java: FlowerTile.render(Screen, Level, int, int) */
-PUBLIC void flowertile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void flowertile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: FlowerTile.hurt(Level, int, int, Mob, int, int) */
-PUBLIC void flowertile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
+PUBLIC OVERRIDE void flowertile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
 
 /* Java: FlowerTile.interact(Level, int, int, Player, Item, int) */
-PUBLIC boolean flowertile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
+PUBLIC OVERRIDE boolean flowertile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
 
 #endif /* LEVEL_TILE_FLOWER_TILE_H_ */

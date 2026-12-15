@@ -1,10 +1,10 @@
 /*
- * powergloveitem.h - The power glove item
+ * power_glove_item.h - The power glove item
  *                    (Java: com.mojang.ld22.item.PowerGloveItem): picks
  *                    furniture back up into the inventory.
  */
-#ifndef POWERGLOVEITEM_H
-#define POWERGLOVEITEM_H 1
+#ifndef ITEM_POWER_GLOVE_ITEM_H_
+#define ITEM_POWER_GLOVE_ITEM_H_ 1
 
 #include "../entity/player.h"
 #include "../utils/javalang.h"
@@ -34,4 +34,4 @@ PUBLIC String powergloveitem_get_name(Item* this);
  */
 PUBLIC boolean powergloveitem_interact(Item* this, Player* player, Entity* entity, int attackDir);
 
-#endif /* POWERGLOVEITEM_H */
+#endif /* ITEM_POWER_GLOVE_ITEM_H_ */

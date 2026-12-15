@@ -9,12 +9,12 @@
 #include "../gfx/color.h"
 #include "../gfx/screen.h"
 #include "../level/level.h"
-#include "../utils/arraylist.h"
-#include "airwizard.h"
+#include "../utils/array_list.h"
+#include "air_wizard.h"
 
 
 /* Java: Spark.isBlockableBy(Mob mob) { return false; } */
-PUBLIC boolean spark_is_blockable_by(Spark* this, Mob* mob) {
+PUBLIC OVERRIDE boolean spark_is_blockable_by(Spark* this, Mob* mob) {
     (void) this;
     (void) mob;
 
@@ -35,7 +35,7 @@ PUBLIC void spark_create(Spark* this, AirWizard* owner, double xa, double ya) {
     this->entity.render          = (entity_render_fn) spark_render;
     this->entity.is_blockable_by = (entity_is_blockable_by_fn) spark_is_blockable_by;
 
-    this->entity.type = SPARK;
+    this->entity.type = ENTITY_SPARK;
 
     this->owner = owner;
     this->xx = this->entity.x = owner->mob.entity.x;
@@ -55,7 +55,7 @@ PUBLIC void spark_create(Spark* this, AirWizard* owner, double xa, double ya) {
  * Ages and moves the spark, hurting the mobs it overlaps, the Air Wizard
  * excluded, for 1 damage; it removes itself at the end of its life.
  */
-PUBLIC void spark_tick(Spark* this) {
+PUBLIC OVERRIDE void spark_tick(Spark* this) {
     ++this->time;
 
     if (this->time >= this->lifeTime) {
@@ -78,7 +78,7 @@ PUBLIC void spark_tick(Spark* this) {
     for (int i = 0; i < toHit.size; ++i) {
         Entity* e = toHit.elements[i];
 
-        if (entity_is_mob(e) && e->type != AIRWIZARD) {
+        if (entity_is_mob(e) && !instanceof(e, ENTITY_AIRWIZARD)) {
             e->hurt(e, &this->owner->mob, 1, ((Mob*) e)->dir ^ 1);
         }
     }
@@ -89,7 +89,7 @@ PUBLIC void spark_tick(Spark* this) {
 
 /* Draws the spark as two flickering tiles; it blinks during the last
  * seconds before expiring. */
-PUBLIC void spark_render(Spark* this, Screen* screen) {
+PUBLIC OVERRIDE void spark_render(Spark* this, Screen* screen) {
     if (this->time >= this->lifeTime - 6 * 20) {
         if (this->time / 6 % 2 == 0) return;
     }
@@ -99,6 +99,6 @@ PUBLIC void spark_render(Spark* this, Screen* screen) {
     int x = this->entity.x;
     int y = this->entity.y;
 
-    screen->render(screen, x - 4, y - 4 - 2, xt + yt * 32, get_color4(-1, 555, 555, 555), this->entity.random.next_int(&this->entity.random, 4));
-    screen->render(screen, x - 4, y - 4 + 2, xt + yt * 32, get_color4(-1, 000, 000, 000), this->entity.random.next_int(&this->entity.random, 4));
+    screen->render(screen, x - 4, y - 4 - 2, xt + yt * 32, color_get4(-1, 555, 555, 555), this->entity.random.next_int(&this->entity.random, 4));
+    screen->render(screen, x - 4, y - 4 + 2, xt + yt * 32, color_get4(-1, 000, 000, 000), this->entity.random.next_int(&this->entity.random, 4));
 }

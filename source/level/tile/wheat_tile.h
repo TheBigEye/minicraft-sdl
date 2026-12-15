@@ -16,24 +16,24 @@
 #include "../../item/item.h"
 
 /* Constructor */
-PUBLIC void wheat_tile_init(Tile* this, TileID id);
+PUBLIC void wheat_tile_init(Tile* this, TileId id);
 
 /* Java: WheatTile.render(Screen, Level, int, int) */
-PUBLIC void wheattile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void wheattile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: WheatTile.tick(Level, int, int) */
-PUBLIC void wheattile_tick(Tile* this, Level* level, int xt, int yt);
+PUBLIC OVERRIDE void wheattile_tick(Tile* this, Level* level, int xt, int yt);
 
 /* Java: WheatTile.hurt(Level, int, int, Mob, int, int) */
-PUBLIC void wheattile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
+PUBLIC OVERRIDE void wheattile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
 
 /* Drops the harvest and turns the square back into dirt. Java: harvest() */
 PUBLIC void wheattile_harvest(Tile* this, Level* level, int x, int y);
 
 /* Java: WheatTile.steppedOn(Level, int, int, Entity) */
-PUBLIC void wheattile_stepped_on(Tile* this, Level* level, int xt, int yt, Entity* entity);
+PUBLIC OVERRIDE void wheattile_stepped_on(Tile* this, Level* level, int xt, int yt, Entity* entity);
 
 /* Java: WheatTile.interact(Level, int, int, Player, Item, int) */
-PUBLIC boolean wheattile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
+PUBLIC OVERRIDE boolean wheattile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
 
 #endif /* LEVEL_TILE_WHEAT_TILE_H_ */

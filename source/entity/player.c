@@ -12,14 +12,14 @@
 #include "../game.h"
 #include "../gfx/3d/render3d.h"
 #include "../gfx/color.h"
-#include "../inputhandler.h"
+#include "../input_handler.h"
 #include "../item/furniture_item.h"
-#include "../item/powergloveitem.h"
-#include "../item/resourceitem.h"
+#include "../item/power_glove_item.h"
+#include "../item/resource_item.h"
 #include "../item/tool_item.h"
-#include "../item/tooltype.h"
+#include "../item/tool_type.h"
 #include "../level/tile/tile.h"
-#include "../level/tile/tileids.h"
+#include "../level/tile/tile_id.h"
 #include "../log.h"
 #include "../screen/menu.h"
 #include "../sound/sound.h"
@@ -28,10 +28,10 @@
 #include "chest.h"
 #include "furnace.h"
 #include "inventory.h"
-#include "itementity.h"
+#include "item_entity.h"
 #include "lantern.h"
 #include "mob.h"
-#include "particle/textparticle.h"
+#include "particle/text_particle.h"
 #include "player.h"
 #include "workbench.h"
 
@@ -84,7 +84,7 @@ PUBLIC void player_create(Player* this) {
     this->mob.entity.do_hurt          = (entity_do_hurt_fn) player_do_hurt;
     this->mob.entity.free             = (entity_free_fn) player_free;
 
-    this->mob.entity.type = PLAYER;
+    this->mob.entity.type = ENTITY_PLAYER;
     this->mob.entity.x = 24;
     this->mob.entity.y = 24;
 
@@ -131,34 +131,34 @@ PUBLIC void player_create(Player* this) {
         furnitureitem_create(&tool, (Furniture *) furnace);
         inventory_add(&this->inventory, &tool);
 
-        resourceitem_create_cnt(&tool, &ironOre, 99);
+        resourceitem_create(&tool, &resource_ironOre, 99);
         inventory_add(&this->inventory, &tool);
 
-        resourceitem_create_cnt(&tool, &coal, 99);
+        resourceitem_create(&tool, &resource_coal, 99);
         inventory_add(&this->inventory, &tool);
 
-        toolitem_create(&tool, PICKAXE, 1);
+        toolitem_create(&tool, TOOL_PICKAXE, 1);
         inventory_add(&this->inventory, &tool);
 
-        toolitem_create(&tool, PICKAXE, 2);
+        toolitem_create(&tool, TOOL_PICKAXE, 2);
         inventory_add(&this->inventory, &tool);
 
-        toolitem_create(&tool, PICKAXE, 3);
+        toolitem_create(&tool, TOOL_PICKAXE, 3);
         inventory_add(&this->inventory, &tool);
 
-        toolitem_create(&tool, PICKAXE, 4);
+        toolitem_create(&tool, TOOL_PICKAXE, 4);
         inventory_add(&this->inventory, &tool);
 
-        toolitem_create(&tool, SWORD, 4);
+        toolitem_create(&tool, TOOL_SWORD, 4);
         inventory_add(&this->inventory, &tool);
 
-        toolitem_create(&tool, AXE, 1);
+        toolitem_create(&tool, TOOL_AXE, 1);
         inventory_add(&this->inventory, &tool);
 
-        toolitem_create(&tool, SHOVEL, 1);
+        toolitem_create(&tool, TOOL_SHOVEL, 1);
         inventory_add(&this->inventory, &tool);
 
-        toolitem_create(&tool, HOE, 1);
+        toolitem_create(&tool, TOOL_HOE, 1);
         inventory_add(&this->inventory, &tool);
 
         Lantern* lantern = new(Lantern);
@@ -182,14 +182,15 @@ PUBLIC void player_create(Player* this) {
  * input driven movement (halved while the recharge delay runs), swimming
  * stamina drain with drowning damage, and the attack/menu keys.
  */
-PUBLIC void player_tick(Player* this) {
-#ifdef GODMODE
-    /* Ticks left before the level jump repeats while Shift+W/S is held. */
-    static int debugJumpHold = 0;
-    /* What the jump keys were doing last tick, to spot the press edge: the
-     * game consumes `clicked` in input_tick(), which runs before this. */
-    static boolean debugWasUp = false, debugWasDown = false;
-#endif
+PUBLIC OVERRIDE void player_tick(Player* this) {
+    #ifdef GODMODE
+        /* Ticks left before the level jump repeats while Shift+W/S is held. */
+        STATIC int debugJumpHold = 0;
+        /* What the jump keys were doing last tick, to spot the press edge: the
+        * game consumes `clicked` in input_tick(), which runs before this. */
+        STATIC boolean debugWasUp = false, debugWasDown = false;
+    #endif
+
     mob_tick(&this->mob);   /* super.tick() */
 
     /* -DGODMODE */
@@ -206,14 +207,14 @@ PUBLIC void player_tick(Player* this) {
 
     Tile* onTile = this->mob.entity.level->get_tile(this->mob.entity.level, x >> 4, y >> 4);
 
-    if (onTile == tiles[STAIRS_DOWN] || onTile == tiles[STAIRS_UP]) {
+    if (onTile == tile_tiles[TILE_STAIRS_DOWN] || onTile == tile_tiles[TILE_STAIRS_UP]) {
         if (this->onStairDelay == 0) {
             /*
              * Java: changeLevel((onTile == Tile.stairsUp) ? 1 : -1);
              * The port queues the change instead of running it here, so
              * that the level is not swapped in the middle of a tick.
              */
-            game_pendingLevelChange = onTile == tiles[STAIRS_UP] ? 1 : -1;
+            game_pendingLevelChange = onTile == tile_tiles[TILE_STAIRS_UP] ? 1 : -1;
             this->onStairDelay = 10;
             return;
         }
@@ -238,14 +239,14 @@ PUBLIC void player_tick(Player* this) {
      * before the player runs.
      */
     {
-        boolean upEdge = walk_forward.down && !debugWasUp;
-        boolean downEdge = walk_back.down && !debugWasDown;
+        boolean upEdge = input_walkForward.down && !debugWasUp;
+        boolean downEdge = input_walkBack.down && !debugWasDown;
         int jumpDir = 0;
 
-        debugWasUp = walk_forward.down;
-        debugWasDown = walk_back.down;
+        debugWasUp = input_walkForward.down;
+        debugWasDown = input_walkBack.down;
 
-        if (shift_key.down) {
+        if (input_shiftKey.down) {
             if (upEdge) {
                 debugJumpHold = 20;
                 jumpDir = +1;
@@ -253,7 +254,7 @@ PUBLIC void player_tick(Player* this) {
                 debugJumpHold = 20;
                 jumpDir = -1;
             } else if (debugJumpHold > 0 && --debugJumpHold == 0) {
-                jumpDir = walk_forward.down ? +1 : (walk_back.down ? -1 : 0);
+                jumpDir = input_walkForward.down ? +1 : (input_walkBack.down ? -1 : 0);
                 debugJumpHold = 20;
             }
 
@@ -288,10 +289,10 @@ PUBLIC void player_tick(Player* this) {
     int xa = 0;
     int ya = 0;
 
-    if (up.down) --ya;
-    if (down.down) ++ya;
-    if (left.down) --xa;
-    if (right.down) ++xa;
+    if (input_up.down) --ya;
+    if (input_down.down) ++ya;
+    if (input_left.down) --xa;
+    if (input_right.down) ++xa;
 
     /* Swimming costs one stamina per second; empty stamina drowns. */
     if (this->mob.entity.is_swimming(&this->mob.entity) && this->mob.tickTime % 60 == 0) {
@@ -320,7 +321,7 @@ PUBLIC void player_tick(Player* this) {
         }
     }
 
-    if (attack.clicked) {
+    if (input_attack.clicked) {
         if (this->stamina == 0) {
             /* Nothing :D */
         } else {
@@ -330,9 +331,9 @@ PUBLIC void player_tick(Player* this) {
         }
     }
 
-    if (menu.clicked) {
+    if (input_menu.clicked) {
         if (!player_use(this)) {
-            game_set_menu(mid_INVENTORY);
+            game_set_menu(MENU_INVENTORY);
         }
     }
 
@@ -587,7 +588,7 @@ PRIVATE int player_get_attack_damage(Player* this, Entity* e) {
  * the four directional swing arcs with the swung item's icon, and the
  * carried furniture rendered on top when holding one.
  */
-PUBLIC void player_render(Player* this, Screen* screen) {
+PUBLIC OVERRIDE void player_render(Player* this, Screen* screen) {
     int xt = 0;
     int yt = 14;
 
@@ -615,10 +616,10 @@ PUBLIC void player_render(Player* this, Screen* screen) {
     if (this->mob.entity.is_swimming(&this->mob.entity)) {
         yo += 4;
 
-        int waterColor = get_color4(-1, -1, 115, 335);
+        int waterColor = color_get4(-1, -1, 115, 335);
 
         if (this->mob.tickTime / 8 % 2 == 0) {
-            waterColor = get_color4(-1, 335, 5, 115);
+            waterColor = color_get4(-1, 335, 5, 115);
         }
 
         screen->render(screen, xo + 0, yo + 3, 5 + 13 * 32, waterColor, 0);
@@ -626,21 +627,21 @@ PUBLIC void player_render(Player* this, Screen* screen) {
     }
 
     if (this->attackTime > 0 && this->attackDir == 1) {
-        screen->render(screen, xo + 0, yo - 4, 6 + 13 * 32, get_color4(-1, 555, 555, 555), 0);
-        screen->render(screen, xo + 8, yo - 4, 6 + 13 * 32, get_color4(-1, 555, 555, 555), 1);
+        screen->render(screen, xo + 0, yo - 4, 6 + 13 * 32, color_get4(-1, 555, 555, 555), 0);
+        screen->render(screen, xo + 8, yo - 4, 6 + 13 * 32, color_get4(-1, 555, 555, 555), 1);
 
         if (this->attackItem) {
             item_render_icon(this->attackItem, screen, xo + 4, yo - 4);
         }
     }
 
-    int col = get_color4(-1, 100, 220, 532);
+    int col = color_get4(-1, 100, 220, 532);
 
     if (this->mob.hurtTime > 0) {
-        col = get_color4(-1, 555, 555, 555);
+        col = color_get4(-1, 555, 555, 555);
     }
 
-    if (this->activeItem && this->activeItem->id == FURNITURE) {
+    if (this->activeItem && this->activeItem->id == ITEM_FURNITURE) {
         yt += 2;
     }
 
@@ -653,8 +654,8 @@ PUBLIC void player_render(Player* this, Screen* screen) {
     }
 
     if (this->attackTime > 0 && this->attackDir == 2) {
-        screen->render(screen, xo - 4, yo, 7 + 13 * 32, get_color4(-1, 555, 555, 555), 1);
-        screen->render(screen, xo - 4, yo + 8, 7 + 13 * 32, get_color4(-1, 555, 555, 555), 3);
+        screen->render(screen, xo - 4, yo, 7 + 13 * 32, color_get4(-1, 555, 555, 555), 1);
+        screen->render(screen, xo - 4, yo + 8, 7 + 13 * 32, color_get4(-1, 555, 555, 555), 3);
 
         if (this->attackItem) {
             item_render_icon(this->attackItem, screen, xo - 4, yo + 4);
@@ -662,8 +663,8 @@ PUBLIC void player_render(Player* this, Screen* screen) {
     }
 
     if (this->attackTime > 0 && this->attackDir == 3) {
-        screen->render(screen, xo + 8 + 4, yo, 7 + 13 * 32, get_color4(-1, 555, 555, 555), 0);
-        screen->render(screen, xo + 8 + 4, yo + 8, 7 + 13 * 32, get_color4(-1, 555, 555, 555), 2);
+        screen->render(screen, xo + 8 + 4, yo, 7 + 13 * 32, color_get4(-1, 555, 555, 555), 0);
+        screen->render(screen, xo + 8 + 4, yo + 8, 7 + 13 * 32, color_get4(-1, 555, 555, 555), 2);
 
         if (this->attackItem) {
             item_render_icon(this->attackItem, screen, xo + 8 + 4, yo + 4);
@@ -671,15 +672,15 @@ PUBLIC void player_render(Player* this, Screen* screen) {
     }
 
     if (this->attackTime > 0 && this->attackDir == 0) {
-        screen->render(screen, xo + 0, yo + 8 + 4, 6 + 13 * 32, get_color4(-1, 555, 555, 555), 2);
-        screen->render(screen, xo + 8, yo + 8 + 4, 6 + 13 * 32, get_color4(-1, 555, 555, 555), 3);
+        screen->render(screen, xo + 0, yo + 8 + 4, 6 + 13 * 32, color_get4(-1, 555, 555, 555), 2);
+        screen->render(screen, xo + 8, yo + 8 + 4, 6 + 13 * 32, color_get4(-1, 555, 555, 555), 3);
 
         if (this->attackItem) {
             item_render_icon(this->attackItem, screen, xo + 4, yo + 8 + 4);
         }
     }
 
-    if (this->activeItem && this->activeItem->id == FURNITURE) {
+    if (this->activeItem && this->activeItem->id == ITEM_FURNITURE) {
         Furniture* furniture = this->activeItem->add.furniture.furniture;
         Entity* furn = &furniture->entity;
 
@@ -694,14 +695,14 @@ PUBLIC void player_render(Player* this, Screen* screen) {
  * Walking over an item entity takes it and stores it in the inventory
  * (Java: Player.touchItem(ItemEntity itemEntity)).
  */
-PUBLIC void player_touch_item(Player* this, ItemEntity* itemEntity) {
+PUBLIC OVERRIDE void player_touch_item(Player* this, ItemEntity* itemEntity) {
     itementity_take(itemEntity, this);
     inventory_add(&this->inventory, &itemEntity->item);
 }
 
 
 /* Players can always swim (Java: Player.canSwim() { return true; }). */
-PUBLIC boolean player_can_swim(Player* this) {
+PUBLIC OVERRIDE boolean player_can_swim(Player* this) {
     (void) this;
 
     return true;
@@ -720,7 +721,7 @@ PUBLIC boolean player_find_start_pos(Player* this, Level* level) {
         int x = random->next_int(random, level->w);
         int y = random->next_int(random, level->h);
 
-        if (level->get_tile(level, x, y) == tiles[GRASS]) {
+        if (level->get_tile(level, x, y) == tile_tiles[TILE_GRASS]) {
             this->mob.entity.x = x * 16 + 8;
             this->mob.entity.y = y * 16 + 8;
 
@@ -745,10 +746,10 @@ PUBLIC boolean player_pay_stamina(Player* this, int cost) {
  * (Java: Player.getLightRadius()): 2 by itself, or the carried furniture's
  * radius when holding something that shines (a lantern, say).
  */
-PUBLIC int player_get_light_radius(Player* this) {
+PUBLIC OVERRIDE int player_get_light_radius(Player* this) {
     int r = 2;
 
-    if (this->activeItem && this->activeItem->id == FURNITURE) {
+    if (this->activeItem && this->activeItem->id == ITEM_FURNITURE) {
         Furniture* furniture = this->activeItem->add.furniture.furniture;
         int rr = furniture->entity.get_light_radius(&furniture->entity);
 
@@ -760,9 +761,9 @@ PUBLIC int player_get_light_radius(Player* this) {
 
 
 /* Player death (Java: Player.die()): base mob removal plus the death sound. */
-PUBLIC void player_die(Player* this) {
+PUBLIC OVERRIDE void player_die(Player* this) {
     mob_die(&this->mob);   /* super.die() */
-    sound_play(SND_PLAYERDEATH);   /* Java: Sound.playerDeath.play() */
+    sound_play(SOUND_PLAYERDEATH);   /* Java: Sound.playerDeath.play() */
 }
 
 
@@ -771,8 +772,8 @@ PUBLIC void player_die(Player* this) {
  * back to that entity
  * (Java: protected void Player.touchedBy(Entity entity)).
  */
-PUBLIC void player_touched_by(Player* this, Entity* entity) {
-    if (entity->type != PLAYER) {
+PUBLIC OVERRIDE void player_touched_by(Player* this, Entity* entity) {
+    if (!instanceof(entity, ENTITY_PLAYER)) {
         entity->touched_by(entity, (Entity*) this);
     }
 }
@@ -786,16 +787,16 @@ PUBLIC void player_touched_by(Player* this, Entity* entity) {
  * a damage number, subtracts health, applies knockback and opens both the
  * short hurt window (10 ticks) and the longer invulnerability one (30).
  */
-PUBLIC void player_do_hurt(Player* this, int damage, int attackDir) {
+PUBLIC OVERRIDE void player_do_hurt(Player* this, int damage, int attackDir) {
     if (this->mob.hurtTime > 0 || this->invulnerableTime > 0) return;
 
-    sound_play(SND_PLAYERHURT);   /* Java: Sound.playerHurt.play() */
+    sound_play(SOUND_PLAYERHURT);   /* Java: Sound.playerHurt.play() */
 
     TextParticle* text_particle = new(TextParticle);
     String text = new_array(char, 16);
 
     sprintf(text, "%d", damage);
-    textparticle_create(text_particle, text, this->mob.entity.x, this->mob.entity.y, get_color4(-1, 504, 504, 504));
+    textparticle_create(text_particle, text, this->mob.entity.x, this->mob.entity.y, color_get4(-1, 504, 504, 504));
     this->mob.entity.level->add(this->mob.entity.level, &text_particle->entity);
 
     this->mob.health -= damage;
@@ -825,7 +826,7 @@ PUBLIC void player_game_won(Player* this) {
  * held/attack items only if they were not part of the inventory (they
  * usually are), avoiding double frees. C-only.
  */
-PUBLIC void player_free(Player* this) {
+PUBLIC OVERRIDE void player_free(Player* this) {
     for (int i = 0; i < this->inventory.items.size; ++i) {
         Item* item = this->inventory.items.elements[i];
 

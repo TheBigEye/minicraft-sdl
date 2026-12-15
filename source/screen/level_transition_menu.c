@@ -7,7 +7,7 @@
 #include "../game.h"
 #include "../gfx/font.h"
 #include "../gfx/screen.h"
-#include "../inputhandler.h"
+#include "../input_handler.h"
 #include "menu.h"
 
 
@@ -37,7 +37,7 @@ PUBLIC void leveltransitionmenu_init(Menu* this) {
 
 /* Java: LevelTransitionMenu.render(Screen). Draws a diagonal wipe of black
  * tiles sweeping across the screen. */
-PUBLIC void leveltransitionmenu_render(Menu* this, Screen* screen) {
+PUBLIC OVERRIDE void leveltransitionmenu_render(Menu* this, Screen* screen) {
     LevelTransitionMenu* lt = (LevelTransitionMenu*) this;
 
     for (int x = 0; x < 40; ++x) {
@@ -56,7 +56,7 @@ PUBLIC void leveltransitionmenu_render(Menu* this, Screen* screen) {
 
 /* Java: LevelTransitionMenu.tick(). Swaps the level at the halfway point and
  * closes at the end. */
-PUBLIC void leveltransitionmenu_tick(Menu* this) {
+PUBLIC OVERRIDE void leveltransitionmenu_tick(Menu* this) {
     LevelTransitionMenu* lt = (LevelTransitionMenu*) this;
 
     lt->time += 2;

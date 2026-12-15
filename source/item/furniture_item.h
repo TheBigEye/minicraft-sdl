@@ -3,8 +3,8 @@
  *                    (Java: com.mojang.ld22.item.FurnitureItem): carries a
  *                    furniture entity in the inventory and places it.
  */
-#ifndef FURNITURE_ITEM_H
-#define FURNITURE_ITEM_H 1
+#ifndef ITEM_FURNITURE_ITEM_H_
+#define ITEM_FURNITURE_ITEM_H_ 1
 
 #include "../utils/javalang.h"
 #include "item.h"
@@ -29,6 +29,6 @@ PUBLIC void furnitureitem_render_inventory(Item* this, Screen* screen, int x, in
  * Places the furniture on the target tile when that tile allows it.
  * Java: FurnitureItem.interactOn(Tile, Level, int, int, Player, int)
  */
-PUBLIC boolean furnitureitem_interact_on(Item* this, TileID tile, Level* level, int xt, int yt, struct Player* player, int attackDir);
+PUBLIC boolean furnitureitem_interact_on(Item* this, TileId tile, Level* level, int xt, int yt, struct Player* player, int attackDir);
 
-#endif /* FURNITURE_ITEM_H */
+#endif /* ITEM_FURNITURE_ITEM_H_ */

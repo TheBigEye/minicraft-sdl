@@ -10,16 +10,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "levelgen/levelgen.h"
+#include "levelgen/level_gen.h"
 #include "tile/tile.h"
 
-#include "../entity/airwizard.h"
+#include "../entity/air_wizard.h"
 #include "../entity/slime.h"
 #include "../entity/zombie.h"
 #include "../gfx/screen.h"
 #include "../log.h"
-#include "../utils/arraylist.h"
-#include "../utils/javarandom.h"
+#include "../utils/array_list.h"
+#include "../utils/java_random.h"
 #include "../utils/utils.h"
 
 
@@ -81,7 +81,7 @@ PUBLIC void level_create(Level* this, int w, int h, int depth, Level* parent) {
     this->free              = level_free;
 
     random_create(&this->random);
-    random_set_seed(&this->random, get_time_ms());
+    random_set_seed(&this->random, utils_get_time_ms());
 
     arraylist_create(&this->entities);
 
@@ -95,26 +95,26 @@ PUBLIC void level_create(Level* this, int w, int h, int depth, Level* parent) {
     this->h     = h;
 
     if (depth == 0) {
-        create_and_validate_top_map(&this->tiles, &this->data, w, h);
+        levelgen_create_and_validate_top_map(&this->tiles, &this->data, w, h);
 
     } else if (depth < 0) {
-        create_and_validate_underground_map(&this->tiles, &this->data, w, h, -depth);
+        levelgen_create_and_validate_underground_map(&this->tiles, &this->data, w, h, -depth);
         this->monsterDensity = 4;
 
     } else {
-        create_and_validate_sky_map(&this->tiles, &this->data, w, h);
+        levelgen_create_and_validate_sky_map(&this->tiles, &this->data, w, h);
         this->monsterDensity = 4;
     }
 
     if (parent) {
         for (int y = 0; y < h; ++y) {
             for (int x = 0; x < w; ++x) {
-                if (parent->get_tile(parent, x, y) != tiles[STAIRS_DOWN]) continue;
+                if (parent->get_tile(parent, x, y) != tile_tiles[TILE_STAIRS_DOWN]) continue;
 
-                this->set_tile(this, x, y, tiles[STAIRS_UP], 0);
+                this->set_tile(this, x, y, tile_tiles[TILE_STAIRS_UP], 0);
 
                 /* Safety ring around the stairs. */
-                Tile* ring = depth == 0 ? tiles[HARD_ROCK] : tiles[DIRT];
+                Tile* ring = depth == 0 ? tile_tiles[TILE_HARD_ROCK] : tile_tiles[TILE_DIRT];
 
                 this->set_tile(this, x - 1, y - 1, ring, 0);
                 this->set_tile(this, x + 1, y - 1, ring, 0);
@@ -260,9 +260,9 @@ PUBLIC void level_render_light(Level* this, Screen* screen, int xScroll, int ySc
 
 /* The tile at (x, y); out of range gives rock, as in the original. */
 PUBLIC Tile* level_get_tile(Level* this, int x, int y) {
-    if (x < 0 || y < 0 || x >= this->w || y >= this->h) return tiles[ROCK];
+    if (x < 0 || y < 0 || x >= this->w || y >= this->h) return tile_tiles[TILE_ROCK];
 
-    return tiles[this->tiles[x + y * this->w]];
+    return tile_tiles[this->tiles[x + y * this->w]];
 }
 
 
@@ -270,13 +270,13 @@ PUBLIC Tile* level_get_tile(Level* this, int x, int y) {
 PUBLIC void level_set_tile(Level* this, int x, int y, Tile* t, int dataVal) {
     if (x < 0 || y < 0 || x >= this->w || y >= this->h) return;
 
-    this->tiles[x + y * this->w] = (unsigned char) t->id;
-    this->data[x + y * this->w]  = (unsigned char) dataVal;
+    this->tiles[x + y * this->w] = (byte) t->id;
+    this->data[x + y * this->w]  = (byte) dataVal;
 }
 
 
 /* The per-tile data byte: wheat growth, ore type, and so on. */
-PUBLIC unsigned char level_get_data(Level* this, int x, int y) {
+PUBLIC byte level_get_data(Level* this, int x, int y) {
     if (x < 0 || y < 0 || x >= this->w || y >= this->h) return 0;
 
     return this->data[x + y * this->w];
@@ -287,7 +287,7 @@ PUBLIC unsigned char level_get_data(Level* this, int x, int y) {
 PUBLIC void level_set_data(Level* this, int x, int y, int val) {
     if (x < 0 || y < 0 || x >= this->w || y >= this->h) return;
 
-    this->data[x + y * this->w] = (unsigned char) val;
+    this->data[x + y * this->w] = (byte) val;
 }
 
 
@@ -407,7 +407,7 @@ PUBLIC void level_tick(Level* this) {
              */
             e->tileX = e->tileY = -1;
 
-            if (e->type != PLAYER) {
+            if (!instanceof(e, ENTITY_PLAYER)) {
                 e->free(e);
                 delete(e);
             }
@@ -483,7 +483,7 @@ PUBLIC void level_free(Level* this) {
             for (int j = 0; j < list->size; ++j) {
                 Entity* e = list->elements[j];
 
-                if (e->type != PLAYER) {
+                if (!instanceof(e, ENTITY_PLAYER)) {
                     e->free(e);
                     delete(e);
                 }

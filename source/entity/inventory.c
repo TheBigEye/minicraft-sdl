@@ -9,8 +9,8 @@
 #include <stdlib.h>
 
 #include "../item/item.h"
-#include "../item/itemids.h"
-#include "../utils/arraylist.h"
+#include "../item/item_id.h"
+#include "../utils/array_list.h"
 
 
 /* Java: private Inventory.findResource(Resource) */
@@ -18,7 +18,7 @@ PRIVATE Item* inventory_find_resource(Inventory* this, Resource* resource) {
     for (int i = 0; i < this->items.size; ++i) {
         Item* item = this->items.elements[i];
 
-        if (item && item->id == RESOURCE) {
+        if (item && item->id == ITEM_RESOURCE) {
             if (item->add.resource.resource == resource) return item;
         }
     }
@@ -44,7 +44,7 @@ PUBLIC void inventory_add_2(Inventory* this, Item* item) {
  * callers may pass a temporary.
  */
 PUBLIC void inventory_add_3(Inventory* this, int slot, Item* item) {
-    if (item->id == RESOURCE) {
+    if (item->id == ITEM_RESOURCE) {
         Item* toTake = item;
         Item* has = inventory_find_resource(this, toTake->add.resource.resource);
 
@@ -67,7 +67,7 @@ PUBLIC void inventory_add_3(Inventory* this, int slot, Item* item) {
 
 /* C-only: Inventory.add(int slot, Item item) without the copy. */
 PUBLIC void inventory_add_no_copy(Inventory* this, int slot, Item* item) {
-    if (item->id == RESOURCE) {
+    if (item->id == ITEM_RESOURCE) {
         Item* toTake = item;
         Item* has = inventory_find_resource(this, toTake->add.resource.resource);
 
@@ -117,7 +117,7 @@ PUBLIC boolean inventory_remove_resource(Inventory* this, Resource* resource, in
 
 /* Java: Inventory.count(Item) */
 PUBLIC int inventory_count(Inventory* this, Item* item) {
-    if (item->id == RESOURCE) {
+    if (item->id == ITEM_RESOURCE) {
         Item* ri = inventory_find_resource(this, item->add.resource.resource);
 
         if (ri) return ri->add.resource.count;

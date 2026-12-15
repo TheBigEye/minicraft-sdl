@@ -9,15 +9,15 @@
 
 #include <stdlib.h>
 
-#include "../../entity/itementity.h"
+#include "../../entity/item_entity.h"
 #include "../../gfx/color.h"
 #include "../../item/item.h"
 #include "../../item/resource/resource.h"
-#include "../../item/resourceitem.h"
+#include "../../item/resource_item.h"
 
 
 /* Constructor: cloud is walkable and is dug with the shovel. */
-PUBLIC void cloudtile_init(Tile* this, TileID id) {
+PUBLIC void cloudtile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
     this->render   = cloudtile_render;
@@ -26,21 +26,21 @@ PUBLIC void cloudtile_init(Tile* this, TileID id) {
 
 
 /* Draws the cloud floor, with an edge where the infinite fall begins. */
-PUBLIC void cloudtile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+PUBLIC OVERRIDE void cloudtile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
     (void) this;
 
-    int col = get_color4(444, 444, 555, 555);
-    int transitionColor = get_color4(333, 444, 555, -1);
+    int col = color_get4(444, 444, 555, 555);
+    int transitionColor = color_get4(333, 444, 555, -1);
 
-    boolean u = level->get_tile(level, x, y - 1) == tiles[INFINITE_FALL];
-    boolean d = level->get_tile(level, x, y + 1) == tiles[INFINITE_FALL];
-    boolean l = level->get_tile(level, x - 1, y) == tiles[INFINITE_FALL];
-    boolean r = level->get_tile(level, x + 1, y) == tiles[INFINITE_FALL];
+    boolean u = level->get_tile(level, x, y - 1) == tile_tiles[TILE_INFINITE_FALL];
+    boolean d = level->get_tile(level, x, y + 1) == tile_tiles[TILE_INFINITE_FALL];
+    boolean l = level->get_tile(level, x - 1, y) == tile_tiles[TILE_INFINITE_FALL];
+    boolean r = level->get_tile(level, x + 1, y) == tile_tiles[TILE_INFINITE_FALL];
 
-    boolean ul = level->get_tile(level, x - 1, y - 1) == tiles[INFINITE_FALL];
-    boolean dl = level->get_tile(level, x - 1, y + 1) == tiles[INFINITE_FALL];
-    boolean ur = level->get_tile(level, x + 1, y - 1) == tiles[INFINITE_FALL];
-    boolean dr = level->get_tile(level, x + 1, y + 1) == tiles[INFINITE_FALL];
+    boolean ul = level->get_tile(level, x - 1, y - 1) == tile_tiles[TILE_INFINITE_FALL];
+    boolean dl = level->get_tile(level, x - 1, y + 1) == tile_tiles[TILE_INFINITE_FALL];
+    boolean ur = level->get_tile(level, x + 1, y - 1) == tile_tiles[TILE_INFINITE_FALL];
+    boolean dr = level->get_tile(level, x + 1, y + 1) == tile_tiles[TILE_INFINITE_FALL];
 
     if (!u && !l) {
         if (!ul) screen->render(screen, x * 16 + 0, y * 16 + 0, 17, col, 0);
@@ -73,11 +73,11 @@ PUBLIC void cloudtile_render(Tile* this, Screen* screen, Level* level, int x, in
 
 
 /* Digging with the shovel opens the fall and drops 1-2 clouds. */
-PUBLIC boolean cloudtile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
+PUBLIC OVERRIDE boolean cloudtile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
     (void) attackDir;
 
-    if (item->id == TOOL) {
-        if (item->add.tool.type == SHOVEL) {
+    if (item->id == ITEM_TOOL) {
+        if (item->add.tool.type == TOOL_SHOVEL) {
             if (player_pay_stamina(player, 5)) {
                 Random* random = &this->random;
 
@@ -87,7 +87,7 @@ PUBLIC boolean cloudtile_interact(Tile* this, Level* level, int xt, int yt, Play
                     ItemEntity* entity = new(ItemEntity);
                     Item drop;
 
-                    resourceitem_create(&drop, &cloud);
+                    resourceitem_create(&drop, &resource_cloud);
 
                     itementity_create(entity, drop,
                             xt * 16 + random->next_int(random, 10) + 3,

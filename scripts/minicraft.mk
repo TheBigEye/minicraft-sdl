@@ -367,7 +367,7 @@ else
     endif
 
     # Framebuffer hint (Linux only; the KMSDRM / fbcon preference is gated
-    # behind it, see source/sdlcompat.h).
+    # behind it, see source/sdl_compat.h).
     ifeq ($(FB),1)
         CFLAGS += -DUSE_FB
     endif

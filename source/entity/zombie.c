@@ -11,8 +11,8 @@
 #include "../gfx/color.h"
 #include "../gfx/screen.h"
 #include "../item/resource/resource.h"
-#include "../item/resourceitem.h"
-#include "itementity.h"
+#include "../item/resource_item.h"
+#include "item_entity.h"
 
 
 /* Constructor: spawns a zombie of level `lvl` at a random spot. */
@@ -26,7 +26,7 @@ PUBLIC void zombie_create(Zombie* this, int lvl) {
     this->mob.entity.touched_by  = (entity_touched_by_fn) zombie_touched_by;
     this->mob.entity.die         = (entity_die_fn) zombie_die;
 
-    this->mob.entity.type = ZOMBIE;
+    this->mob.entity.type = ENTITY_ZOMBIE;
     this->mob.entity.x = this->mob.entity.random.next_int(&this->mob.entity.random, 64 * 16);
     this->mob.entity.y = this->mob.entity.random.next_int(&this->mob.entity.random, 64 * 16);
     this->mob.health = this->mob.maxHealth = lvl * lvl * 10;
@@ -39,7 +39,7 @@ PUBLIC void zombie_create(Zombie* this, int lvl) {
 
 /* Walking AI: it wanders with random direction changes, matching the
  * original's simple undead behaviour. */
-PUBLIC void zombie_tick(Zombie* this) {
+PUBLIC OVERRIDE void zombie_tick(Zombie* this) {
     mob_tick(&this->mob);   /* Java: super.tick() */
 
     Random* random = &this->mob.entity.random;
@@ -71,7 +71,7 @@ PUBLIC void zombie_tick(Zombie* this) {
 
 
 /* Draws the zombie sprite with its walk animation and facing. */
-PUBLIC void zombie_render(Zombie* this, Screen* screen) {
+PUBLIC OVERRIDE void zombie_render(Zombie* this, Screen* screen) {
     int xt = 0;
     int yt = 14;
 
@@ -94,13 +94,13 @@ PUBLIC void zombie_render(Zombie* this, Screen* screen) {
     int xo = this->mob.entity.x - 8;
     int yo = this->mob.entity.y - 11;
 
-    int col = get_color4(-1, 10, 252, 050);
+    int col = color_get4(-1, 10, 252, 050);
 
-    if (this->lvl == 2) col = get_color4(-1, 100, 522, 050);
-    if (this->lvl == 3) col = get_color4(-1, 111, 444, 050);
-    if (this->lvl == 4) col = get_color4(-1, 000, 111, 020);
+    if (this->lvl == 2) col = color_get4(-1, 100, 522, 050);
+    if (this->lvl == 3) col = color_get4(-1, 111, 444, 050);
+    if (this->lvl == 4) col = color_get4(-1, 000, 111, 020);
 
-    if (this->mob.hurtTime > 0) col = get_color4(-1, 555, 555, 555);
+    if (this->mob.hurtTime > 0) col = color_get4(-1, 555, 555, 555);
 
     screen->render(screen, xo + 8 * flip1, yo + 0, xt + yt * 32, col, flip1);
     screen->render(screen, xo + 8 - 8 * flip1, yo + 0, xt + 1 + yt * 32, col, flip1);
@@ -110,15 +110,15 @@ PUBLIC void zombie_render(Zombie* this, Screen* screen) {
 
 
 /* Hurts the player on contact, for lvl + 1 damage. */
-PUBLIC void zombie_touched_by(Zombie* this, Entity* entity) {
-    if (entity->type == PLAYER) {
+PUBLIC OVERRIDE void zombie_touched_by(Zombie* this, Entity* entity) {
+    if (instanceof(entity, ENTITY_PLAYER)) {
         entity->hurt(entity, &this->mob, this->lvl + 1, this->mob.dir);
     }
 }
 
 
 /* Drops one or two cloth items around the corpse and awards score. */
-PUBLIC void zombie_die(Zombie* this) {
+PUBLIC OVERRIDE void zombie_die(Zombie* this) {
     mob_die(&this->mob);   /* Java: super.die() */
 
     Random* random = &this->mob.entity.random;
@@ -134,7 +134,7 @@ PUBLIC void zombie_die(Zombie* this) {
 
         Item resource;
 
-        resourceitem_create(&resource, &cloth);
+        resourceitem_create(&resource, &resource_cloth);
 
         itementity_create(item_entity, resource,
                 this->mob.entity.x + random->next_int(random, 11) - 5,

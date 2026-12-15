@@ -2,8 +2,8 @@
  * oven.h - The Oven: cooking station for the food recipes
  *          (Java: com.mojang.ld22.entity.Oven).
  */
-#ifndef OVEN_H
-#define OVEN_H 1
+#ifndef ENTITY_OVEN_H_
+#define ENTITY_OVEN_H_ 1
 
 #include "furniture.h"
 
@@ -18,6 +18,6 @@ struct Player;
 PUBLIC void oven_create(Oven* this);
 
 /* Java: Oven.use(Player, int) */
-PUBLIC boolean oven_use(Oven* this, struct Player* player, int attackDir);
+PUBLIC OVERRIDE boolean oven_use(Oven* this, struct Player* player, int attackDir);
 
-#endif /* OVEN_H */
+#endif /* ENTITY_OVEN_H_ */

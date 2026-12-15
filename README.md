@@ -167,8 +167,8 @@ scripts/         Python 3 asset packers (stdlib only) + the shared build engine
 docs/            screenshots and documentation
 source/
   game.*           main loop, window creation, game state, win/death logic
-  sdlcompat.h      absorbs the SDL 1.2 / SDL2 / SDL3 differences
-  inputhandler.*   keyboard state (up/down/left/right/attack/menu)
+  sdl_compat.h     absorbs the SDL 1.2 / SDL2 / SDL3 differences
+  input_handler.*  keyboard state (input_up/input_down/input_left/input_right/input_attack/input_menu)
   gfx/             screen buffers, spritesheet, font drawing, light map
   level/           level generation, tiles and tile behavior
   entity/          entity system: vtables, mobs, furniture, items, particles
@@ -176,6 +176,7 @@ source/
   crafting/        crafting recipes
   screen/          menus (title, inventory, crafting, containers, ...)
   sound/           SDL audio-callback mixer
+  utils/           javalang.h (the Java vocabulary), ArrayList, java.util.Random, clock
   extern/          packed assets (icons_data.*, sound_data.c)
 ```
 
@@ -209,8 +210,38 @@ the constructor, and the receiver passed explicitly as `this`:
 Tile* t = level->get_tile(level, x, y);             /* Java: level.getTile(x, y) */
 t->stepped_on(t, level, x, y, entity);              /* Java: t.steppedOn(level, x, y, entity) */
 int n = this->random.next_int(&this->random, 4);    /* Java: random.nextInt(4)   */
-if (current_menu) current_menu->tick(current_menu); /* Java: if (menu != null) menu.tick(); */
+if (game_menu) game_menu->tick(game_menu);           /* Java: if (menu != null) menu.tick(); */
+if (instanceof(e, ENTITY_PLAYER)) { ... }           /* Java: if (e instanceof Player) { ... } */
 ```
+
+`source/utils/javalang.h` is the vocabulary that makes this read like Java, and
+all of it is free at run time (macros, typedefs and `static inline` functions):
+
+| Java                         | C                                        |
+|------------------------------|------------------------------------------|
+| `public` / `private` / `static` / `final` | `PUBLIC` / `PRIVATE` / `STATIC` / `FINAL` |
+| `@Override`                  | `OVERRIDE`                               |
+| `boolean`, `null`, `byte`, `String` | the same names (`byte` is unsigned, as Minicraft's `& 0xff` expects) |
+| `new T()`, `new T[n]`        | `new(T)`, `new_array(T, n)`              |
+| `x instanceof Player`        | `instanceof(x, ENTITY_PLAYER)`           |
+| `array.length`               | `array_length(array)`                    |
+| `Math.min/max/abs/clamp`     | `math_min` `math_max` `math_abs` `math_clamp` |
+| `String.format` into a buffer | `string_format(buf, fmt, ...)` (bounded by the array's own size) |
+
+### Naming
+
+One rule per kind of name, so any file reads like any other:
+
+- **Types** are PascalCase, as Java classes: `Player`, `TileId`, `MenuId`.
+- **Enum constants** carry the enum's name as a prefix: `TILE_GRASS`,
+  `ENTITY_PLAYER`, `ITEM_TOOL`, `TOOL_AXE`, `MENU_TITLE`, `SOUND_PICKUP`.
+- **Methods** are the lowercase class name, an underscore and the Java name in
+  snake_case: `player_find_start_pos()`; the receiver is always `this`, and a
+  function that replaces a base-class method is marked `OVERRIDE`.
+- **Static fields** are `class_camelCase` (`game_gameTime`, `input_up`,
+  `resource_wood`); static constants are `CLASS_NAME` (`TOOLITEM_MAX_LEVEL`).
+- **Files** are the class name in snake_case (`power_glove_item.c`) and header
+  guards are the path in capitals (`ENTITY_MOB_H_`).
 ---
 
 ## Releases & CI
