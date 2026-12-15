@@ -2535,6 +2535,23 @@ PRIVATE void render_rgb_crossed(double cx, double cz, double w,
 }
 
 
+/*
+ * The lowest texel row of a 16x16 cutout that is not transparent, or 0 for an
+ * empty texture. Sprites that do not fill their tile (a sapling is an 8x8 in
+ * the middle of its 16x16) leave empty rows at the bottom; the caller uses
+ * this to stand the visible part on the ground instead of the empty margin.
+ */
+PRIVATE int texture_lowest_row(const uint32_t* tex) {
+    for (int v = TEX3D_TEX_SIZE - 1; v > 0; --v) {
+        for (int u = 0; u < TEX3D_TEX_SIZE; ++u) {
+            if (tex[u + v * TEX3D_TEX_SIZE] != TEX3D_TRANSPARENT) return v;
+        }
+    }
+
+    return 0;
+}
+
+
 PRIVATE void draw_vegetation(Level* level, int x, int z, TileId id) {
     const uint32_t* tex = tex3d_vegetation_texture(level, x, z, id);
     double cx = x + 0.5;
@@ -2640,10 +2657,25 @@ PRIVATE void draw_vegetation(Level* level, int x, int z, TileId id) {
             break;
         }
         case TILE_TREE_SAPLING:
-        case TILE_CACTUS_SAPLING:
-            render_rgb_crossed(cx, cz, 0.65, 0.0, 0.55, tex, 0);
+        case TILE_CACTUS_SAPLING: {
+            /*
+             * The sapling sprite is 8x8 in the middle of its 16x16 tile, so
+             * its lowest visible row is row 9, not 15: with the quad's bottom
+             * on the ground the plant hung a third of a quad above it. Drop
+             * the quad by the empty rows underneath so the stem stands on the
+             * floor.
+             */
+            const double quadH = 0.55;
+            int lowest = texture_lowest_row(tex);
+            double yBot = -(double) (TEX3D_TEX_SIZE - 1 - lowest) * quadH / TEX3D_TEX_SIZE;
+
+            render_rgb_crossed(cx, cz, 0.65, yBot, yBot + quadH, tex, 0);
             break;
+        }
         case TILE_FLOWER:
+            /* Two crossed cards; the texture keeps both flowers on its lower
+             * half, so the card's bottom edge is the ground (see
+             * tex3d_vegetation_texture). */
             render_rgb_crossed(cx, cz, 0.65, 0.0, 0.40, tex, 0);
             break;
         case TILE_WHEAT: {

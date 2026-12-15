@@ -859,11 +859,26 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
             break;
         }
         case TILE_FLOWER: {
+            /*
+             * Both flowers stand on the bottom half of the card.
+             *
+             * The flat game lays its two flowers out on a diagonal, one in the
+             * top half of the tile and one in the bottom half, because there
+             * "up" in the picture is just farther along the ground. This card
+             * is upright: its top half is air. Drawn the 2D way, the upper
+             * flower hung half a card above the grass with no stem under it.
+             * So both go on the lower row, side by side, and the crossing of
+             * the two cards in view3d.c is what gives the clump its depth.
+             *
+             * The mask (the same bit that picks the diagonal in 2D) still
+             * varies the tile: it mirrors the pair, so neighbouring flower
+             * tiles do not repeat each other exactly.
+             */
             int col = color_get4(10, -1, 555, 440);
-            int ox = mask == 0 ? 0 : 8;
+            int mirror = mask == 0 ? 0 : 1;
 
-            s->render(s, ox, 0, 1 + 1 * 32, col, 0);
-            s->render(s, 8 - ox, 8, 1 + 1 * 32, col, 0);
+            s->render(s, 0, 8, 1 + 1 * 32, col, mirror);
+            s->render(s, 8, 8, 1 + 1 * 32, col, mirror);
             break;
         }
         case TILE_WHEAT: {

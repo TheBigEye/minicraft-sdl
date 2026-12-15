@@ -17,6 +17,7 @@
 #include "gfx/color.h"
 #include "gfx/font.h"
 #include "gfx/3d/render3d.h"
+#include "gfx/3d/vignette.h"
 #include "gfx/sprite_sheet.h"
 #include "input_handler.h"
 #include "item/item.h"
@@ -291,6 +292,7 @@ PRIVATE boolean game_3dFrame = false;
 
 
 PUBLIC void game_reset(void) {
+    vignette_reset();
     game_playerDeadTime = 0;
     game_wonTimer = 0;
     game_gameTime = 0;
@@ -431,6 +433,12 @@ PRIVATE void game_tick(void) {
 
             game_level->tick(game_level);
             ++tile_tickCount;
+
+            /* Border warning of the 3D view when a hostile mob is close. It only
+             * reads the level; it is frozen with the world while a menu is open. */
+            if (game_isInGame) {
+                vignette_tick(game_level, game_player);
+            }
         }
     }
 }
@@ -1042,7 +1050,7 @@ PUBLIC int main(int argc, char** argv) {
 
                 if (game_3dFrame && screen_px == 255
                     && y < render3d_view_height() && x < render3d_view_width()) {
-                    uint32_t rgb = render3d_rgb_at(x, y);
+                    uint32_t rgb = vignette_apply_rgb(render3d_rgb_at(x, y), x, y);
 
                     mapped_color = SDL_MAP_RGB(surface,
                             (int) ((rgb >> 16) & 255u),
