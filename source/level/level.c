@@ -291,9 +291,23 @@ PUBLIC void level_set_data(Level* this, int x, int y, int val) {
 }
 
 
-/* Puts the entity in the bucket of the tile it stands on. */
+/*
+ * Puts the entity in the bucket of the tile it stands on.
+ *
+ * Off the map there is no bucket (a spark the Air Wizard fires towards the
+ * edge keeps flying until its time is up; so can anything else that gets
+ * pushed out). Such an entity is only in the level's list, and it has to
+ * *say* so: tileX/tileY is the entity's record of the bucket it is in, and
+ * leaving the old value there makes the next tick try to take it out of a
+ * bucket it already left, once per tick per entity, which floods and stalls
+ * the game. Java has no such record: it derives the old tile from the position
+ * before the tick, so out-of-map is free there.
+ */
 PUBLIC void level_insert_entity(Level* this, int x, int y, Entity* entity) {
-    if (x < 0 || y < 0 || x >= this->w || y >= this->h) return;
+    if (x < 0 || y < 0 || x >= this->w || y >= this->h) {
+        entity->tileX = entity->tileY = -1;
+        return;
+    }
 
     ArrayList* bucket = &this->entitiesInTiles[x + y * this->w];
     bucket->add(bucket, entity);
