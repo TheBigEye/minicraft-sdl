@@ -42,11 +42,11 @@ PUBLIC OVERRIDE boolean oretile_may_pass(Tile* this, Level* level, int x, int y,
     (void) x;
     (void) y;
 
-#ifdef GODMODE
-    if (instanceof(e, ENTITY_PLAYER)) return true;
-#else
-    (void) e;
-#endif
+    #ifdef GODMODE
+        if (instanceof(e, ENTITY_PLAYER)) return true;
+    #else
+        (void) e;
+    #endif
 
     return false;
 }

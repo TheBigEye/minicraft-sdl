@@ -51,36 +51,36 @@
 /* Prints the available SDL video drivers, which is what you want to see on
  * embedded, RISC-V or otherwise headless systems. */
 PRIVATE void print_sdl_video_drivers(void) {
-#ifdef USE_SDL1
-    char driver[32];
+    #ifdef USE_SDL1
+        char driver[32];
 
-    if (SDL_VideoDriverName(driver, sizeof(driver))) {
-        LOG_INFO("SDL1 video driver: %s", driver);
-    } else {
-        LOG_INFO("SDL1 video driver: (unknown)");
-    }
-#else
-    int num = SDL_GetNumVideoDrivers();
+        if (SDL_VideoDriverName(driver, sizeof(driver))) {
+            LOG_INFO("SDL1 video driver: %s", driver);
+        } else {
+            LOG_INFO("SDL1 video driver: (unknown)");
+        }
+    #else
+        int num = SDL_GetNumVideoDrivers();
 
-    LOG_INFO("available SDL video drivers (%d):", num);
+        LOG_INFO("available SDL video drivers (%d):", num);
 
-    if (num <= 0) {
-        LOG_INFO("  (none)");
-        return;
-    }
+        if (num <= 0) {
+            LOG_INFO("  (none)");
+            return;
+        }
 
-    for (int i = 0; i < num; ++i) {
-        const char* drv = SDL_GetVideoDriver(i);
+        for (int i = 0; i < num; ++i) {
+            const char* drv = SDL_GetVideoDriver(i);
 
-        LOG_INFO("  %d: %s", i, drv ? drv : "(null)");
-    }
+            LOG_INFO("  %d: %s", i, drv ? drv : "(null)");
+        }
 
-    const char* current = SDL_GetCurrentVideoDriver();
+        const char* current = SDL_GetCurrentVideoDriver();
 
-    if (current) {
-        LOG_INFO("current driver: %s", current);
-    }
-#endif
+        if (current) {
+            LOG_INFO("current driver: %s", current);
+        }
+    #endif
 }
 
 
@@ -88,24 +88,25 @@ PRIVATE void print_sdl_video_drivers(void) {
 PRIVATE void set_video_driver_hint(void) {
     const char* driver = null;
 
-#ifdef USE_FB
-    #ifdef USE_SDL1
-        driver = "fbcon";   /* SDL1 framebuffer driver, needs /dev/fb0. */
-    #else
-        driver = "KMSDRM";  /* SDL2 modern framebuffer, needs DRM/KMS. */
+    #ifdef USE_FB
+        #ifdef USE_SDL1
+            driver = "fbcon";   /* SDL1 framebuffer driver, needs /dev/fb0. */
+        #else
+            driver = "KMSDRM";  /* SDL2 modern framebuffer, needs DRM/KMS. */
+        #endif
     #endif
-#endif
 
     if (driver) {
-#ifdef USE_SDL1
-        /* SDL1: set it through the environment. */
-        char env[128];
+        #ifdef USE_SDL1
+            /* SDL1: set it through the environment. */
+            char env[128];
 
-        snprintf(env, sizeof(env), "SDL_VIDEODRIVER=%s", driver);
-        putenv(env);
-#else
-        SDL_SET_HINT(SDL_HINT_VIDEODRIVER_NAME, driver);
-#endif
+            snprintf(env, sizeof(env), "SDL_VIDEODRIVER=%s", driver);
+            putenv(env);
+        #else
+            SDL_SET_HINT(SDL_HINT_VIDEODRIVER_NAME, driver);
+        #endif
+
         LOG_INFO("forcing video driver: %s", driver);
     }
 
@@ -672,27 +673,31 @@ PUBLIC int main(int argc, char** argv) {
     /* Repaint the whole surface on the first frame and after expose/mode changes. */
     boolean refresh_surface = true;
     boolean full_redraw = false;
-#if !defined(__DJGPP__) && SCALE <= 2
-    boolean surface_32bpp = false;
-#endif
-    /* The 256 palette indices mapped once for the current surface format. */
-    Uint32 mapped_colors[256];
 
-#ifdef USE_SDL1
-    /* In SDL1 the "window" is the video surface itself. */
-    SDL_Surface* window = null;
-    SDL_Surface* surface = null;
-#else
-    SDL_Window* window = null;
-    SDL_Surface* surface = null;
-#endif
+    #if !defined(__DJGPP__) && SCALE <= 2
+        boolean surface_32bpp = false;
+    #endif
+        /* The 256 palette indices mapped once for the current surface format. */
+        Uint32 mapped_colors[256];
+
+    // SDL window and surface pointers
+    #ifdef USE_SDL1
+        /* In SDL1 the "window" is the video surface itself. */
+        SDL_Surface* window = null;
+        SDL_Surface* surface = null;
+    #else
+        SDL_Window* window = null;
+        SDL_Surface* surface = null;
+    #endif
+
     SDL_Event event;
     SDL_KeyboardEvent* keyEvent = (SDL_KeyboardEvent*) &event;
     SDL_Rect pixel = {0, 0, SCALE, SCALE};
-#ifdef DOS_VIEWPORT
-    /* DOS exposes a VBE surface whose size can differ from the request. */
-    int dos_x[WIDTH + 1], dos_y[HEIGHT + 1];
-#endif
+
+    #ifdef DOS_VIEWPORT
+        /* DOS exposes a VBE surface whose size can differ from the request. */
+        int dos_x[WIDTH + 1], dos_y[HEIGHT + 1];
+    #endif
 
     game_init();
 
@@ -715,35 +720,35 @@ PUBLIC int main(int argc, char** argv) {
      * with no audio device the game simply runs silently. */
     sound_init();
 
-#ifdef USE_SDL1
-    /* SDL 1.2: SDL_SetVideoMode. */
-    window = SDL_SetVideoMode(winWidth, winHeight, 32, SDL_SWSURFACE | SDL_DOUBLEBUF);
-    if (!window) {
-        LOG_ERROR("failed to set video mode (SDL1): %s", SDL_GetError());
-        ret = 1;
-        goto QUIT;
-    }
-    surface = window;   /* In SDL1 the returned surface IS the display surface. */
+    #ifdef USE_SDL1
+        /* SDL 1.2: SDL_SetVideoMode. */
+        window = SDL_SetVideoMode(winWidth, winHeight, 32, SDL_SWSURFACE | SDL_DOUBLEBUF);
+        if (!window) {
+            LOG_ERROR("failed to set video mode (SDL1): %s", SDL_GetError());
+            ret = 1;
+            goto QUIT;
+        }
+        surface = window;   /* In SDL1 the returned surface IS the display surface. */
 
-    SDL_WM_SetCaption("Minicraft " VERSION, null);
-#else
-    window = SDL_CREATE_WINDOW("Minicraft " VERSION, winWidth, winHeight, 0);
-    if (!window) {
-        LOG_ERROR("failed to create window: %s", SDL_GetError());
-        ret = 1;
-        goto QUIT;
-    }
+        SDL_WM_SetCaption("Minicraft " VERSION, null);
+    #else
+        window = SDL_CREATE_WINDOW("Minicraft " VERSION, winWidth, winHeight, 0);
+        if (!window) {
+            LOG_ERROR("failed to create window: %s", SDL_GetError());
+            ret = 1;
+            goto QUIT;
+        }
 
-    SDL_SetWindowTitle(window, "Minicraft " VERSION);
+        SDL_SetWindowTitle(window, "Minicraft " VERSION);
 
-    /* The window's surface. */
-    surface = SDL_GetWindowSurface(window);
-    if (surface == null) {
-        LOG_ERROR("failed to get window surface: %s", SDL_GetError());
-        ret = 1;
-        goto QUIT;
-    }
-#endif
+        /* The window's surface. */
+        surface = SDL_GetWindowSurface(window);
+        if (surface == null) {
+            LOG_ERROR("failed to get window surface: %s", SDL_GetError());
+            ret = 1;
+            goto QUIT;
+        }
+    #endif
 
     /*
      * Set the palette, if the window surface has one. The game itself
@@ -967,9 +972,11 @@ PUBLIC int main(int argc, char** argv) {
          * that differ from before the surface was lost.
          */
         if (refresh_surface) {
-#ifndef USE_SDL1
-            surface = SDL_GetWindowSurface(window);
-#endif
+
+            #ifndef USE_SDL1
+                surface = SDL_GetWindowSurface(window);
+            #endif
+
             if (!surface || surface->w <= 0 || surface->h <= 0) {
                 /* Transient while a KMSDRM VT switch has not returned DRM
                  * master yet: retry on the next frame instead of dying. */
@@ -985,24 +992,26 @@ PUBLIC int main(int argc, char** argv) {
                 mapped_colors[i] = SDL_MAP_RGB(surface, game_sdlColors[i].r, game_sdlColors[i].g, game_sdlColors[i].b);
             }
 
-#if !defined(__DJGPP__) && SCALE <= 2
-            surface_32bpp = GAME_SURFACE_BPP(surface) == 4 && (surface->pitch & 3) == 0;
-#endif
+            #if !defined(__DJGPP__) && SCALE <= 2
+                surface_32bpp = GAME_SURFACE_BPP(surface) == 4 && (surface->pitch & 3) == 0;
+            #endif
 
-#ifdef DOS_VIEWPORT
-            /* Clear every pixel, including the VBE letterbox bars and any
-             * prior menu contents, then refit the playfield to the surface. */
-            Viewport view = viewport_fit(WIDTH, HEIGHT, surface->w, surface->h);
-            for (int x = 0; x <= WIDTH; ++x)
-                dos_x[x] = view.x + viewport_edge(x, WIDTH, view.w);
-            for (int y = 0; y <= HEIGHT; ++y)
-                dos_y[y] = view.y + viewport_edge(y, HEIGHT, view.h);
-            if (!SDL_FILL_RECT(surface, null, SDL_MAP_RGB(surface, 0, 0, 0))) {
-                LOG_ERROR("failed to clear DOS surface: %s", SDL_GetError());
-                ret = 1;
-                goto QUIT;
-            }
-#endif
+            #ifdef DOS_VIEWPORT
+                /* Clear every pixel, including the VBE letterbox bars and any
+                * prior menu contents, then refit the playfield to the surface. */
+                Viewport view = viewport_fit(WIDTH, HEIGHT, surface->w, surface->h);
+                for (int x = 0; x <= WIDTH; ++x)
+                    dos_x[x] = view.x + viewport_edge(x, WIDTH, view.w);
+
+                for (int y = 0; y <= HEIGHT; ++y)
+                    dos_y[y] = view.y + viewport_edge(y, HEIGHT, view.h);
+
+                if (!SDL_FILL_RECT(surface, null, SDL_MAP_RGB(surface, 0, 0, 0))) {
+                    LOG_ERROR("failed to clear DOS surface: %s", SDL_GetError());
+                    ret = 1;
+                    goto QUIT;
+                }
+            #endif
 
             for (int i = 0; i < prev_buf_count; ++i) {
                 prevBuf[i] = -1;
@@ -1018,22 +1027,22 @@ PUBLIC int main(int argc, char** argv) {
         game_render();
 
         for (int y = 0; y < game_screen.h; ++y) {
-#ifdef DOS_VIEWPORT
-            pixel.y = dos_y[y];
-            pixel.h = dos_y[y + 1] - pixel.y;
-            if (!pixel.h) continue;
-#else
-            pixel.y = y * SCALE;
-#endif
+            #ifdef DOS_VIEWPORT
+                pixel.y = dos_y[y];
+                pixel.h = dos_y[y + 1] - pixel.y;
+                if (!pixel.h) continue;
+            #else
+                pixel.y = y * SCALE;
+            #endif
 
             for (int x = 0; x < game_screen.w; ++x) {
-#ifdef DOS_VIEWPORT
-                pixel.x = dos_x[x];
-                pixel.w = dos_x[x + 1] - pixel.x;
-                if (!pixel.w) continue;
-#else
-                pixel.x = x * SCALE;
-#endif
+                #ifdef DOS_VIEWPORT
+                    pixel.x = dos_x[x];
+                    pixel.w = dos_x[x + 1] - pixel.x;
+                    if (!pixel.w) continue;
+                #else
+                    pixel.x = x * SCALE;
+                #endif
 
                 int index = y * game_screen.w + x;
                 int screen_px = game_screen.pixels[index];
@@ -1086,18 +1095,18 @@ PUBLIC int main(int argc, char** argv) {
                      * surfaces; the direct Uint32 writes below are only valid
                      * on a 32-bpp surface with 4-byte-aligned rows.
                      */
-#if !defined(__DJGPP__) && SCALE <= 2
-                    if (surface_32bpp) {
-                        for (int sub_y = 0; sub_y < pixel.h; ++sub_y) {
-                            Uint32* row = (Uint32*) ((Uint8*) surface->pixels
-                                    + (size_t) (pixel.y + sub_y) * (size_t) surface->pitch) + pixel.x;
+                    #if !defined(__DJGPP__) && SCALE <= 2
+                        if (surface_32bpp) {
+                            for (int sub_y = 0; sub_y < pixel.h; ++sub_y) {
+                                Uint32* row = (Uint32*) ((Uint8*) surface->pixels
+                                        + (size_t) (pixel.y + sub_y) * (size_t) surface->pitch) + pixel.x;
 
-                            for (int sub_x = 0; sub_x < pixel.w; ++sub_x) {
-                                row[sub_x] = mapped_color;
+                                for (int sub_x = 0; sub_x < pixel.w; ++sub_x) {
+                                    row[sub_x] = mapped_color;
+                                }
                             }
-                        }
-                    } else
-#endif
+                        } else
+                    #endif
                     {
                         SDL_FILL_RECT(surface, &pixel, mapped_color);
                     }
@@ -1116,19 +1125,19 @@ PUBLIC int main(int argc, char** argv) {
         if (needsFlip) {
             boolean presented;
 
-#ifdef USE_SDL1
-            /* SDL1: a plain double buffer flip of the whole display. */
-            presented = SDL_OP_SUCCEEDED(SDL_Flip(surface));
-            (void) full_redraw; /* Only the SDL2/3 path can update part of the window. */
-#else
-            if (full_redraw) {
-                presented = SDL_OP_SUCCEEDED(SDL_UpdateWindowSurface(window));
-            } else {
-                SDL_Rect updateRect = { flipXMin, flipYMin, flipXMax - flipXMin, flipYMax - flipYMin };
+            #ifdef USE_SDL1
+                /* SDL1: a plain double buffer flip of the whole display. */
+                presented = SDL_OP_SUCCEEDED(SDL_Flip(surface));
+                (void) full_redraw; /* Only the SDL2/3 path can update part of the window. */
+            #else
+                if (full_redraw) {
+                    presented = SDL_OP_SUCCEEDED(SDL_UpdateWindowSurface(window));
+                } else {
+                    SDL_Rect updateRect = { flipXMin, flipYMin, flipXMax - flipXMin, flipYMax - flipYMin };
 
-                presented = SDL_OP_SUCCEEDED(SDL_UpdateWindowSurfaceRects(window, &updateRect, 1));
-            }
-#endif
+                    presented = SDL_OP_SUCCEEDED(SDL_UpdateWindowSurfaceRects(window, &updateRect, 1));
+                }
+            #endif
 
             if (!presented) {
                 LOG_TRACE("surface present failed, scheduling full redraw: %s", SDL_GetError());

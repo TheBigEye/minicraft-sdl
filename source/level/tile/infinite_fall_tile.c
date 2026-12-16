@@ -24,9 +24,9 @@ PUBLIC OVERRIDE boolean infinitefalltile_may_pass(Tile* this, Level* level, int 
     (void) x;
     (void) y;
 
-#ifdef GODMODE
-    if (instanceof(e, ENTITY_PLAYER)) return true;
-#endif
+    #ifdef GODMODE
+        if (instanceof(e, ENTITY_PLAYER)) return true;
+    #endif
 
     return instanceof(e, ENTITY_AIRWIZARD);
 }
