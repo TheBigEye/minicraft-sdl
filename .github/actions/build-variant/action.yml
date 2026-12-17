@@ -43,14 +43,6 @@ inputs:
     description: Pacman packages for the MSYS2 row (space separated).
     required: false
     default: ""
-  sdl_package:
-    description: >-
-      Optional MSYS2 package that provides SDL3 for this row (for example
-      mingw-w64-i686-sdl3). Installed best-effort, before anything is built:
-      when the repository no longer carries it, the row falls back to building
-      SDL from sdl_source_ref instead of failing the job.
-    required: false
-    default: ""
   apt:
     description: Extra apt packages for Linux / bare rows (e.g. cross compiler or ISO tools).
     required: false
@@ -190,35 +182,6 @@ runs:
           exit 1
         fi
         echo "all ${#pkgs[@]} packages present"
-
-    # SDL3 from the MSYS2 repositories, when the subsystem has a package for
-    # it. This is the normal path for every Windows row.
-    #
-    # The 32-bit subsystem lost mingw-w64-i686-sdl3 for a while, and win-x86
-    # compiled SDL from source in five minutes to work around it. The package
-    # exists again, so the row uses it and keeps the source build only as a
-    # fallback: if the install fails, `installed` stays false, the warning is
-    # printed and the steps below compile SDL instead of the job going red.
-    - name: Install SDL3 package (MSYS2)
-      id: sdl3-pkg
-      if: inputs.kind == 'msys2' && inputs.sdl_package != ''
-      shell: msys2 {0}
-      env:
-        SDL_PACKAGE: ${{ inputs.sdl_package }}
-      run: |
-        set -uo pipefail
-        echo "installed=false" >> "$GITHUB_OUTPUT"
-        if pacman -S --needed --noconfirm --disable-download-timeout "$SDL_PACKAGE"; then
-          echo "installed=true" >> "$GITHUB_OUTPUT"
-          echo "SDL3 package ${SDL_PACKAGE} installed"
-        else
-          echo "::warning::${SDL_PACKAGE} is not installable - falling back to building SDL from ${{ inputs.sdl_source_ref }}"
-        fi
-        if pkg-config --exists sdl3; then
-          echo "pkg-config sees sdl3 $(pkg-config --modversion sdl3)"
-        else
-          echo "pkg-config does not see sdl3 yet"
-        fi
 
     # ======================================================================
     # SDL3 static cache lookup - Linux (checked before apt-get so a cache
@@ -541,14 +504,14 @@ runs:
     # it. SDL_STATIC=ON is mandatory because Windows links with -static.
     - name: Restore SDL build cache (MSYS2)
       id: sdl-cache
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl3-pkg.outputs.installed != 'true'
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != ''
       uses: actions/cache/restore@v4
       with:
         path: sdl
-        key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}
+        key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}-v2
 
     - name: Build SDL from source (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl3-pkg.outputs.installed != 'true' && steps.sdl-cache.outputs.cache-hit != 'true'
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
       shell: msys2 {0}
       run: |
         set -euo pipefail
@@ -566,7 +529,13 @@ runs:
         echo "MSYSTEM_CARCH=${MSYSTEM_CARCH:-unset} MSYSTEM_CHOST=${MSYSTEM_CHOST:-unset}"
         echo "nproc=$(nproc)"
         cc --version | head -1 || { echo "::error::No C compiler on PATH in the MSYS2 environment"; exit 1; }
-        cmake --version | head -1 || { echo "::error::No cmake on PATH - the MSYS2 install step did not provide mingw-w64-i686-cmake"; exit 1; }
+        cmake --version | head -1 || {
+          echo "::error::No cmake on PATH."
+          echo "  On MINGW32 it has to come from the msys repository ('cmake' in the row's"
+          echo "  package list): MSYS2 retired most of the 32-bit mingw repository on"
+          echo "  2026-12-15, so mingw-w64-i686-cmake no longer exists - 'target not found'."
+          exit 1;
+        }
 
         # A compiler that cannot produce an i686 object will waste minutes
         # inside cmake and then fail with an unrelated-looking error.
@@ -610,7 +579,7 @@ runs:
         cmake --build sdl/build --parallel "$(nproc)"
 
     - name: Install SDL into the prefix (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl3-pkg.outputs.installed != 'true'
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != ''
       shell: msys2 {0}
       run: |
         set -euo pipefail
@@ -618,11 +587,11 @@ runs:
         cmake --install sdl/build
 
     - name: Save SDL build cache (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl3-pkg.outputs.installed != 'true' && steps.sdl-cache.outputs.cache-hit != 'true'
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:
         path: sdl
-        key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}
+        key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}-v2
 
     # SDL 1.2 from official source tarball (retained for future targets).
     - name: Restore SDL 1.2 build cache (MSYS2)

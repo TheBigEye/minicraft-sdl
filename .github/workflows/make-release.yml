@@ -216,8 +216,7 @@ jobs:
         include:
           # ---- Windows (SDL3 only, static exe with sound) -------------------
           # 64-bit x86 uses MSYS2 UCRT64 (packages SDL3). 32-bit x86 uses
-          # MINGW32, which packages SDL3 too; the source build is only
-          # the fallback if that package goes away again.
+          # MINGW32 and builds SDL3 from source via CMake (cached across runs).
           # ARM64 runs natively on GitHub's windows-11-arm runner using MSYS2
           # CLANGARM64 (which ships prebuilt mingw-w64-clang-aarch64-sdl3 with
           # static libSDL3.a).
@@ -234,13 +233,17 @@ jobs:
             kind: msys2
             pkg_tag: win-x86
             msystem: MINGW32
-            packages: mingw-w64-i686-gcc mingw-w64-i686-cmake
-            # MSYS2 ships SDL3 for MINGW32 again, so the row links the same
-            # 3.4.8 the other two Windows rows use instead of compiling SDL
-            # from source (five minutes, plus a cache, plus the failure mode
-            # that kept this job red). sdl_source_ref stays as the fallback:
-            # if the package ever disappears again, the action builds it.
-            sdl_package: mingw-w64-i686-sdl3
+            #
+            # Careful with what this row asks for. MSYS2 retired most of the
+            # 32-bit mingw repository on 2026-12-15: mingw32.db went from the
+            # full set to 62 packages - enough to build software (gcc,
+            # binutils, headers, python, meson, ninja) and nothing else.
+            # mingw-w64-i686-cmake and mingw-w64-i686-sdl3 are gone from it
+            # (their .pkg.tar.zst files are still in the directory, but not in
+            # the database, so pacman answers "target not found"). cmake
+            # therefore comes from the msys repository, and SDL3 is compiled
+            # from sdl_source_ref below, which is what this row always did.
+            packages: mingw-w64-i686-gcc cmake
             cc: gcc
             make_args: SDL=3
             sdl_source_ref: release-3.4.20
@@ -430,7 +433,6 @@ jobs:
           pkg_tag: ${{ matrix.pkg_tag }}
           msystem: ${{ matrix.msystem }}
           packages: ${{ matrix.packages }}
-          sdl_package: ${{ matrix.sdl_package }}
           apt: ${{ matrix.apt }}
           linux_arch: ${{ matrix.linux_arch }}
           bsd_arch: ${{ matrix.bsd_arch }}
