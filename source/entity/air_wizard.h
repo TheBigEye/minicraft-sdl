@@ -15,18 +15,12 @@
 typedef struct AirWizard AirWizard;
 
 struct AirWizard {
-    /* Inheritance: Mob, always the first member. */
-    Mob mob;
-    /* Current walking velocity. Java: `private int xa, ya` */
-    int xa, ya;
-    /* Ticks until it picks a new random direction. Java: randomWalkTime */
-    int randomWalkTime;
-    /* Countdown to the next attack cycle. Java: `private int attackDelay` */
-    int attackDelay;
-    /* Ticks left in the current cycle. Java: `private int attackTime` */
-    int attackTime;
-    /* Which spark pattern is being fired. Java: `private int attackType` */
-    int attackType;
+    Mob mob;               /* Inheritance: Mob, always the first member. */
+    int xa, ya;            /* Current walking velocity. Java: `private int xa, ya` */
+    int randomWalkTime;    /* Ticks until it picks a new random direction. Java: randomWalkTime */
+    int attackDelay;       /* Countdown to the next attack cycle. Java: `private int attackDelay` */
+    int attackTime;        /* Ticks left in the current cycle. Java: `private int attackTime` */
+    int attackType;        /* Which spark pattern is being fired. Java: `private int attackType` */
 };
 
 /* Constructor. Java: AirWizard() */

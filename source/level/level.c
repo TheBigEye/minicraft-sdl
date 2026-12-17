@@ -63,22 +63,9 @@ PUBLIC void level_create(Level* this, int w, int h, int depth, Level* parent) {
         return;
     }
 
-    this->render_background = level_render_background;
-    this->render_sprites    = level_render_sprites;
-    this->render_light      = level_render_light;
-    this->sort_and_render   = level_sort_and_render;
-    this->get_tile          = level_get_tile;
-    this->set_tile          = level_set_tile;
-    this->get_data          = level_get_data;
-    this->set_data          = level_set_data;
-    this->add               = level_add;
-    this->remove            = level_remove;
-    this->insert_entity     = level_insert_entity;
-    this->remove_entity     = level_remove_entity;
-    this->get_entities      = level_get_entities;
-    this->try_spawn         = level_try_spawn;
-    this->tick              = level_tick;
-    this->free              = level_free;
+    implement_all(this, level, render_background, render_sprites, render_light, sort_and_render,
+                               get_tile, set_tile, get_data, set_data, add, remove, insert_entity,
+                               remove_entity, get_entities, try_spawn, tick, free);
 
     random_create(&this->random);
     random_set_seed(&this->random, utils_get_time_ms());
@@ -176,8 +163,7 @@ PUBLIC void level_sort_and_render(Level* this, Screen* screen, ArrayList* list) 
 
     qsort(list->elements, (size_t) list->size, sizeof(void*), level_sprite_sorter);
 
-    for (int i = 0; i < list->size; ++i) {
-        Entity* e = list->elements[i];
+    for_each(Entity*, e, list) {
         e->render(e, screen);
     }
 }
@@ -240,8 +226,7 @@ PUBLIC void level_render_light(Level* this, Screen* screen, int xScroll, int ySc
 
             ArrayList* entities = &this->entitiesInTiles[x + y * this->w];
 
-            for (int i = 0; i < entities->size; ++i) {
-                Entity* e  = entities->elements[i];
+            for_each(Entity*, e, entities) {
                 int     lr = e->get_light_radius(e);
 
                 if (lr > 0) screen->render_light(screen, e->x - 1, e->y - 4, lr * 8);
@@ -371,8 +356,7 @@ PUBLIC void level_get_entities(Level* this, ArrayList* list, int x0, int y0, int
 
             ArrayList* entities = &this->entitiesInTiles[x + y * this->w];
 
-            for (int i = 0; i < entities->size; ++i) {
-                Entity* e = entities->elements[i];
+            for_each(Entity*, e, entities) {
 
                 if (entity_intersects(e, x0, y0, x1, y1)) {
                     list->add(list, e);
@@ -494,8 +478,7 @@ PUBLIC void level_free(Level* this) {
         for (int i = 0; i < this->w * this->h; ++i) {
             ArrayList* list = this->entitiesInTiles + i;
 
-            for (int j = 0; j < list->size; ++j) {
-                Entity* e = list->elements[j];
+            for_each(Entity*, e, list) {
 
                 if (!instanceof(e, ENTITY_PLAYER)) {
                     e->free(e);

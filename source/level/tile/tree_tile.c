@@ -22,11 +22,7 @@
 PUBLIC void treetile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = treetile_render;
-    this->may_pass = treetile_may_pass;
-    this->hurt     = treetile_hurt;
-    this->interact = treetile_interact;
-    this->tick     = treetile_tick;
+    override_all(this, treetile, render, may_pass, hurt, interact, tick);
 
     this->connects_to_grass = true;
 }

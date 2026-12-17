@@ -30,18 +30,10 @@ PUBLIC void mob_create(Mob* this) {
     entity_create(&this->entity);   /* super() */
 
     /* What Mob overrides from Entity. */
-    this->entity.tick        = (entity_tick_fn) mob_tick;
-    this->entity.blocks      = (entity_blocks_fn) mob_blocks;
-    this->entity.hurt        = (entity_hurt_fn) mob_hurt;
-    this->entity.hurt_tile   = (entity_hurt_tile_fn) mob_hurt_tile;
-    this->entity.die         = (entity_die_fn) mob_die;
-    this->entity.do_hurt     = (entity_do_hurt_fn) mob_do_hurt;
-    this->entity.is_swimming = (entity_is_swimming_fn) mob_is_swimming;
+    override_all(this->entity, mob, tick, blocks, hurt, hurt_tile, die, do_hurt, is_swimming);
 
     /* Mob's own methods. */
-    this->move           = mob_move;
-    this->find_start_pos = mob_find_start_pos;
-    this->heal           = mob_heal;
+    implement_all(this, mob, move, find_start_pos, heal);
 
     this->walkDist = this->dir = this->hurtTime = 0;
     this->xKnockback = this->yKnockback = 0;
@@ -152,7 +144,7 @@ PUBLIC OVERRIDE boolean mob_blocks(Mob* this, Entity* entity) {
  * tile itself to let this mob pass. Returns success; whoever spawns
  * retries until it succeeds.
  */
-PUBLIC OVERRIDE boolean mob_find_start_pos(Mob* this, Level* level) {
+PUBLIC boolean mob_find_start_pos(Mob* this, Level* level) {
     Random* random = &this->entity.random;
 
     int x = random->next_int(random, level->w);
@@ -251,7 +243,7 @@ PUBLIC OVERRIDE boolean mob_is_swimming(Mob* this) {
 
 /* Heals the mob, though not while recently hurt, shows a green number
  * popup and clamps health at maxHealth, as Java's Mob.heal(). */
-PUBLIC OVERRIDE void mob_heal(Mob* this, int heal) {
+PUBLIC void mob_heal(Mob* this, int heal) {
     if (this->hurtTime > 0) {
         return;
     }
@@ -280,7 +272,7 @@ PUBLIC OVERRIDE void mob_heal(Mob* this, int heal) {
  * the animation counter update from the requested velocity before the
  * collision work is delegated to entity_move().
  */
-PUBLIC OVERRIDE boolean mob_move(Mob* this, int xa, int ya) {
+PUBLIC boolean mob_move(Mob* this, int xa, int ya) {
     if (this->entity.is_swimming(&this->entity)) {
         if (this->swimTimer++ % 2 == 0) {
             return true;

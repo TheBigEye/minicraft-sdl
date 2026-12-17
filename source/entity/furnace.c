@@ -30,7 +30,7 @@ PUBLIC void furnace_create(Furnace* this) {
     furniture_create(this, name);
 
     /* Java: class Furnace extends Furniture */
-    this->entity.use = (entity_use_fn) furnace_use;
+    override_all(this->entity, furnace, use);
 
     this->entity.type = ENTITY_FURNACE;
     this->col = color_get4(-1, 000, 222, 333);

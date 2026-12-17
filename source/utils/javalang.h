@@ -26,6 +26,28 @@
  *             the constructor installs over an inherited slot. The base's
  *             own implementation does not carry it.
  *
+ * METHODS AND LOOPS
+ *
+ *   method(f)         The type of a method slot: a pointer to a function with
+ *                     the signature `f` was declared with. A class declares
+ *                     each method ONCE, as the prototype of its base
+ *                     implementation, and the struct slot takes its type from
+ *                     that prototype, so there is no `typedef` per method.
+ *
+ *   override(o, m, f) @Override in a constructor: installs `f` in slot `m` of
+ *                     object `o`, converting it to the slot's own type.
+ *
+ *   override_all(o, class, m1, m2, ...)
+ *                     One `override()` per name, each implementation being
+ *                     `class_m`: the naming rule below already says what the
+ *                     function is called, so it is not written twice.
+ *
+ *   implement(o, m, f), implement_all(o, class, m1, m2, ...)
+ *                     The same two, for the class that declares the methods
+ *                     (its constructor installs the base implementations).
+ *
+ *   for_each(T, e, list)   Java's `for (T e : list)`, for an ArrayList.
+ *
  * NAMING, in one place, because it is what makes the files read alike:
  *
  *   Types          PascalCase, as in Java: Player, TileId, MenuId.
@@ -154,9 +176,13 @@ STATIC inline int math_clamp(int v, int lo, int hi)  { v = v < lo ? lo : v; retu
  *     char text[16];
  *     string_format(text, "%d/%d", have, need);
  */
-#define string_format(buf, ...) \
-    ((void) sizeof(char[1 - 2 * !!__builtin_types_compatible_p(__typeof__(buf), __typeof__(&(buf)[0]))]), \
-     snprintf((buf), sizeof(buf), __VA_ARGS__))
+#ifdef __INTELLISENSE__
+    #define string_format(buf, ...)   snprintf((buf), sizeof(buf), __VA_ARGS__)
+#else
+    #define string_format(buf, ...) \
+        ((void) sizeof(char[1 - 2 * !!__builtin_types_compatible_p(__typeof__(buf), __typeof__(&(buf)[0]))]), \
+         snprintf((buf), sizeof(buf), __VA_ARGS__))
+#endif /* __INTELLISENSE__ */
 
 /* Assigning a String to a fixed buffer: the truncating `buf = value`. */
 #define string_copy(buf, value)   string_format(buf, "%s", value)
@@ -232,6 +258,123 @@ STATIC inline int math_clamp(int v, int lo, int hi)  { v = v < lo ? lo : v; retu
 
 #define LANG_FIRST(first, ...)                 first
 
+/* ---- Methods ----------------------------------------------------------- */
+
+/*
+ * Java declares a method once, in the class. The C port declares it once too:
+ * the prototype of the base implementation is the declaration, and the slot
+ * in the struct is typed after it, so that the signature never has to be
+ * written a second time (as a typedef) or named at the call that overrides it.
+ *
+ *     PUBLIC void entity_tick(Entity* this);          // the declaration
+ *
+ *     struct Entity {
+ *         method(entity_tick) tick;                    // void (*tick)(Entity*)
+ *     };
+ *
+ * The prototype has to come before the struct; nothing else is needed.
+ */
+/*
+ * IntelliSense (the VS Code C/C++ extension) is not always in GNU mode, where
+ * it does not know __typeof__ or the __builtin_* functions used below, and then
+ * reports "identifier __typeof__ is undefined", a struct with "no field", and
+ * "operator -> applied to int" on every use of these macros. It defines
+ * __INTELLISENSE__, so it gets simpler definitions that need no extension and
+ * every real compiler keeps the checked ones. The price is only that the
+ * editor cannot check the signature of a slot: its type is "some function
+ * taking a pointer first", so calls through slots that return something
+ * other than int or void may be underlined there. The compilers catch those.
+ */
+#ifdef __INTELLISENSE__
+    typedef int (*LangMethod)(void*, ...);
+
+    typedef void* (*LangMethodPtr)(void*, ...);
+
+    #define method(implementation)       LangMethod
+    #define method_ptr(implementation)   LangMethodPtr
+#else
+    #define method(implementation)       __typeof__(implementation)*
+    #define method_ptr(implementation)   method(implementation)
+#endif /* __INTELLISENSE__ */
+
+/* method_ptr() is method() for a slot that returns a pointer: only the editor
+ * tells them apart (see above), so that `list->get(list, i)` is not flagged. */
+
+/*
+ * Java's @Override in a constructor: puts `implementation` in the slot
+ * `slot` of `object`. A subclass method takes its own type as the receiver
+ * (`AirWizard* this`) where the slot says `Entity* this`; the conversion is
+ * made to the slot's type, taken from the slot itself, so no typedef is
+ * named. A misspelt slot or implementation does not compile.
+ *
+ *     override(this->mob.entity, tick, airwizard_tick);
+ *
+ * `object` is the object (`this->mob.entity`) or a pointer variable (`this`);
+ * it must be an lvalue, so `&this->mob.entity` is not accepted.
+ */
+#ifdef __INTELLISENSE__
+    #define override(object, slot, implementation) \
+        ((void) sizeof(object), (void) (implementation))
+#else
+    #define override(object, slot, implementation) \
+        (LANG_OBJECT(object)->slot = (__typeof__(LANG_OBJECT(object)->slot)) (implementation))
+
+    /* The object as a pointer, whether the caller wrote the object or a pointer
+     * to it (GCC and Clang: type class 5 is "pointer"). */
+    #define LANG_OBJECT(object) \
+        __builtin_choose_expr(__builtin_classify_type(object) == 5, (object), &(object))
+#endif /* __INTELLISENSE__ */
+
+/*
+ * Several overrides in one line, for the case the naming rule covers: the
+ * implementation of method `m` for class `c` is called `c_m`.
+ *
+ *     override_all(this->mob.entity, airwizard, tick, render, die);
+ *
+ * is
+ *
+ *     override(this->mob.entity, tick,   airwizard_tick);
+ *     override(this->mob.entity, render, airwizard_render);
+ *     override(this->mob.entity, die,    airwizard_die);
+ *
+ * Up to sixteen methods per call.
+ */
+#define override_all(object, prefix, ...) \
+    LANG_CAT(LANG_OVERRIDE_, LANG_COUNT(__VA_ARGS__))(object, prefix, __VA_ARGS__)
+
+/*
+ * The same two, for the class that DECLARES the methods: its constructor puts
+ * the base implementations in their slots (the method bodies of a Java class,
+ * as opposed to the overrides of a subclass). They are the same macros under
+ * the name that says what is happening, so no @Override is implied.
+ *
+ *     implement_all(this, entity, tick, render, die);    // entity_tick, ...
+ */
+#define implement(object, slot, implementation)   override(object, slot, implementation)
+#define implement_all(object, prefix, ...)        override_all(object, prefix, __VA_ARGS__)
+
+#define LANG_COUNT(...) \
+    LANG_COUNT_(__VA_ARGS__, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)
+#define LANG_COUNT_(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, _11, _12, _13, _14, _15, _16, N, ...) N
+
+#define LANG_OVERRIDE_ONE(o, c, m)       override(o, m, LANG_CAT(c, LANG_CAT(_, m)));
+#define LANG_OVERRIDE_1(o, c, m)         LANG_OVERRIDE_ONE(o, c, m)
+#define LANG_OVERRIDE_2(o, c, m, ...)    LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_1(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_3(o, c, m, ...)    LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_2(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_4(o, c, m, ...)    LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_3(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_5(o, c, m, ...)    LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_4(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_6(o, c, m, ...)    LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_5(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_7(o, c, m, ...)    LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_6(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_8(o, c, m, ...)    LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_7(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_9(o, c, m, ...)    LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_8(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_10(o, c, m, ...)   LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_9(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_11(o, c, m, ...)   LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_10(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_12(o, c, m, ...)   LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_11(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_13(o, c, m, ...)   LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_12(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_14(o, c, m, ...)   LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_13(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_15(o, c, m, ...)   LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_14(o, c, __VA_ARGS__)
+#define LANG_OVERRIDE_16(o, c, m, ...)   LANG_OVERRIDE_ONE(o, c, m) LANG_OVERRIDE_15(o, c, __VA_ARGS__)
+
 /* ---- Allocation -------------------------------------------------------- */
 
 /**
@@ -248,5 +391,35 @@ STATIC inline int math_clamp(int v, int lo, int hi)  { v = v < lo ? lo : v; retu
 
 /** Frees `obj` and clears the pointer, so a second delete is harmless. */
 #define delete(obj)         do { free((void*) (obj)); (obj) = null; } while (0)
+
+/* ---- java.util loops --------------------------------------------------- */
+
+/*
+ * Java's enhanced for over an ArrayList:
+ *
+ *     for_each(Entity*, e, level->entities) { e->tick(e); }
+ *
+ * is `for (Entity e : level.entities)`. `type` is the element's pointer type
+ * and `list` an ArrayList or a pointer to one. The size is read on every
+ * pass, as the hand-written loop did, so a list that grows in the body is
+ * still walked to its end. `break`, `continue` and `return` behave as in any
+ * loop. It cannot be used where the body removes elements from the list:
+ * those loops need the index, and keep it.
+ */
+#ifdef __INTELLISENSE__
+    #define for_each(type, var, list) \
+        for (type var = (type) ((void) sizeof(list), null); var; var = null)
+#else
+    #define for_each(type, var, list) \
+        for (int var##_index_ = 0, var##_stop_ = 0; \
+             !var##_stop_ && var##_index_ < LANG_LIST(list)->size; ++var##_index_) \
+            for (type var = (type) LANG_LIST(list)->elements[var##_index_], *var##_once_ = (void*) 1; \
+                 var##_once_ ? (var##_stop_ = 1, 1) : 0; var##_once_ = null, var##_stop_ = 0)
+
+    /* The list as a pointer, whether the caller wrote the list or a pointer to
+     * it (GCC and Clang: type class 5 is "pointer"). */
+    #define LANG_LIST(list) \
+        __builtin_choose_expr(__builtin_classify_type(list) == 5, (list), &(list))
+#endif /* __INTELLISENSE__ */
 
 #endif /* UTILS_JAVALANG_H_ */

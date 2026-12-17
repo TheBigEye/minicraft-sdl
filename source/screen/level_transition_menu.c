@@ -20,8 +20,7 @@ PUBLIC void leveltransitionmenu_create(LevelTransitionMenu* this) {
     this->time = 0;
     this->dir = 0;
 
-    this->menu.tick = leveltransitionmenu_tick;
-    this->menu.render = leveltransitionmenu_render;
+    override_all(this->menu, leveltransitionmenu, tick, render);
     this->menu.init = leveltransitionmenu_init;
 }
 

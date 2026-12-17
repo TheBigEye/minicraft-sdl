@@ -21,8 +21,7 @@ PUBLIC void smashparticle_create(SmashParticle* this, int x, int y) {
 
     /* What SmashParticle overrides from Entity.
      * Java: class SmashParticle extends Entity */
-    this->entity.tick   = (entity_tick_fn) smashparticle_tick;
-    this->entity.render = (entity_render_fn) smashparticle_render;
+    override_all(this->entity, smashparticle, tick, render);
 
     this->entity.type = ENTITY_SMASHPARTICLE;
 

@@ -37,10 +37,7 @@ PUBLIC void itementity_create(ItemEntity* this, Item item, int x, int y) {
 
     /* What ItemEntity overrides from Entity.
      * Java: class ItemEntity extends Entity */
-    this->entity.tick            = (entity_tick_fn) itementity_tick;
-    this->entity.render          = (entity_render_fn) itementity_render;
-    this->entity.touched_by      = (entity_touched_by_fn) itementity_touched_by;
-    this->entity.is_blockable_by = (entity_is_blockable_by_fn) itementity_is_blockable_by;
+    override_all(this->entity, itementity, tick, render, touched_by, is_blockable_by);
 
     this->entity.type = ENTITY_ITEMENTITY;
 

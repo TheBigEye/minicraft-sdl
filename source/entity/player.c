@@ -74,15 +74,8 @@ PUBLIC void player_create(Player* this) {
     mob_create(&this->mob);   /* super() */
 
     /* What the class Player overrides. Java: class Player extends Mob */
-    this->mob.entity.tick             = (entity_tick_fn) player_tick;
-    this->mob.entity.render           = (entity_render_fn) player_render;
-    this->mob.entity.touched_by       = (entity_touched_by_fn) player_touched_by;
-    this->mob.entity.touch_item       = (entity_touch_item_fn) player_touch_item;
-    this->mob.entity.can_swim         = (entity_can_swim_fn) player_can_swim;
-    this->mob.entity.get_light_radius = (entity_get_light_radius_fn) player_get_light_radius;
-    this->mob.entity.die              = (entity_die_fn) player_die;
-    this->mob.entity.do_hurt          = (entity_do_hurt_fn) player_do_hurt;
-    this->mob.entity.free             = (entity_free_fn) player_free;
+    override_all(this->mob.entity, player, tick, render, touched_by, touch_item, can_swim,
+                 get_light_radius, die, do_hurt, free);
 
     this->mob.entity.type = ENTITY_PLAYER;
     this->mob.entity.x = 24;
@@ -495,8 +488,7 @@ PRIVATE boolean player_use_5(Player* this, int x0, int y0, int x1, int y1) {
     arraylist_create(&entities);
     this->mob.entity.level->get_entities(this->mob.entity.level, &entities, x0, y0, x1, y1);
 
-    for (int i = 0; i < entities.size; ++i) {
-        Entity* e = entities.elements[i];
+    for_each(Entity*, e, entities) {
 
         if (e != (Entity*) this) {
             if (e->use(e, this, this->attackDir)) {
@@ -523,8 +515,7 @@ PRIVATE boolean player_interact(Player* this, int x0, int y0, int x1, int y1) {
     arraylist_create(&entities);
     this->mob.entity.level->get_entities(this->mob.entity.level, &entities, x0, y0, x1, y1);
 
-    for (int i = 0; i < entities.size; ++i) {
-        Entity* e = entities.elements[i];
+    for_each(Entity*, e, entities) {
 
         if (e != (Entity*) this) {
             if (entity_interact(e, this, this->activeItem, this->attackDir)) {
@@ -551,8 +542,7 @@ PRIVATE void player_hurt(Player* this, int x0, int y0, int x1, int y1) {
     arraylist_create(&entities);
     this->mob.entity.level->get_entities(this->mob.entity.level, &entities, x0, y0, x1, y1);
 
-    for (int i = 0; i < entities.size; ++i) {
-        Entity* e = entities.elements[i];
+    for_each(Entity*, e, entities) {
 
         if (e != (Entity*) this) {
             e->hurt(e, &this->mob, player_get_attack_damage(this, e), this->attackDir);
@@ -827,8 +817,7 @@ PUBLIC void player_game_won(Player* this) {
  * usually are), avoiding double frees. C-only.
  */
 PUBLIC OVERRIDE void player_free(Player* this) {
-    for (int i = 0; i < this->inventory.items.size; ++i) {
-        Item* item = this->inventory.items.elements[i];
+    for_each(Item*, item, this->inventory.items) {
 
         if (item == this->activeItem) this->activeItem = null;
         if (item == this->attackItem) this->attackItem = null;

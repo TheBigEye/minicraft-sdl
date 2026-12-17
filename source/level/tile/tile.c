@@ -172,16 +172,17 @@ PUBLIC boolean tile_connects_to_liquid(Tile* this) {
  * override whatever they need.
  */
 PUBLIC void tile_init(Tile* this, TileId id) {
-    this->render             = tile_render;
-    this->may_pass           = tile_may_pass;
-    this->get_light_radius   = tile_get_light_radius;
-    this->hurt               = tile_hurt;
-    this->bumped_into        = tile_bumped_into;
-    this->tick               = tile_tick;
-    this->stepped_on         = tile_stepped_on;
-    this->interact           = tile_interact;
-    this->use                = tile_use;
-    this->connects_to_liquid = tile_connects_to_liquid;
+    implement_all(this, tile,
+        render,
+        may_pass,
+        get_light_radius,
+        hurt, bumped_into,
+        tick,
+        stepped_on,
+        interact,
+        use,
+        connects_to_liquid
+    );
 
     random_create(&this->random);
     random_set_seed(&this->random, utils_get_time_us() / 1000);

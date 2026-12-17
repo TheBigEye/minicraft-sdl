@@ -250,27 +250,27 @@ PUBLIC void crafting_init(void) {
 
 /* Frees every recipe, and its cost items, in all four lists. */
 PUBLIC void crafting_free(void) {
-    for (int i = 0; i < crafting_anvilRecipes.size; ++i) {
-        recipe_free(crafting_anvilRecipes.elements[i]);
-        delete(crafting_anvilRecipes.elements[i]);
+    for_each(Recipe*, recipe, crafting_anvilRecipes) {
+        recipe_free(recipe);
+        delete(recipe);
     }
     crafting_anvilRecipes.free(&crafting_anvilRecipes);
 
-    for (int i = 0; i < crafting_ovenRecipes.size; ++i) {
-        recipe_free(crafting_ovenRecipes.elements[i]);
-        delete(crafting_ovenRecipes.elements[i]);
+    for_each(Recipe*, recipe, crafting_ovenRecipes) {
+        recipe_free(recipe);
+        delete(recipe);
     }
     crafting_ovenRecipes.free(&crafting_ovenRecipes);
 
-    for (int i = 0; i < crafting_furnaceRecipes.size; ++i) {
-        recipe_free(crafting_furnaceRecipes.elements[i]);
-        delete(crafting_furnaceRecipes.elements[i]);
+    for_each(Recipe*, recipe, crafting_furnaceRecipes) {
+        recipe_free(recipe);
+        delete(recipe);
     }
     crafting_furnaceRecipes.free(&crafting_furnaceRecipes);
 
-    for (int i = 0; i < crafting_workbenchRecipes.size; ++i) {
-        recipe_free(crafting_workbenchRecipes.elements[i]);
-        delete(crafting_workbenchRecipes.elements[i]);
+    for_each(Recipe*, recipe, crafting_workbenchRecipes) {
+        recipe_free(recipe);
+        delete(recipe);
     }
     crafting_workbenchRecipes.free(&crafting_workbenchRecipes);
 }

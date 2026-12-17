@@ -95,8 +95,7 @@ PUBLIC void vignette_tick(Level* level, Player* player) {
         int nearestSq = VIGNETTE_FAR * VIGNETTE_FAR;
         boolean found = false;
 
-        for (int i = 0; i < level->entities.size; ++i) {
-            Entity* e = level->entities.elements[i];
+        for_each(Entity*, e, level->entities) {
 
             if (e->removed || !vignette_is_hostile(e)) continue;
 

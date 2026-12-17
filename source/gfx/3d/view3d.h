@@ -69,20 +69,6 @@ struct Screen;
  */
 typedef struct FirstPersonView FirstPersonView;
 
-typedef void      (*view_init_fn)          (FirstPersonView* this);
-typedef void      (*view_free_fn)          (FirstPersonView* this);
-typedef size_t    (*view_buffer_bytes_fn)  (FirstPersonView* this);
-typedef boolean   (*view_enabled_fn)       (FirstPersonView* this);
-typedef void      (*view_set_enabled_fn)   (FirstPersonView* this, boolean enabled);
-typedef void      (*view_reset_camera_fn)  (FirstPersonView* this, struct Player* player,
-                                            boolean snapYaw);
-typedef int       (*view_facing_dir_fn)    (FirstPersonView* this);
-typedef void      (*view_player_tick_fn)   (FirstPersonView* this, struct Player* player);
-typedef void      (*view_render_fn)        (FirstPersonView* this, struct Level* level,
-                                            struct Player* player, boolean dimmed);
-typedef uint32_t  (*view_rgb_at_fn)        (FirstPersonView* this, int x, int y);
-typedef void      (*view_set_yaw_fn)       (FirstPersonView* this, double radians);
-typedef void      (*view_debug_yaw_fn)     (FirstPersonView* this, double* out);
 
 /* Per-frame sprite reference, sorted by depth before drawing. */
 typedef struct ViewSprRef ViewSprRef;
@@ -91,17 +77,17 @@ struct FirstPersonView {
     /* --- methods, installed by view3d_create() --- */
 
     /* Allocates the buffers and builds the procedural textures. Idempotent. */
-    view_init_fn init;
+    void (*init)(FirstPersonView* this);
 
     /* Releases every buffer this object owns. Safe to call more than once. */
-    view_free_fn free;
+    void (*free)(FirstPersonView* this);
 
     /* Bytes currently reserved by the renderer's own framebuffers. */
-    view_buffer_bytes_fn buffer_bytes;
+    size_t (*buffer_bytes)(FirstPersonView* this);
 
     /* F7 toggle state. 2D rendering is untouched while this is false. */
-    view_enabled_fn enabled;
-    view_set_enabled_fn set_enabled;
+    boolean (*enabled)(FirstPersonView* this);
+    void (*set_enabled)(FirstPersonView* this, boolean enabled);
 
     /*
      * Drops accumulated sub-pixel movement and turn inertia. Called on
@@ -109,10 +95,10 @@ struct FirstPersonView {
      * player after a transition. When `snapYaw` is true, aligns the camera
      * to player->mob.dir.
      */
-    view_reset_camera_fn reset_camera;
+    void (*reset_camera)(FirstPersonView* this, struct Player* player, boolean snapYaw);
 
     /* Nearest Minicraft cardinal direction (0=S, 1=N, 2=W, 3=E). */
-    view_facing_dir_fn facing_dir;
+    int (*facing_dir)(FirstPersonView* this);
 
     /*
      * First-person controller, called once per fixed game tick from
@@ -121,17 +107,17 @@ struct FirstPersonView {
      * on vanilla's even-tick cadence, and restores mob.dir to the camera's
      * cardinal facing.
      */
-    view_player_tick_fn player_tick;
+    void (*player_tick)(FirstPersonView* this, struct Player* player);
 
     /* Draws one frame into the internal RGB buffer. */
-    view_render_fn render;
+    void (*render)(FirstPersonView* this, struct Level* level, struct Player* player, boolean dimmed);
 
     /* Reads back 0x00RRGGBB at (x, y) inside VIEW3D_W x VIEW3D_H. */
-    view_rgb_at_fn rgbAt;
+    uint32_t (*rgbAt)(FirstPersonView* this, int x, int y);
 
     /* Test hooks: the camera's yaw, in radians in / degrees out. */
-    view_set_yaw_fn set_yaw;
-    view_debug_yaw_fn debug_yaw;
+    void (*set_yaw)(FirstPersonView* this, double radians);
+    void (*debug_yaw)(FirstPersonView* this, double* out);
 
     /* --- state --- */
 

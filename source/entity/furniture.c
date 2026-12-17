@@ -190,11 +190,7 @@ PUBLIC void furniture_create(Furniture* this, String name) {
 
     /* What Furniture overrides from Entity.
      * Java: class Furniture extends Entity */
-    this->entity.tick       = (entity_tick_fn) furniture_tick;
-    this->entity.render     = (entity_render_fn) furniture_render;
-    this->entity.blocks     = (entity_blocks_fn) furniture_blocks;
-    this->entity.touched_by = (entity_touched_by_fn) furniture_touched_by;
-    this->entity.free       = (entity_free_fn) furniture_free;
+    override_all(this->entity, furniture, tick, render, blocks, touched_by, free);
 
     this->pushTime = 0;
     this->pushDir = -1;

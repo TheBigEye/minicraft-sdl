@@ -28,8 +28,7 @@ PUBLIC void containermenu_create(ContainerMenu* this) {
     this->oSelected = 0;
     this->selected = 0;
 
-    this->menu.tick = containermenu_tick;
-    this->menu.render = containermenu_render;
+    override_all(this->menu, containermenu, tick, render);
     this->menu.init = containermenu_init;
 }
 

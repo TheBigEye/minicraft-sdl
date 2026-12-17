@@ -36,13 +36,8 @@ STATIC FINAL unsigned long long int addend     = 0xBULL;
 
 /* Constructor: installs the methods. */
 PUBLIC void random_create(Random* this) {
-    this->set_seed      = random_set_seed;
-    this->next          = random_next;
-    this->next_int      = random_next_int;
-    this->next_float    = random_next_float;
-    this->next_double   = random_next_double;
-    this->next_gaussian = random_next_gaussian;
-    this->next_boolean  = random_next_boolean;
+    implement_all(this, random, set_seed, next, next_int, next_float, next_double, next_gaussian,
+                                next_boolean);
 
     this->seed = 0;
     this->nextNextGaussian = 0.0f;

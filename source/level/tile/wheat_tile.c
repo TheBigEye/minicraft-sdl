@@ -21,11 +21,7 @@
 PUBLIC void wheat_tile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render     = wheattile_render;
-    this->tick       = wheattile_tick;
-    this->hurt       = wheattile_hurt;
-    this->stepped_on = wheattile_stepped_on;
-    this->interact   = wheattile_interact;
+    override_all(this, wheattile, render, tick, hurt, stepped_on, interact);
 }
 
 

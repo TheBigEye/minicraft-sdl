@@ -27,10 +27,7 @@ PUBLIC void slime_create(Slime* this, int lvl) {
 
     /* What the Slime class overrides from Mob.
      * Java: class Slime extends Mob */
-    this->mob.entity.tick       = (entity_tick_fn) slime_tick;
-    this->mob.entity.render     = (entity_render_fn) slime_render;
-    this->mob.entity.touched_by = (entity_touched_by_fn) slime_touched_by;
-    this->mob.entity.die        = (entity_die_fn) slime_die;
+    override_all(this->mob.entity, slime, tick, render, touched_by, die);
 
     if (lvl <= 0) LOG_WARN("Slime of level %d: expected > 0", lvl);
 

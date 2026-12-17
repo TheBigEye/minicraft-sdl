@@ -22,11 +22,7 @@
 PUBLIC void cactustile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render      = cactustile_render;
-    this->may_pass    = cactustile_may_pass;
-    this->hurt        = cactustile_hurt;
-    this->bumped_into = cactustile_bumped_into;
-    this->tick        = cactustile_tick;
+    override_all(this, cactustile, render, may_pass, hurt, bumped_into, tick);
 
     this->connects_to_sand = true;
 }

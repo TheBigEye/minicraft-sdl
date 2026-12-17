@@ -20,9 +20,7 @@
 PUBLIC void flowertile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = flowertile_render;
-    this->hurt     = flowertile_hurt;
-    this->interact = flowertile_interact;
+    override_all(this, flowertile, render, hurt, interact);
 
     this->connects_to_grass = true;
 }

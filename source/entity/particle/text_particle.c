@@ -26,9 +26,7 @@ PUBLIC void textparticle_create(TextParticle* this, String message, int x, int y
     /* What TextParticle overrides from Entity, destructor included: it
      * releases the string when the message is its own.
      * Java: class TextParticle extends Entity */
-    this->entity.tick   = (entity_tick_fn) textparticle_tick;
-    this->entity.render = (entity_render_fn) textparticle_render;
-    this->entity.free   = (entity_free_fn) textparticle_free;
+    override_all(this->entity, textparticle, tick, render, free);
 
     this->entity.type = ENTITY_TEXTPARTICLE;
 

@@ -14,9 +14,7 @@
 PUBLIC void saplingtile_init(Tile* this, TileId id, TileId onType, TileId growsTo) {
     tile_init(this, id);
 
-    this->render = saplingtile_render;
-    this->tick   = saplingtile_tick;
-    this->hurt   = saplingtile_hurt;
+    override_all(this, saplingtile, render, tick, hurt);
 
     this->add.sapling.onType  = onType;
     this->add.sapling.growsTo = growsTo;

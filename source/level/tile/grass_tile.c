@@ -21,9 +21,7 @@
 PUBLIC void grasstile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = grasstile_render;
-    this->tick     = grasstile_tick;
-    this->interact = grasstile_interact;
+    override_all(this, grasstile, render, tick, interact);
 
     this->connects_to_grass = true;
 }

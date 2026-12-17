@@ -8,7 +8,6 @@
 #include "air_wizard.h"
 
 #include <math.h>
-#include <stdlib.h>
 
 #include "../game.h"
 #include "../gfx/color.h"
@@ -24,11 +23,7 @@ PUBLIC void airwizard_create(AirWizard* this) {
 
     /* What AirWizard overrides from Mob.
      * Java: class AirWizard extends Mob */
-    this->mob.entity.tick       = (entity_tick_fn) airwizard_tick;
-    this->mob.entity.render     = (entity_render_fn) airwizard_render;
-    this->mob.entity.touched_by = (entity_touched_by_fn) airwizard_touched_by;
-    this->mob.entity.die        = (entity_die_fn) airwizard_die;
-    this->mob.entity.do_hurt    = (entity_do_hurt_fn) airwizard_do_hurt;
+    override_all(this->mob.entity, airwizard, tick, render, touched_by, die, do_hurt);
 
     this->mob.entity.type = ENTITY_AIRWIZARD;
     this->mob.entity.x = this->mob.entity.random.next_int(&this->mob.entity.random, 64 * 16);
@@ -98,8 +93,7 @@ PUBLIC OVERRIDE void airwizard_tick(AirWizard* this) {
      * `randomWalkTime == 0`, not `>= 0`: while the wizard is in a random
      * walk it ignores the player entirely.
      */
-    if (game_player && game_player->mob.entity.level == this->mob.entity.level
-            && this->randomWalkTime == 0) {
+    if (game_player && game_player->mob.entity.level == this->mob.entity.level && this->randomWalkTime == 0) {
         int xd = game_player->mob.entity.x - this->mob.entity.x;
         int yd = game_player->mob.entity.y - this->mob.entity.y;
 

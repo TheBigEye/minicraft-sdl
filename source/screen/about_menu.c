@@ -28,8 +28,7 @@ AboutMenu aboutmenu;
 
 /* Java: new AboutMenu(). Installs the methods. */
 PUBLIC void aboutmenu_create(AboutMenu* this) {
-    this->menu.tick = aboutmenu_tick;
-    this->menu.render = aboutmenu_render;
+    override_all(this->menu, aboutmenu, tick, render);
     this->menu.init = aboutmenu_init;
 }
 

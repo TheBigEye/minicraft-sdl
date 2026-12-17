@@ -101,8 +101,7 @@ PUBLIC Recipe* recipe_add_cost(Recipe* this, struct Resource* resource, int coun
  * Sets canCraft only when the inventory holds every cost in full.
  */
 PUBLIC void recipe_check_can_craft(Recipe* this, struct Player* player) {
-    for (int i = 0; i < this->costs.size; ++i) {
-        Item* item = this->costs.elements[i];
+    for_each(Item*, item, this->costs) {
 
         if (item->id == ITEM_RESOURCE) {
             if (!inventory_has_resources(&player->inventory, item->add.resource.resource, item->add.resource.count)) {
@@ -179,8 +178,7 @@ PUBLIC void recipe_craft(Recipe* this, struct Player* player) {
 /* Java: Recipe.deductCost(Player). Removes every resource cost from the
  * player's inventory. */
 PUBLIC void recipe_deduct_cost(Recipe* this, struct Player* player) {
-    for (int i = 0; i < this->costs.size; ++i) {
-        Item* item = this->costs.elements[i];
+    for_each(Item*, item, this->costs) {
 
         if (item->id == ITEM_RESOURCE) {
             inventory_remove_resource(&player->inventory, item->add.resource.resource, item->add.resource.count);

@@ -15,8 +15,7 @@
 
 /* Java: private Inventory.findResource(Resource) */
 PRIVATE Item* inventory_find_resource(Inventory* this, Resource* resource) {
-    for (int i = 0; i < this->items.size; ++i) {
-        Item* item = this->items.elements[i];
+    for_each(Item*, item, this->items) {
 
         if (item && item->id == ITEM_RESOURCE) {
             if (item->add.resource.resource == resource) return item;
@@ -124,8 +123,8 @@ PUBLIC int inventory_count(Inventory* this, Item* item) {
     } else {
         int count = 0;
 
-        for (int i = 0; i < this->items.size; ++i) {
-            if (item_matches(this->items.elements[i], item)) ++count;
+        for_each(Item*, other, this->items) {
+            if (item_matches(other, item)) ++count;
         }
 
         return count;

@@ -22,9 +22,7 @@ STATIC Random wRandom;
 PUBLIC void watertile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = watertile_render;
-    this->tick     = watertile_tick;
-    this->may_pass = watertile_may_pass;
+    override_all(this, watertile, render, tick, may_pass);
 
     this->connects_to_sand  = true;
     this->connects_to_water = true;

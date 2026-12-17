@@ -28,8 +28,7 @@ PUBLIC void chest_create(Chest* this) {
 
     /* Java: class Chest extends Furniture, plus its own destructor, which
      * releases the inventory. */
-    this->furniture.entity.use  = (entity_use_fn) chest_use;
-    this->furniture.entity.free = (entity_free_fn) chest_free;
+    override_all(this->furniture.entity, chest, use, free);
 
     this->furniture.entity.type = ENTITY_CHEST;
     this->furniture.col = color_get4(-1, 110, 331, 552);

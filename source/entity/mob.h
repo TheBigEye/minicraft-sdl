@@ -25,10 +25,16 @@ struct Level;
 
 typedef struct Mob Mob;
 
-/* Signatures of the Mob methods. */
-typedef boolean (*mob_move_fn)          (Mob* this, int xa, int ya);
-typedef boolean (*mob_find_start_pos_fn)(Mob* this, struct Level* level);
-typedef void    (*mob_heal_fn)          (Mob* this, int heal);
+/* The three methods Mob adds to Entity's, declared once: the slots of the struct
+ * below take their types from these prototypes (see method() in javalang.h). */
+/* Movement with knockback, swim pacing and facing update. */
+PUBLIC boolean mob_move(Mob* this, int xa, int ya);
+
+/* Picks a random spawn tile far from the player and from other mobs. */
+PUBLIC boolean mob_find_start_pos(Mob* this, struct Level* level);
+
+/* Restores health, capped at maxHealth, with a green number popup. */
+PUBLIC void mob_heal(Mob* this, int heal);
 
 struct Mob {
     /* Inheritance: Entity, always the first member. */
@@ -37,11 +43,11 @@ struct Mob {
     /* --- methods, installed by mob_create() --- */
 
     /* Java: Mob.move(int xa, int ya) */
-    mob_move_fn move;
+    method(mob_move) move;
     /* Java: Mob.findStartPos(Level) */
-    mob_find_start_pos_fn find_start_pos;
+    method(mob_find_start_pos) find_start_pos;
     /* Java: Mob.heal(int) */
-    mob_heal_fn heal;
+    method(mob_heal) heal;
 
     /* --- data --- */
 
@@ -79,23 +85,14 @@ PUBLIC OVERRIDE void mob_tick(Mob* this);
 /* Removes the mob from the level. Java: Mob.die() */
 PUBLIC OVERRIDE void mob_die(Mob* this);
 
-/* Movement with knockback, swim pacing and facing update. */
-PUBLIC OVERRIDE boolean mob_move(Mob* this, int xa, int ya);
-
 /* True while standing in water or lava. Java: Mob.isSwimming() */
 PUBLIC OVERRIDE boolean mob_is_swimming(Mob* this);
 
 /* A mob blocks the entities that report isBlockableBy(mob). */
 PUBLIC OVERRIDE boolean mob_blocks(Mob* this, Entity* entity);
 
-/* Restores health, capped at maxHealth, with a green number popup. */
-PUBLIC OVERRIDE void mob_heal(Mob* this, int heal);
-
 /* Applies damage: red number popup, knockback and hurt cooldown. */
 PUBLIC OVERRIDE void mob_do_hurt(Mob* this, int damage, int attackDir);
-
-/* Picks a random spawn tile far from the player and from other mobs. */
-PUBLIC OVERRIDE boolean mob_find_start_pos(Mob* this, struct Level* level);
 
 /*
  * Damage coming from a tile, lava or a cactus: it forwards to do_hurt.

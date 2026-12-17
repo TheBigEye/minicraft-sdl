@@ -21,10 +21,7 @@ PUBLIC void zombie_create(Zombie* this, int lvl) {
 
     /* What the Zombie class overrides from Mob.
      * Java: class Zombie extends Mob */
-    this->mob.entity.tick       = (entity_tick_fn) zombie_tick;
-    this->mob.entity.render      = (entity_render_fn) zombie_render;
-    this->mob.entity.touched_by  = (entity_touched_by_fn) zombie_touched_by;
-    this->mob.entity.die         = (entity_die_fn) zombie_die;
+    override_all(this->mob.entity, zombie, tick, render, touched_by, die);
 
     this->mob.entity.type = ENTITY_ZOMBIE;
     this->mob.entity.x = this->mob.entity.random.next_int(&this->mob.entity.random, 64 * 16);

@@ -32,8 +32,7 @@ InstructionsMenu instructionsmenu;
 
 /* Java: new InstructionsMenu(). Installs the methods. */
 PUBLIC void instructionsmenu_create(InstructionsMenu* this) {
-    this->menu.tick = instructionsmenu_tick;
-    this->menu.render = instructionsmenu_render;
+    override_all(this->menu, instructionsmenu, tick, render);
     this->menu.init = instructionsmenu_init;
 }
 

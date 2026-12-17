@@ -14,8 +14,7 @@
 PUBLIC void holetile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = holetile_render;
-    this->may_pass = holetile_may_pass;
+    override_all(this, holetile, render, may_pass);
 
     this->connects_to_sand  = true;
     this->connects_to_water = true;

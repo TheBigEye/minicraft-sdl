@@ -20,8 +20,7 @@
 PUBLIC void cloudtile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = cloudtile_render;
-    this->interact = cloudtile_interact;
+    override_all(this, cloudtile, render, interact);
 }
 
 

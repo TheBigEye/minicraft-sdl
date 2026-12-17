@@ -31,9 +31,7 @@ PUBLIC void spark_create(Spark* this, AirWizard* owner, double xa, double ya) {
     entity_create(&this->entity);   /* super() */
 
     /* What Spark overrides from Entity. Java: class Spark extends Entity */
-    this->entity.tick            = (entity_tick_fn) spark_tick;
-    this->entity.render          = (entity_render_fn) spark_render;
-    this->entity.is_blockable_by = (entity_is_blockable_by_fn) spark_is_blockable_by;
+    override_all(this->entity, spark, tick, render, is_blockable_by);
 
     this->entity.type = ENTITY_SPARK;
 
@@ -75,8 +73,7 @@ PUBLIC OVERRIDE void spark_tick(Spark* this) {
 
     this->entity.level->get_entities(this->entity.level, &toHit, this->entity.x, this->entity.y, this->entity.x, this->entity.y);
 
-    for (int i = 0; i < toHit.size; ++i) {
-        Entity* e = toHit.elements[i];
+    for_each(Entity*, e, toHit) {
 
         if (entity_is_mob(e) && !instanceof(e, ENTITY_AIRWIZARD)) {
             e->hurt(e, &this->owner->mob, 1, ((Mob*) e)->dir ^ 1);

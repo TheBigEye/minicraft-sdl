@@ -215,7 +215,7 @@ if (instanceof(e, ENTITY_PLAYER)) { ... }           /* Java: if (e instanceof Pl
 ```
 
 `source/utils/javalang.h` is the vocabulary that makes this read like Java, and
-all of it is free at run time (macros, typedefs and `static inline` functions):
+all of it is free at run time (macros and `static inline` functions):
 
 | Java                         | C                                        |
 |------------------------------|------------------------------------------|
@@ -224,9 +224,49 @@ all of it is free at run time (macros, typedefs and `static inline` functions):
 | `boolean`, `null`, `byte`, `String` | the same names (`byte` is unsigned, as Minicraft's `& 0xff` expects) |
 | `new T()`, `new T[n]`        | `new(T)`, `new_array(T, n)`              |
 | `x instanceof Player`        | `instanceof(x, ENTITY_PLAYER)`           |
+| `for (Entity e : list)`      | `for_each(Entity*, e, list)`             |
+| `@Override` in a constructor | `override(this->entity, tick, airwizard_tick)` |
+| every `@Override` of a class | `override_all(this->entity, airwizard, tick, render, die)` |
 | `array.length`               | `array_length(array)`                    |
 | `Math.min/max/abs/clamp`     | `math_min` `math_max` `math_abs` `math_clamp` |
 | `String.format` into a buffer | `string_format(buf, fmt, ...)` (bounded by the array's own size) |
+
+### Methods and inheritance
+
+A class declares each method **once**, as the prototype of its base
+implementation, and the struct slot takes its type from that prototype with
+`method()`. There is no `typedef` per method and no cast in the constructors.
+A subclass constructor overrides slots by name, the way Java overrides by name:
+
+```c
+/* entity.h: the slot is typed by the base implementation */
+PUBLIC void entity_tick(Entity* this);
+struct Entity { method(entity_tick) tick; /* ... */ };
+
+/* airwizard.c: installs airwizard_tick, airwizard_render, ... */
+override_all(this->mob.entity, airwizard, tick, render, touched_by, die, do_hurt);
+```
+
+The class that declares the methods does the same in its own constructor with
+`implement_all(this, entity, tick, render, ...)` (same macro, no `@Override`
+implied).
+
+Each name `m` installs `airwizard_m`, so the function is never spelled twice.
+The conversion to the slot's type happens inside `override()`, as the old
+casts did (the signatures of the subclasses' `this` differ from the base's),
+so it is as unchecked as before, but it is written once, in `javalang.h`, and
+`override_all` expands to plain stores: the generated code is identical to
+hand-written assignments.
+
+The VS Code C/C++ extension is not always in GNU mode and then does not know
+`__typeof__` or the `__builtin_*` functions these macros use, so
+`javalang.h` gives it simpler stand-ins behind `#ifdef __INTELLISENSE__`
+(real compilers never see them). `make vsconfig` generates a GNU-mode
+configuration (`gnu11`, a `*-gcc-*` IntelliSense mode).
+
+`for_each` is Java's enhanced `for` over an `ArrayList` (a list or a pointer to
+one); `break`, `continue` and `return` work inside it. A loop that removes
+elements while walking the list keeps its index, as in Java.
 
 ### Naming
 

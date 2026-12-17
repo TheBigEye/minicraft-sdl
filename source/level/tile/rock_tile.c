@@ -23,11 +23,7 @@
 PUBLIC void rocktile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = rocktile_render;
-    this->may_pass = rocktile_may_pass;
-    this->hurt     = rocktile_hurt;
-    this->interact = rocktile_interact;
-    this->tick     = rocktile_tick;
+    override_all(this, rocktile, render, may_pass, hurt, interact, tick);
 }
 
 

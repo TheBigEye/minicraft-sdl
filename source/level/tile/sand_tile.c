@@ -20,10 +20,7 @@
 PUBLIC void sandtile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render     = sandtile_render;
-    this->tick       = sandtile_tick;
-    this->stepped_on = sandtile_stepped_on;
-    this->interact   = sandtile_interact;
+    override_all(this, sandtile, render, tick, stepped_on, interact);
 
     this->connects_to_sand = true;
 }

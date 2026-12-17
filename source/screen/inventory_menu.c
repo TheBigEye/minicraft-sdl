@@ -23,8 +23,7 @@ InventoryMenu inventorymenu;
 PUBLIC void inventorymenu_create(InventoryMenu* this) {
     this->selected = 0;
 
-    this->menu.tick = inventorymenu_tick;
-    this->menu.render = inventorymenu_render;
+    override_all(this->menu, inventorymenu, tick, render);
     this->menu.init = inventorymenu_init;
 }
 

@@ -41,8 +41,7 @@ TitleMenu titlemenu;
 PUBLIC void titlemenu_create(TitleMenu* this) {
     this->selected = 0;
 
-    this->menu.tick = titlemenu_tick;
-    this->menu.render = titlemenu_render;
+    override_all(this->menu, titlemenu, tick, render);
     this->menu.init = titlemenu_init;
 }
 

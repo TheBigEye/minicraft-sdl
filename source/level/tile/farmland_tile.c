@@ -16,10 +16,7 @@
 PUBLIC void farmlandtile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render     = farmlandtile_render;
-    this->tick       = farmlandtile_tick;
-    this->stepped_on = farmlandtile_stepped_on;
-    this->interact   = farmlandtile_interact;
+    override_all(this, farmlandtile, render, tick, stepped_on, interact);
 }
 
 

@@ -29,8 +29,7 @@ CraftingMenu craftingmenu;
 PUBLIC void craftingmenu_create(CraftingMenu* this) {
     this->selected = 0;
 
-    this->menu.tick = craftingmenu_tick;
-    this->menu.render = craftingmenu_render;
+    override_all(this->menu, craftingmenu, tick, render);
     this->menu.init = craftingmenu_init;
 }
 
@@ -66,8 +65,8 @@ PUBLIC OVERRIDE void craftingmenu_tick(Menu* this) {
             sound_play(SOUND_CRAFT);   /* Java: Sound.craft.play() */
         }
 
-        for (int i = 0; i < craftingmenu_recipes->size; ++i) {
-            recipe_check_can_craft(craftingmenu_recipes->elements[i], game_player);
+        for_each(Recipe*, recipe, craftingmenu_recipes) {
+            recipe_check_can_craft(recipe, game_player);
         }
     }
 }
@@ -94,8 +93,8 @@ PRIVATE int craftingmenu_cmp(const void* recipe, const void* recipe2) {
 PUBLIC void craftingmenu_init(Menu* this) {
     ((CraftingMenu*) this)->selected = 0;
 
-    for (int i = 0; i < craftingmenu_recipes->size; ++i) {
-        recipe_check_can_craft(craftingmenu_recipes->elements[i], game_player);
+    for_each(Recipe*, recipe, craftingmenu_recipes) {
+        recipe_check_can_craft(recipe, game_player);
     }
 
     qsort(craftingmenu_recipes->elements, craftingmenu_recipes->size, sizeof(*craftingmenu_recipes->elements), craftingmenu_cmp);

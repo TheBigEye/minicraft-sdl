@@ -24,11 +24,7 @@
 PUBLIC void oretile_init(Tile* this, TileId id, Resource* toDrop) {
     tile_init(this, id);
 
-    this->render      = oretile_render;
-    this->may_pass    = oretile_may_pass;
-    this->hurt        = oretile_hurt;
-    this->bumped_into = oretile_bumped_into;
-    this->interact    = oretile_interact;
+    override_all(this, oretile, render, may_pass, hurt, bumped_into, interact);
 
     this->add.ore.toDrop = toDrop;
     this->add.ore.color = toDrop->color & 0xffff00;

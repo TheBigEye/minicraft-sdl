@@ -19,8 +19,7 @@
 PUBLIC void dirttile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = dirttile_render;
-    this->interact = dirttile_interact;
+    override_all(this, dirttile, render, interact);
 }
 
 

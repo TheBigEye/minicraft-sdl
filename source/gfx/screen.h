@@ -32,29 +32,30 @@ extern const int screen_dither[16];
 
 typedef struct Screen Screen;
 
-/* Signatures of the Screen methods. */
-typedef void (*screen_render_fn)      (Screen* this, int xp, int yp, int tile, int colors, int bits);
-typedef void (*screen_clear_fn)       (Screen* this, int color);
-typedef void (*screen_set_offset_fn)  (Screen* this, int x, int y);
-typedef void (*screen_overlay_fn)     (Screen* this, Screen* other, int xa, int ya);
-typedef void (*screen_render_light_fn)(Screen* this, int x, int y, int r);
-typedef void (*screen_free_fn)        (Screen* this);
+/* The methods of Screen, declared once: the slots of the struct below take their
+ * types from these prototypes (see method() in javalang.h). */
+PUBLIC void screen_render(Screen* this, int xp, int yp, int tile, int colors, int bits);
+PUBLIC void screen_clear(Screen* this, int color);
+PUBLIC void screen_set_offset(Screen* this, int x, int y);
+PUBLIC void screen_overlay(Screen* this, Screen* other, int xa, int ya);
+PUBLIC void screen_render_light(Screen* this, int x, int y, int r);
+PUBLIC void screen_free(Screen* this);
 
 struct Screen {
     /* --- methods, installed by screen_create() --- */
 
     /* Blits one 8x8 sprite. Java: render(int, int, int, int, int) */
-    screen_render_fn render;
+    method(screen_render) render;
     /* Fills the whole buffer with one color. Java: clear(int) */
-    screen_clear_fn clear;
+    method(screen_clear) clear;
     /* Moves the camera: every blit is shifted by (-x, -y). Java: setOffset */
-    screen_set_offset_fn set_offset;
+    method(screen_set_offset) set_offset;
     /* Applies the light map on top, with dithering. Java: overlay */
-    screen_overlay_fn overlay;
+    method(screen_overlay) overlay;
     /* Adds a circular light to the light map. Java: renderLight */
-    screen_render_light_fn render_light;
+    method(screen_render_light) render_light;
     /* C destructor: frees the pixel buffer. */
-    screen_free_fn free;
+    method(screen_free) free;
 
     /* --- data --- */
 
@@ -74,12 +75,5 @@ struct Screen {
 /* Constructor: allocates the buffer and binds the sheet. Java: Screen(w, h, sheet) */
 PUBLIC void screen_create(Screen* this, int w, int h, const SpriteSheet* sheet);
 
-/* The method implementations. */
-PUBLIC void screen_render(Screen* this, int xp, int yp, int tile, int colors, int bits);
-PUBLIC void screen_clear(Screen* this, int color);
-PUBLIC void screen_set_offset(Screen* this, int x, int y);
-PUBLIC void screen_overlay(Screen* this, Screen* other, int xa, int ya);
-PUBLIC void screen_render_light(Screen* this, int x, int y, int r);
-PUBLIC void screen_free(Screen* this);
 
 #endif /* GFX_SCREEN_H_ */

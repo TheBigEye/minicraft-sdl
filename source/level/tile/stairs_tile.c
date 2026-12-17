@@ -14,7 +14,7 @@
 PUBLIC void stairstile_init(Tile* this, TileId id, boolean leadsUp) {
     tile_init(this, id);
 
-    this->render = stairstile_render;
+    override_all(this, stairstile, render);
 
     this->add.stairs.leadsUp = leadsUp;
 }

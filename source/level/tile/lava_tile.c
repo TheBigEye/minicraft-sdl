@@ -18,10 +18,7 @@ STATIC Random wRandom;
 PUBLIC void lavatile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render           = lavatile_render;
-    this->tick             = lavatile_tick;
-    this->may_pass         = lavatile_may_pass;
-    this->get_light_radius = lavatile_get_light_radius;
+    override_all(this, lavatile, render, tick, may_pass, get_light_radius);
 
     this->connects_to_sand = true;
     this->connects_to_lava = true;

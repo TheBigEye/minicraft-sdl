@@ -24,8 +24,7 @@ WonMenu wonmenu;
 PUBLIC void wonmenu_create(WonMenu* this) {
     this->inputDelay = 60;
 
-    this->menu.tick = wonmenu_tick;
-    this->menu.render = wonmenu_render;
+    override_all(this->menu, wonmenu, tick, render);
     this->menu.init = wonmenu_init;
 }
 

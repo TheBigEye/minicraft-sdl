@@ -482,8 +482,7 @@ PRIVATE void game_render_gui(void) {
             }
 
             if (game_player->mob.entity.level->depth == 1) {
-                for (int i = 0; i < game_player->mob.entity.level->entities.size; ++i) {
-                    Entity* e = game_player->mob.entity.level->entities.elements[i];
+                for_each(Entity*, e, game_player->mob.entity.level->entities) {
 
                     if (instanceof(e, ENTITY_AIRWIZARD)) {
                         string_format(hax, "W %d %d", e->x >> 4, e->y >> 4);

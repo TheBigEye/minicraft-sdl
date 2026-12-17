@@ -21,11 +21,7 @@
 PUBLIC void cloudcactustile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render      = cloudcactustile_render;
-    this->may_pass    = cloudcactustile_may_pass;
-    this->hurt        = cloudcactustile_hurt;
-    this->bumped_into = cloudcactustile_bumped_into;
-    this->interact    = cloudcactustile_interact;
+    override_all(this, cloudcactustile, render, may_pass, hurt, bumped_into, interact);
 }
 
 

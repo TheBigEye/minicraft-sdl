@@ -748,8 +748,7 @@ PRIVATE void collect_lights(Level* level, Player* player) {
     }
 
     /* Entity lights (lanterns, sparks) take priority over lava tiles. */
-    for (int i = 0; i < level->entities.size; ++i) {
-        Entity* e = level->entities.elements[i];
+    for_each(Entity*, e, level->entities) {
 
         if (e->removed || instanceof(e, ENTITY_PLAYER)) continue;
 

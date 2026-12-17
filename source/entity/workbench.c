@@ -30,7 +30,7 @@ PUBLIC void workbench_create(Workbench* this) {
     furniture_create(this, name);
 
     /* Java: class Workbench extends Furniture */
-    this->entity.use = (entity_use_fn) workbench_use;
+    override_all(this->entity, workbench, use);
 
     this->entity.type = ENTITY_WORKBENCH;
     this->col = color_get4(-1, 100, 321, 431);

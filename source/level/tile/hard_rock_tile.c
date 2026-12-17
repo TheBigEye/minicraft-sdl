@@ -23,11 +23,7 @@
 PUBLIC void hardrocktile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = hardrocktile_render;
-    this->may_pass = hardrocktile_may_pass;
-    this->hurt     = hardrocktile_hurt;
-    this->interact = hardrocktile_interact;
-    this->tick     = hardrocktile_tick;
+    override_all(this, hardrocktile, render, may_pass, hurt, interact, tick);
 }
 
 

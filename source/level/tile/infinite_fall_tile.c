@@ -13,7 +13,7 @@
 PUBLIC void infinitefalltile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->may_pass = infinitefalltile_may_pass;
+    override_all(this, infinitefalltile, may_pass);
 }
 
 

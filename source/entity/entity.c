@@ -23,21 +23,24 @@
  * collision radius is 6 pixels, as in the original.
  */
 PUBLIC void entity_create(Entity* this) {
-    this->tick             = entity_tick;
-    this->render           = entity_render;
-    this->blocks           = entity_blocks;
-    this->hurt             = entity_hurt;
-    this->hurt_tile        = entity_hurt_tile;
-    this->touched_by       = entity_touched_by;
-    this->is_blockable_by  = entity_is_blockable_by;
-    this->touch_item       = entity_touch_item;
-    this->can_swim         = entity_can_swim;
-    this->use              = entity_use;
-    this->get_light_radius = entity_get_light_radius;
-    this->die              = entity_die;
-    this->do_hurt          = entity_do_hurt;
-    this->is_swimming      = entity_is_swimming;
-    this->free             = entity_free;
+    implement_all(
+        this,
+        entity,
+        tick,
+        render,
+        blocks,
+        hurt,
+        hurt_tile,
+        touched_by,
+        is_blockable_by,
+        touch_item,
+        can_swim,
+        use,
+        get_light_radius,
+        die, do_hurt,
+        is_swimming,
+        free
+    );
 
     this->x = this->y = 0;
     this->xr = this->yr = 6;
@@ -328,8 +331,7 @@ PUBLIC boolean entity_move2(Entity* this, int xa, int ya) {
     this->level->get_entities(this->level, &isInside, x + xa - xr, y + ya - yr, x + xa + xr, y + ya + yr);
 
     /* Notify the newly touched entities: item pickup, the Air Wizard... */
-    for (int i = 0; i < isInside.size; ++i) {
-        Entity* e = isInside.elements[i];
+    for_each(Entity*, e, isInside) {
 
         if (e == this) continue;
 
@@ -352,8 +354,7 @@ PUBLIC boolean entity_move2(Entity* this, int xa, int ya) {
     wasInside.free(&wasInside);
 
     /* Any remaining overlapping entity that blocks us stops the move. */
-    for (int i = 0; i < isInside.size; ++i) {
-        Entity* e = isInside.elements[i];
+    for_each(Entity*, e, isInside) {
 
         if (e == this) continue;
 

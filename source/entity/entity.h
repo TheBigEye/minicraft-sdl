@@ -47,32 +47,38 @@ typedef struct Entity Entity;
  */
 #define instanceof(entity, id)  ((entity)->type == (id))
 
-/* Signatures of the Entity methods. */
-typedef void    (*entity_tick_fn)            (Entity* this);
-typedef void    (*entity_render_fn)          (Entity* this, Screen* screen);
-typedef boolean (*entity_blocks_fn)          (Entity* this, Entity* other);
-typedef void    (*entity_hurt_fn)            (Entity* this, struct Mob* source, int dmg, int attackDir);
-typedef void    (*entity_hurt_tile_fn)       (Entity* this, TileId tile, int x, int y, int dmg);
-typedef void    (*entity_touched_by_fn)      (Entity* this, Entity* other);
-typedef boolean (*entity_is_blockable_by_fn) (Entity* this, struct Mob* mob);
-typedef void    (*entity_touch_item_fn)      (Entity* this, struct ItemEntity* item);
-typedef boolean (*entity_can_swim_fn)        (Entity* this);
-typedef boolean (*entity_use_fn)             (Entity* this, struct Player* player, int attackDir);
-typedef int     (*entity_get_light_radius_fn)(Entity* this);
-typedef void    (*entity_die_fn)             (Entity* this);
-typedef void    (*entity_do_hurt_fn)         (Entity* this, int damage, int attackDir);
-typedef boolean (*entity_is_swimming_fn)     (Entity* this);
-typedef void    (*entity_free_fn)            (Entity* this);
+/*
+ * The methods of Java's Entity, declared once: these are the base class
+ * implementations, and the slots of the struct below take their types from
+ * them (see method() in javalang.h). They are declared here because the
+ * subclasses need them by name, both to inherit them and to call them from
+ * their own overrides.
+ */
+PUBLIC void    entity_tick(Entity* this);
+PUBLIC void    entity_render(Entity* this, Screen* screen);
+PUBLIC boolean entity_blocks(Entity* this, Entity* other);
+PUBLIC void    entity_hurt(Entity* this, struct Mob* source, int dmg, int attackDir);
+PUBLIC void    entity_hurt_tile(Entity* this, TileId tile, int x, int y, int dmg);
+PUBLIC void    entity_touched_by(Entity* this, Entity* other);
+PUBLIC boolean entity_is_blockable_by(Entity* this, struct Mob* mob);
+PUBLIC void    entity_touch_item(Entity* this, struct ItemEntity* item);
+PUBLIC boolean entity_can_swim(Entity* this);
+PUBLIC boolean entity_use(Entity* this, struct Player* player, int attackDir);
+PUBLIC int     entity_get_light_radius(Entity* this);
+PUBLIC void    entity_die(Entity* this);
+PUBLIC void    entity_do_hurt(Entity* this, int damage, int attackDir);
+PUBLIC boolean entity_is_swimming(Entity* this);
+PUBLIC void    entity_free(Entity* this);
 
 struct Entity {
     /* --- methods: installed by entity_create(), overridden by subclasses --- */
 
     /* Java: Entity.tick() */
-    entity_tick_fn tick;
+    method(entity_tick) tick;
     /* Java: Entity.render(Screen) */
-    entity_render_fn render;
+    method(entity_render) render;
     /* Java: Entity.blocks(Entity) */
-    entity_blocks_fn blocks;
+    method(entity_blocks) blocks;
     /*
      * Java: Entity.hurt(Mob mob, int dmg, int attackDir).
      *
@@ -81,29 +87,29 @@ struct Entity {
      * signature: this one and hurt_tile below. See javalang.h: the macros
      * there give a single name at the call site when that is wanted.
      */
-    entity_hurt_fn hurt;
+    method(entity_hurt) hurt;
     /* Java: Entity.hurt(Tile, int, int, int), the second hurt() overload. */
-    entity_hurt_tile_fn hurt_tile;
+    method(entity_hurt_tile) hurt_tile;
     /* Java: Entity.touchedBy(Entity) */
-    entity_touched_by_fn touched_by;
+    method(entity_touched_by) touched_by;
     /* Java: Entity.isBlockableBy(Mob) */
-    entity_is_blockable_by_fn is_blockable_by;
+    method(entity_is_blockable_by) is_blockable_by;
     /* Java: Entity.touchItem(ItemEntity) */
-    entity_touch_item_fn touch_item;
+    method(entity_touch_item) touch_item;
     /* Java: Entity.canSwim() */
-    entity_can_swim_fn can_swim;
+    method(entity_can_swim) can_swim;
     /* Java: Entity.use(Player, int) */
-    entity_use_fn use;
+    method(entity_use) use;
     /* Java: Entity.getLightRadius() */
-    entity_get_light_radius_fn get_light_radius;
+    method(entity_get_light_radius) get_light_radius;
     /* Java: Mob.die() */
-    entity_die_fn die;
+    method(entity_die) die;
     /* Java: Mob.doHurt(int, int) */
-    entity_do_hurt_fn do_hurt;
+    method(entity_do_hurt) do_hurt;
     /* Java: Mob.isSwimming() */
-    entity_is_swimming_fn is_swimming;
+    method(entity_is_swimming) is_swimming;
     /* Frees what the object owns, not the struct itself. C-only. */
-    entity_free_fn free;
+    method(entity_free) free;
 
     /* --- data --- */
 
@@ -147,26 +153,5 @@ PUBLIC boolean entity_intersects(Entity* this, int x0, int y0, int x1, int y1);
 PUBLIC boolean entity_move(Entity* this, int xa, int ya);
 PUBLIC boolean entity_move2(Entity* this, int xa, int ya);
 PUBLIC boolean entity_interact(Entity* this, struct Player* player, struct Item* item, int attackDir);
-
-/*
- * The base class implementations, that is, the body of Java's Entity.
- * They are declared here because the subclasses need them by name, both
- * to inherit them and to call them from their own overrides.
- */
-PUBLIC void    entity_tick(Entity* this);
-PUBLIC void    entity_render(Entity* this, Screen* screen);
-PUBLIC boolean entity_blocks(Entity* this, Entity* other);
-PUBLIC void    entity_hurt(Entity* this, struct Mob* source, int dmg, int attackDir);
-PUBLIC void    entity_hurt_tile(Entity* this, TileId tile, int x, int y, int dmg);
-PUBLIC void    entity_touched_by(Entity* this, Entity* other);
-PUBLIC boolean entity_is_blockable_by(Entity* this, struct Mob* mob);
-PUBLIC void    entity_touch_item(Entity* this, struct ItemEntity* item);
-PUBLIC boolean entity_can_swim(Entity* this);
-PUBLIC boolean entity_use(Entity* this, struct Player* player, int attackDir);
-PUBLIC int     entity_get_light_radius(Entity* this);
-PUBLIC void    entity_die(Entity* this);
-PUBLIC void    entity_do_hurt(Entity* this, int damage, int attackDir);
-PUBLIC boolean entity_is_swimming(Entity* this);
-PUBLIC void    entity_free(Entity* this);
 
 #endif /* ENTITY_ENTITY_H_ */

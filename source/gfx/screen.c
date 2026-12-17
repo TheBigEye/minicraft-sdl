@@ -35,12 +35,7 @@ PUBLIC void screen_create(Screen* this, int w, int h, const SpriteSheet* sheet) 
         return;
     }
 
-    this->render       = screen_render;
-    this->clear        = screen_clear;
-    this->set_offset   = screen_set_offset;
-    this->overlay      = screen_overlay;
-    this->render_light = screen_render_light;
-    this->free         = screen_free;
+    implement_all(this, screen, render, clear, set_offset, overlay, render_light, free);
 
     this->sheet = sheet;
     this->w     = w;

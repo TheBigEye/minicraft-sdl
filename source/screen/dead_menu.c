@@ -25,8 +25,7 @@ DeadMenu deadmenu;
 PUBLIC void deadmenu_create(DeadMenu* this) {
     this->inputDelay = 60;
 
-    this->menu.tick = deadmenu_tick;
-    this->menu.render = deadmenu_render;
+    override_all(this->menu, deadmenu, tick, render);
     this->menu.init = deadmenu_init;
 }
 

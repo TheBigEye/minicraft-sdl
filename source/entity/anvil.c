@@ -29,7 +29,7 @@ PUBLIC void anvil_create(Anvil* this) {
     furniture_create(this, name);
 
     /* Java: class Anvil extends Furniture */
-    this->entity.use = (entity_use_fn) anvil_use;
+    override_all(this->entity, anvil, use);
 
     this->entity.type = ENTITY_ANVIL;
     this->col = color_get4(-1, 000, 111, 222);

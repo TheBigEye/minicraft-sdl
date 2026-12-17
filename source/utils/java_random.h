@@ -15,32 +15,33 @@
 
 typedef struct Random Random;
 
-/* Signatures of the Random methods. */
-typedef void    (*random_set_seed_fn)     (Random* this, int seed);
-typedef int     (*random_next_fn)         (Random* this, int bits);
-typedef int     (*random_next_int_fn)     (Random* this, int bound);
-typedef float   (*random_next_float_fn)   (Random* this);
-typedef double  (*random_next_double_fn)  (Random* this);
-typedef float   (*random_next_gaussian_fn)(Random* this);
-typedef boolean (*random_next_boolean_fn) (Random* this);
+/* The methods of Random, declared once: the slots of the struct below take their
+ * types from these prototypes (see method() in javalang.h). */
+PUBLIC void    random_set_seed(Random* this, int seed);
+PUBLIC int     random_next(Random* this, int bits);
+PUBLIC int     random_next_int(Random* this, int bound);
+PUBLIC float   random_next_float(Random* this);
+PUBLIC double  random_next_double(Random* this);
+PUBLIC float   random_next_gaussian(Random* this);
+PUBLIC boolean random_next_boolean(Random* this);
 
 struct Random {
     /* --- methods, installed by random_create() --- */
 
     /* Same as java.util.Random.setSeed(). */
-    random_set_seed_fn set_seed;
+    method(random_set_seed) set_seed;
     /* One step of the LCG, returning the highest `bits` bits. */
-    random_next_fn next;
+    method(random_next) next;
     /* Uniform int in [0, bound), with the same rejection as Java. */
-    random_next_int_fn next_int;
+    method(random_next_int) next_int;
     /* Uniform float in [0, 1). */
-    random_next_float_fn next_float;
+    method(random_next_float) next_float;
     /* Uniform double in [0, 1). */
-    random_next_double_fn next_double;
+    method(random_next_double) next_double;
     /* Normal, mean 0 and deviation 1: Java's nextGaussian(). */
-    random_next_gaussian_fn next_gaussian;
+    method(random_next_gaussian) next_gaussian;
     /* One random bit, that is, nextBoolean(). */
-    random_next_boolean_fn next_boolean;
+    method(random_next_boolean) next_boolean;
 
     /* --- data --- */
 
@@ -65,13 +66,5 @@ struct Random {
  */
 PUBLIC void random_create(Random* this);
 
-/* The method implementations. */
-PUBLIC void    random_set_seed(Random* this, int seed);
-PUBLIC int     random_next(Random* this, int bits);
-PUBLIC int     random_next_int(Random* this, int bound);
-PUBLIC float   random_next_float(Random* this);
-PUBLIC double  random_next_double(Random* this);
-PUBLIC float   random_next_gaussian(Random* this);
-PUBLIC boolean random_next_boolean(Random* this);
 
 #endif /* UTILS_JAVA_RANDOM_H_ */

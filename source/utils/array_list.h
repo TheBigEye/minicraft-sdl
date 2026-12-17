@@ -24,38 +24,43 @@ typedef struct ArrayList ArrayList;
 /* Java's List, for the places that read better with the shorter name. */
 typedef ArrayList List;
 
-/* Signatures of the ArrayList methods. */
-typedef void  (*arraylist_add_fn)            (ArrayList* this, void* element);
-typedef void  (*arraylist_add_to_fn)         (ArrayList* this, int index, void* element);
-typedef void* (*arraylist_get_fn)            (ArrayList* this, int index);
-typedef void* (*arraylist_pop_fn)            (ArrayList* this);
-typedef void* (*arraylist_remove_element_fn) (ArrayList* this, void* element);
-typedef void* (*arraylist_remove_at_fn)      (ArrayList* this, int index);
-typedef void  (*arraylist_clear_fn)          (ArrayList* this);
-typedef void  (*arraylist_free_fn)           (ArrayList* this);
-typedef void  (*arraylist_free_each_fn)      (ArrayList* this);
+/*
+ * The methods of ArrayList, declared once: the slots of the struct below take
+ * their types from these prototypes (see method() in javalang.h). They are
+ * public because the constructor installs them and because callers that want
+ * to skip the function pointer need to see them.
+ */
+PUBLIC void  arraylist_add(ArrayList* this, void* element);
+PUBLIC void  arraylist_add_to(ArrayList* this, int index, void* element);
+PUBLIC void* arraylist_get(ArrayList* this, int index);
+PUBLIC void* arraylist_pop(ArrayList* this);
+PUBLIC void* arraylist_remove_element(ArrayList* this, void* element);
+PUBLIC void* arraylist_remove_at(ArrayList* this, int index);
+PUBLIC void  arraylist_clear(ArrayList* this);
+PUBLIC void  arraylist_free(ArrayList* this);
+PUBLIC void  arraylist_free_each(ArrayList* this);
 
 struct ArrayList {
     /* --- methods, installed by arraylist_create() --- */
 
     /* Appends to the end. Java: add(E) */
-    arraylist_add_fn add;
+    method(arraylist_add) add;
     /* Inserts at `index`, shifting the tail right. Java: add(int, E) */
-    arraylist_add_to_fn add_to;
+    method(arraylist_add_to) add_to;
     /* The element at `index`. Java: get(int) */
-    arraylist_get_fn get;
+    method_ptr(arraylist_get) get;
     /* Removes and returns the last element. Java: remove(size() - 1) */
-    arraylist_pop_fn pop;
+    method_ptr(arraylist_pop) pop;
     /* Finds `element`, removes it and returns it. Java: remove(Object) */
-    arraylist_remove_element_fn remove_element;
+    method_ptr(arraylist_remove_element) remove_element;
     /* Removes the element at `index`. Java: remove(int) */
-    arraylist_remove_at_fn remove_at;
+    method_ptr(arraylist_remove_at) remove_at;
     /* Empties the list but keeps the allocated storage. Java: clear() */
-    arraylist_clear_fn clear;
+    method(arraylist_clear) clear;
     /* Destructor: frees the storage, not the elements. */
-    arraylist_free_fn free;
+    method(arraylist_free) free;
     /* Destructor: frees each element and then the storage. */
-    arraylist_free_each_fn free_each;
+    method(arraylist_free_each) free_each;
 
     /* --- data --- */
 
@@ -70,19 +75,5 @@ struct ArrayList {
 /* Constructor: installs the methods and leaves the list empty. */
 PUBLIC void arraylist_create(ArrayList* this);
 
-/*
- * The method implementations. They are declared here because the
- * constructor installs them and because callers that want to skip the
- * function pointer need to see them.
- */
-PUBLIC void  arraylist_add(ArrayList* this, void* element);
-PUBLIC void  arraylist_add_to(ArrayList* this, int index, void* element);
-PUBLIC void* arraylist_get(ArrayList* this, int index);
-PUBLIC void* arraylist_pop(ArrayList* this);
-PUBLIC void* arraylist_remove_element(ArrayList* this, void* element);
-PUBLIC void* arraylist_remove_at(ArrayList* this, int index);
-PUBLIC void  arraylist_clear(ArrayList* this);
-PUBLIC void  arraylist_free(ArrayList* this);
-PUBLIC void  arraylist_free_each(ArrayList* this);
 
 #endif /* UTILS_ARRAY_LIST_H_ */

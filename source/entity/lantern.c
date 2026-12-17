@@ -35,7 +35,7 @@ PUBLIC void lantern_create(Lantern* this) {
     furniture_create(this, name);
 
     /* Java: class Lantern extends Furniture */
-    this->entity.get_light_radius = (entity_get_light_radius_fn) lantern_get_light_radius;
+    override_all(this->entity, lantern, get_light_radius);
 
     this->entity.type = ENTITY_LANTERN;
     this->col = color_get4(-1, 000, 111, 555);
