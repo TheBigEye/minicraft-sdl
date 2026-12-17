@@ -101,6 +101,15 @@ struct FirstPersonView {
     int (*facing_dir)(FirstPersonView* this);
 
     /*
+     * The tile the crosshair is on, if it is close enough to touch: the
+     * answer player_attack(), player_use() and player_interact() use in this
+     * mode instead of vanilla's cardinal probe. False means "nothing aimed
+     * at within reach", and the caller keeps its own rule.
+     */
+    boolean (*aim_tile)(FirstPersonView* this, struct Level* level,
+                        struct Player* player, int* outX, int* outY);
+
+    /*
      * First-person controller, called once per fixed game tick from
      * render3d_tick(). Updates yaw with POTC turn inertia, steers
      * forward/back along the camera, walks the player through mob_move()
@@ -177,6 +186,8 @@ PUBLIC boolean view3d_is_enabled(void);
 PUBLIC void view3d_set_enabled(boolean enabled);
 PUBLIC void view3d_reset_camera(struct Player* player, boolean snapYaw);
 PUBLIC int view3d_facing_dir(void);
+PUBLIC boolean view3d_aim_tile(struct Level* level, struct Player* player,
+                               int* outX, int* outY);
 PUBLIC void view3d_player_tick(struct Player* player);
 PUBLIC void view3d_render(struct Level* level, struct Player* player, boolean dimmed);
 PUBLIC uint32_t view3d_rgb_at(int x, int y);

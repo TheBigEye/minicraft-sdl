@@ -31,8 +31,11 @@
 
 #include <math.h>
 
+#include "../../entity/player.h"
 #include "../../game.h"
 #include "../../input_handler.h"
+#include "../../item/item.h"
+#include "../../level/tile/tile.h"
 #include "../../log.h"
 #include "../../utils/utils.h"
 #include "texture3d.h"
@@ -165,6 +168,118 @@ PUBLIC void render3d_tick(void) {
     if (input_menu_open()) return;
 
     view3d_player_tick(game_player);
+}
+
+
+/*
+ * The swing the crosshair asked for.
+ *
+ * Player.attack() picks its tile with the flat game's probe: twelve pixels
+ * along one axis from the player's position. That is right in two dimensions
+ * and wrong in this mode twice over - the camera turns freely, so the tile
+ * under the crosshair can be the one across the corner, which no shift along
+ * a single axis reaches; and the controller moves the player in sub-pixel
+ * steps, so twelve pixels often never leaves the player's own tile. Trees,
+ * cacti and ores are the ones that show it, because they are billboards hung
+ * in the middle of their tile rather than rock columns you bump into.
+ *
+ * view3d_aim_tile() answers with the tile the crosshair is really on. When
+ * that tile is one the flat probe could not have produced, this takes the
+ * swing: it does the tile half of Player.attack() at that tile - the same
+ * item hook, the same interact hook, the same hurt, the same stamina - and
+ * clears the click, so the flat path cannot also swing at the wrong tile in
+ * the same tick.
+ *
+ * When the probe agrees, or when the crosshair is on nothing solid, none of
+ * this runs: the flat game swings exactly as it always did, entity boxes and
+ * all. That is deliberate. A mob in front of the player has to keep being hit
+ * the way it was, and the aim ray deliberately names no tile for it.
+ *
+ * This lives here, and not in player.c, because the flat game is a faithful
+ * port of Java's Player and the aiming is a C-only extension: player.c does
+ * not know this mode exists. The cost is that the tile half of attack() is
+ * spelled twice; if the Java side ever changes, both spellings move.
+ */
+PUBLIC boolean render3d_aimed_swing(void) {
+    if (!render3d_active() || !game_player) return false;
+    if (!input_attack.clicked) return false;
+
+    Player* player = game_player;
+    Level* level = player->mob.entity.level;
+
+    if (!level) return false;
+
+    int xt, yt;
+
+    if (!view3d_aim_tile(level, player, &xt, &yt)) return false;
+
+    /*
+     * Where the flat probe would have aimed. Written out rather than guessed
+     * at: this is the test that decides who swings, so it has to be the same
+     * arithmetic player_attack() uses, yo and r included.
+     */
+    {
+        int yo = -2;
+        int r = 12;
+        int px = player->mob.entity.x >> 4;
+        int py = (player->mob.entity.y + yo) >> 4;
+
+        if (player->mob.dir == 0) py = (player->mob.entity.y + r + yo) >> 4;
+        if (player->mob.dir == 1) py = (player->mob.entity.y - r + yo) >> 4;
+        if (player->mob.dir == 2) px = (player->mob.entity.x - r) >> 4;
+        if (player->mob.dir == 3) px = (player->mob.entity.x + r) >> 4;
+
+        if (px == xt && py == yt) return false;
+    }
+
+    /* Vanilla's rule: a winded player swings and nothing happens. */
+    if (player->stamina == 0) return false;
+
+    --player->stamina;
+    player->staminaRecharge = 0;
+
+    player->attackDir = player->mob.dir;
+    player->attackItem = player->activeItem;
+    player->mob.walkDist += 8;
+
+    Tile* tile = level->get_tile(level, xt, yt);
+    boolean done = false;
+
+    if (player->activeItem) {
+        player->attackTime = 10;
+
+        if (item_interact_on(player->activeItem, tile->id, level, xt, yt, player, player->attackDir)) {
+            done = true;
+        } else if (tile->interact(tile, level, xt, yt, player, player->activeItem, player->attackDir)) {
+            done = true;
+        }
+
+        /* A tool that broke on that tile has to go, references first: the
+         * swing animation keeps drawing attackItem while attackTime counts
+         * down, and delete() clears its own argument. */
+        if (item_is_depleted(player->activeItem)) {
+            Item* spent = player->activeItem;
+
+            if (player->attackItem == spent) player->attackItem = null;
+
+            player->activeItem = null;
+
+            item_free(spent);
+            delete(spent);
+        }
+    }
+
+    if (!done && (!player->activeItem || item_can_attack(player->activeItem))) {
+        player->attackTime = 5;
+
+        tile->hurt(tile, level, xt, yt, (Mob*) player,
+                   player->mob.entity.random.next_int(&player->mob.entity.random, 3) + 1,
+                   player->attackDir);
+    }
+
+    input_attack.clicked = false;
+
+    return true;
 }
 
 

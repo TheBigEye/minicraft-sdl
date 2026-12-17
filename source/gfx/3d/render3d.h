@@ -43,6 +43,19 @@ PUBLIC boolean render3d_frame(Screen* screen);
 PUBLIC void render3d_tick(void);
 
 /*
+ * Takes the swing the crosshair asked for, when the tile it is on is one the
+ * flat game's twelve-pixel probe could not have named - a diagonal neighbour,
+ * or a cardinal one the player is standing too close to the far edge of their
+ * own tile to reach.
+ *
+ * Called from game_tick() BEFORE the level ticks, because that is where the
+ * player's own swing runs: this consumes the click so the flat path cannot
+ * also swing at the wrong tile in the same tick. Returns whether it took the
+ * swing; false leaves everything to the flat game, entity boxes included.
+ */
+PUBLIC boolean render3d_aimed_swing(void);
+
+/*
  * The colour at (x, y) of the current frame, packed 0x00RRGGBB. Only
  * meaningful for pixels the 3D mode drew, which are exactly the ones the
  * caller's screen still holds as index 255.

@@ -401,6 +401,104 @@ PRIVATE int view3d_facing_dir_impl(FirstPersonView* this) {
 }
 
 
+/*
+ * The tile the crosshair is on.
+ *
+ * This is the answer to a question the flat game never has to ask. There, the
+ * player faces one of four directions and "in front" is unambiguous: a probe
+ * twelve pixels along that axis. Here the camera turns freely, so at forty-five
+ * degrees the crosshair is on a tile that the probe cannot even name - the
+ * tile diagonally across the corner - and the swing lands on empty ground.
+ * Trees, cacti and ores are the ones you notice, because they are billboards
+ * (see has_vegetation_id) hung in the middle of their tile rather than rock
+ * columns you bump into: the sprite covers a wide angle of the screen while
+ * the tile it belongs to is a corner neighbour.
+ *
+ * So walk the tile grid along the camera's own ray instead. This is the same
+ * axis-aligned walk the floor caster uses, in two dimensions, and it costs a
+ * handful of operations per swing - not per frame and not per pixel.
+ *
+ * Two rules keep it honest:
+ *
+ *   - only tiles the player is touching count, the eight around their own.
+ *     Diagonal reach is 1.41 blocks rather than the flat game's 1.25, which
+ *     is the same arm's length by any reasonable reading, and it cannot be
+ *     stretched to two blocks.
+ *   - the player's own tile never counts. Flowers, wheat and saplings are
+ *     walkable, and a swing should not hit the ground underfoot.
+ *
+ * The first targetable tile along the ray wins: rock and hard rock (the
+ * columns that rise above the eye and so really do occlude), and everything
+ * the billboard pass draws (vegetation, ores, saplings, crops). Furniture is
+ * an entity in this port and is targeted by the entity box, not here.
+ */
+PRIVATE boolean view3d_aim_tile_impl(FirstPersonView* this, Level* level,
+                                     Player* player, int* outX, int* outY) {
+    (void) this;
+
+    if (!v3.isEnabled || !level || !player || !outX || !outY) return false;
+
+    double px = player->mob.entity.x / 16.0;
+    double pz = player->mob.entity.y / 16.0;
+
+    int ptx = (int) floor(px);
+    int ptz = (int) floor(pz);
+
+    /*
+     * Forward is (sin yaw, -cos yaw): yaw 0 looks north (-z), pi/2 east
+     * (+x). The cached cam.sin/cam.cos are only refreshed by the renderer,
+     * and this runs from the tick, so they can be one frame of turning
+     * stale - recompute from the yaw the camera will actually use.
+     */
+    double dx = fastmath_sin(v3.cam.yaw);
+    double dz = -fastmath_cos(v3.cam.yaw);
+
+    int stepX = dx < 0.0 ? -1 : 1;
+    int stepZ = dz < 0.0 ? -1 : 1;
+
+    double tDeltaX = dx != 0.0 ? fabs(1.0 / dx) : VIEW3D_FAR;
+    double tDeltaZ = dz != 0.0 ? fabs(1.0 / dz) : VIEW3D_FAR;
+
+    double tMaxX = dx > 0.0 ? (ptx + 1.0 - px) / dx
+                 : dx < 0.0 ? (ptx - px) / dx
+                 : VIEW3D_FAR;
+    double tMaxZ = dz > 0.0 ? (ptz + 1.0 - pz) / dz
+                 : dz < 0.0 ? (ptz - pz) / dz
+                 : VIEW3D_FAR;
+
+    int tx = ptx;
+    int tz = ptz;
+
+    /* Two steps reach the diagonal neighbour; four is free and covers the
+     * case where the eye sits exactly on a tile edge. */
+    for (int i = 0; i < 4; ++i) {
+        if (tMaxX < tMaxZ) {
+            tx += stepX;
+            tMaxX += tDeltaX;
+        } else {
+            tz += stepZ;
+            tMaxZ += tDeltaZ;
+        }
+
+        int awayX = tx - ptx;
+        int awayZ = tz - ptz;
+
+        if (awayX < -1 || awayX > 1 || awayZ < -1 || awayZ > 1) return false;
+        if (tx < 0 || tz < 0 || tx >= level->w || tz >= level->h) return false;
+
+        TileId id = level->get_tile(level, tx, tz)->id;
+
+        if (is_wall_id(id) || has_vegetation_id(id)) {
+            *outX = tx;
+            *outY = tz;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
 PRIVATE void view3d_reset_camera_impl(FirstPersonView* this, Player* player, boolean snapYaw) {
     (void) this;
     /* Called on world reset and level change: drop cached Level textures. */
@@ -521,6 +619,19 @@ PRIVATE void view3d_player_tick_impl(FirstPersonView* this, Player* player) {
      *
      * So the gate stays for both gaits, exactly as vanilla has it.
      */
+    /*
+     * The flat game's facing is the camera's heading, and it has to be right
+     * on every tick - not only on the ticks that happen to move the player.
+     *
+     * This used to be written only from inside the walking branch below, so a
+     * player who turned on the spot kept whatever facing the last step had
+     * given them: swing at a wall that is now in front of the camera and the
+     * blow lands on the tile they were walking towards a second ago. Mining,
+     * use and combat all read mob.dir, so all three pointed somewhere else.
+     * The walk is gated (vanilla's even-tick cadence); the facing is not.
+     */
+    player->mob.dir = view3d_facing_dir();
+
     if (player->staminaRechargeDelay % 2 != 0) {
         return;
     }
@@ -3509,6 +3620,7 @@ PUBLIC void view3d_create(void) {
     v3.set_enabled   = view3d_set_enabled_impl;
     v3.reset_camera  = view3d_reset_camera_impl;
     v3.facing_dir    = view3d_facing_dir_impl;
+    v3.aim_tile      = view3d_aim_tile_impl;
     v3.player_tick   = view3d_player_tick_impl;
     v3.render        = view3d_render_impl;
     v3.rgbAt         = view3d_rgb_at_impl;
@@ -3532,12 +3644,24 @@ PUBLIC void view3d_create(void) {
 PUBLIC void view3d_init(void)                      { firstPersonView.init(&firstPersonView); }
 PUBLIC void view3d_free(void)                      { firstPersonView.free(&firstPersonView); }
 PUBLIC size_t view3d_buffer_bytes(void)            { return firstPersonView.buffer_bytes(&firstPersonView); }
-PUBLIC boolean view3d_is_enabled(void)             { return firstPersonView.enabled(&firstPersonView); }
+/*
+ * True only when the view is on. The method pointer is installed by
+ * view3d_create(), which render3d_set() calls the first time the mode is
+ * switched on - so in a session that never presses F7 every wrapper in this
+ * file is calling through a null pointer. This one is asked by code that
+ * runs in both modes, so it answers instead of crashing.
+ */
+PUBLIC boolean view3d_is_enabled(void) {
+    return firstPersonView.enabled ? firstPersonView.enabled(&firstPersonView) : false;
+}
 PUBLIC void view3d_set_enabled(boolean enabled)    { firstPersonView.set_enabled(&firstPersonView, enabled); }
 PUBLIC void view3d_reset_camera(Player* p, boolean snap) {
     firstPersonView.reset_camera(&firstPersonView, p, snap);
 }
 PUBLIC int view3d_facing_dir(void)                 { return firstPersonView.facing_dir(&firstPersonView); }
+PUBLIC boolean view3d_aim_tile(Level* l, Player* p, int* x, int* y) {
+    return firstPersonView.aim_tile(&firstPersonView, l, p, x, y);
+}
 PUBLIC void view3d_player_tick(Player* p)          { firstPersonView.player_tick(&firstPersonView, p); }
 PUBLIC void view3d_render(Level* l, Player* p, boolean dimmed) {
     firstPersonView.render(&firstPersonView, l, p, dimmed);

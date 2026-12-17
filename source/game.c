@@ -432,6 +432,15 @@ PRIVATE void game_tick(void) {
                 }
             }
 
+            /*
+             * The first-person mode aims with a free yaw, and the flat
+             * game's twelve-pixel probe cannot name every tile the crosshair
+             * can be on. The mode takes those swings itself, here, before the
+             * level ticks - the player's own swing runs inside that tick, and
+             * this is what stops both from happening.
+             */
+            render3d_aimed_swing();
+
             game_level->tick(game_level);
             ++tile_tickCount;
 
