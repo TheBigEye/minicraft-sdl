@@ -2,18 +2,18 @@
 # =============================================================================
 # engine.py -- the shared build engine behind every config/<platform>/build.py
 #
-# What it does, in order:
-#   1. detects the host (Linux / MSYS2 / Windows / macOS, arch),
-#   2. checks the toolchain the platform needs (clear per-OS hints on miss),
-#   3. for each variant, makes its SDL version available: system install
-#      first, otherwise the source is downloaded into ./local, built with
-#      that variant's compiler and kept there for the run,
-#   4. writes ./local/env-<platform>.mk with everything resolved,
-#   5. hands off to config/<platform>/Makefile (which compiles every variant
-#      through ../.. /scripts/minicraft.mk and packs the release zip),
-#   6. deletes ./local again unless --keep-local was given.
+# In order:
+#   1. detect the host (Linux, MSYS2, Windows, macOS, and the arch),
+#   2. check the toolchain the platform needs, with a hint per OS on a miss,
+#   3. give each variant its SDL: the system install when it is usable,
+#      otherwise the source in ./local built with that variant's compiler and
+#      kept there for the run,
+#   4. write ./local/env-<platform>.mk with everything resolved,
+#   5. hand off to config/<platform>/Makefile, which compiles the variants
+#      through scripts/minicraft.mk and packs the release zip,
+#   6. delete ./local again unless --keep-local was given.
 #
-# Standard library only, so it runs on a bare MSYS2 or macOS python as well.
+# Standard library only, so a bare MSYS2 or macOS python can run it.
 # =============================================================================
 
 import argparse
@@ -212,8 +212,8 @@ def single_dir(path):
 # SDL availability and local builds
 # -----------------------------------------------------------------------------
 
-# Per-version source pins for local builds. CI and dedicated platform
-# scripts manage their own SDL pins separately.
+# Source pins per SDL version, for local builds only. The CI and the platform
+# scripts pin their own SDL versions.
 SDL = {
     1: {
         "tag": "SDL-1.2.15",
@@ -498,9 +498,9 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
         ]
         cfg_env = None
         if host.family == "darwin" and not cross:
-            # macOS builds static SDL3 per architecture (arm64 / x86_64) via
-            # CMAKE_OSX_ARCHITECTURES + CMAKE_OSX_DEPLOYMENT_TARGET so the
-            # resulting binary carries zero Homebrew dylib dependencies.
+            # macOS builds static SDL3 per architecture (arm64, x86_64) through
+            # CMAKE_OSX_ARCHITECTURES and CMAKE_OSX_DEPLOYMENT_TARGET, so the
+            # binary depends on no Homebrew dylib.
             cfg = [("-DSDL_SHARED=OFF" if x == "-DSDL_SHARED=ON"
                     else "-DSDL_STATIC=ON" if x == "-DSDL_STATIC=OFF" else x)
                    for x in cfg]
@@ -540,9 +540,8 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
             if rc != cc_args[0] and has(rc):
                 cfg.append("-DCMAKE_RC_COMPILER=" + rc)
         elif host.family == "linux":
-            # Linux builds static libSDL3.a with runtime dlopen() for display
-            # and audio backends so the resulting binary does not depend on
-            # libSDL3.so at runtime.
+            # Linux builds a static libSDL3.a with dlopen() at run time for the
+            # display and audio backends, so the binary needs no libSDL3.so.
             cfg = [("-DSDL_SHARED=OFF" if x == "-DSDL_SHARED=ON"
                     else "-DSDL_STATIC=ON" if x == "-DSDL_STATIC=OFF" else x)
                    for x in cfg]
@@ -572,8 +571,8 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
                     "-DSDL_DBUS=OFF",
                 ])
 
-            # Disable optional non-core backends that could pull extra links or
-            # missing headers on minimal hosts.
+            # Optional non-core backends that could add links or need headers a
+            # minimal host does not have.
             cfg.extend([
                 "-DSDL_WAYLAND_LIBDECOR=OFF",
                 "-DSDL_LIBURING=OFF",
@@ -586,9 +585,9 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
                 "-DSDL_OSS=OFF",
             ])
 
-            # Probe each backend with system pkg-config and switch off only
-            # what is absent, so a full desktop gets a full SDL while a
-            # minimal box still gets a buildable one.
+            # Probe each backend with the system pkg-config and switch off only
+            # what is absent, so a full desktop gets a full SDL and a minimal
+            # box still gets one that builds.
             for opt, pkgs in (
                 ("SDL_X11", ("x11", "xext", "xfixes", "xrandr", "xcursor",
                              "xscrnsaver", "xi", "xtst")),
@@ -615,17 +614,16 @@ def build_sdl_local(cc_args, ver, tc_tag, host):
         cfg = ["/bin/sh", os.path.join(src, "configure")] + spec["config"]
         cfg.append("--prefix=" + prefix)
         if ver == 1 and host.family == "linux":
-            # SDL 1.2.15 (2012) does not compile its X11 dynamic loader
-            # against current libx11 headers (conflicting _XData32). The
-            # Linux variants run on the framebuffer (FB=1 -> fbcon), so
-            # X11 is dropped from local builds; desktop X11 users get the
-            # distro's libsdl1.2-dev instead.
+            # SDL 1.2.15 (2012) does not compile its X11 loader against current
+            # libx11 headers (conflicting _XData32). The Linux variants run on
+            # the framebuffer (FB=1 selects fbcon), so local builds drop X11.
+            # Desktop X11 users get the distro's libsdl1.2-dev instead.
             cfg.append("--disable-video-x11")
         if cc_args:
             cfg.append("CC=" + " ".join(cc_args))
         if triple:
-            # Without --host, configure assumes the build machine's triple,
-            # which is wrong for cross compilers (headers found, targets not).
+            # Without --host configure assumes the build machine's triple, which
+            # is wrong for a cross compiler: headers found, targets not.
             cfg.append("--host=" + triple)
         hint = {
             1: "or install the system package (Debian/Ubuntu: libsdl1.2-dev, MSYS2: mingw-w64-*-SDL, Homebrew: sdl12-compat)",
@@ -833,13 +831,13 @@ def multilib_ok(cc_args):
 # shell paths
 # -----------------------------------------------------------------------------
 # Everything written into local/env-<plat>.mk ends up on a shell command line
-# (PATH, PKG_CONFIG_PATH, PKG_CONFIG_LIBDIR), and on MSYS2 the shell is an MSYS
-# program while this Python is a native Windows one: sys.executable lives in
-# C:/msys64/mingw64, so os.path.join() produces C:\Users\... and os.pathsep is
-# ';'. Both are wrong for an MSYS sh, and a PATH holding "C:\a;C:\b" has no
-# valid entry at all - which is how "make run" used to die with "make: command
-# not found" on a machine where make worked perfectly. These two helpers keep
-# the values in the form the recipes' shell actually parses.
+# (PATH, PKG_CONFIG_PATH, PKG_CONFIG_LIBDIR). On MSYS2 the shell is an MSYS
+# program while this Python is native Windows: sys.executable lives in
+# C:/msys64/mingw64, so os.path.join() yields C:\Users\... and os.pathsep is
+# ';'. An MSYS sh can use neither, and "C:\a;C:\b" holds no valid entry at
+# all, which is what made make run fail with "make: command not found" where
+# make worked fine. These helpers keep the values in the form the shell that
+# runs the recipes parses.
 
 def shell_path(path, host):
     """One path in the form the make recipes' shell understands."""
@@ -848,7 +846,7 @@ def shell_path(path, host):
     q = path.replace("\\", "/")
     m = re.match(r"^([A-Za-z]):/(.*)$", q)
     if m:
-        # /c/Users/... - what `cygpath -u` prints on a stock MSYS2 install,
+        # /c/Users/..., the form cygpath -u prints on a stock MSYS2 install,
         # whose mount table maps each drive letter to /<letter>.
         return "/" + m.group(1).lower() + "/" + m.group(2)
     return q
@@ -931,8 +929,8 @@ def engine_main(plat, argv):
                 v.skip = "no 32-bit (i386) toolchain/libraries on this host"
 
     # -- SDL per variant -----------------------------------------------------
-    # Plain --run builds (and executes) just the host variant; combined with
-    # --variants it honours the explicit list and runs the best one in it.
+    # A plain --run builds and runs only the host variant. With --variants it
+    # builds the given list and runs the best one in it.
     host_variant = pick_host_variant(plat, host)
     if args.run and not args.variants:
         if host_variant is None:
@@ -977,9 +975,9 @@ def engine_main(plat, argv):
                  host_variant.id if host_variant else "", host)
     write_build_info(plat, plat.variants, host)
 
-    # -- build (the platform Makefile compiles + zips) -----------------------
-    # Per-variant local SDL prefixes are wired individually in platform.mk
-    # (V_<id>_PC / V_<id>_BIN) so multi-arch builds never mix pkg-config dirs.
+    # -- build: the platform Makefile compiles and zips ----------------------
+    # platform.mk wires each local SDL prefix on its own (V_<id>_PC and
+    # V_<id>_BIN), so multi-arch builds never mix pkg-config directories.
     env = dict(os.environ)
     mkenv = ["NOZIP=1"] if args.no_zip else []
     if not run_ok([mk, "-C", os.path.join(ROOT, "config", plat.name)] + mkenv,

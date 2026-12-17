@@ -62,13 +62,13 @@ static void say(const char *s) {
 }
 
 /*
- * Mirror the framebuffer console to a serial port, for the console=ttyS0 case.
+ * Mirrors the framebuffer console to a serial port, for the console=ttyS0 case.
  *
- * Runs as a forked child so the init never waits on it. It polls the console
+ * Runs as a forked child so the init never waits on it: it polls the console
  * device and copies whatever has been written there to the port. The child is
- * best-effort: if anything fails it simply exits, and the console is never
- * touched - which is the whole point, since the previous code redirected the
- * game's own stderr into the port and lost it on machines without one.
+ * best-effort, so if anything fails it simply exits and the console is untouched.
+ * That is the point of it: the previous code redirected the game's own stderr into
+ * the port and so lost it on machines that have no port.
  */
 static void md_clone_to_serial(int ser_fd) {
     pid_t pid = fork();
@@ -171,10 +171,10 @@ static int cmdline_opt(const char *cmdline, const char *key,
     return 0;
 }
 
-/* The ISO kernel and the static SDL2 are both built without libudev, so
- * SDL's evdev layer (src/core/linux/SDL_evdev.c) takes its "no udev" branch:
- * the ONLY way it learns about input devices is the SDL_EVDEV_DEVICES
- * environment variable, a comma-separated list of "class:path" pairs.
+/* The ISO kernel and the static SDL2 are both built without libudev, so SDL's
+ * evdev layer (src/core/linux/SDL_evdev.c) takes its "no udev" branch and learns
+ * about input devices only from the SDL_EVDEV_DEVICES environment variable, a
+ * comma-separated list of "class:path" pairs.
  *
  * Scan /dev/input for every event* node, query the supported event types
  * (EVIOCGBIT(0, ...)) and register the device with the matching SDL_UDEV

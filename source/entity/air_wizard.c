@@ -79,17 +79,17 @@ PUBLIC OVERRIDE void airwizard_tick(AirWizard* this) {
     }
 
     /*
-     * Chase/flee: outside the random walk, the wizard steers relative to the
-     * player. Closer than 32 px it backs away, farther than 80 px it closes
-     * in, and in between it keeps whatever direction it already had.
+     * Chase and flee: outside the random walk, the wizard steers relative to the
+     * player. Closer than 32 px it backs away, farther than 80 px it closes in, and
+     * in between it keeps whatever direction it already had.
      *
      * The signs are inverted between the two branches on purpose: Java sets
-     * `xa = +1` when `xd < 0` to run away (the player is to the left, so it
-     * moves right) and `xa = -1` when `xd < 0` to close in. Getting this
-     * backwards turns the boss into one that runs at you when it should
-     * retreat; it is not a typo to "clean up".
+     * `xa = +1` when `xd < 0` to run away (the player is to the left, so it moves
+     * right) and `xa = -1` when `xd < 0` to close in. Getting this backwards turns
+     * the boss into one that runs at you when it should retreat; it is not a typo to
+     * "clean up".
      *
-     * `randomWalkTime == 0`, not `>= 0`: while the wizard is in a random
+     * The test is `randomWalkTime == 0`, not `>= 0`: while the wizard is in a random
      * walk it ignores the player entirely.
      */
     if (game_player && game_player->mob.entity.level == this->mob.entity.level && this->randomWalkTime == 0) {

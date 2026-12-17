@@ -2,14 +2,14 @@
 # =============================================================================
 # config/mac/build.py -- macOS platform orchestrator (SDL3 only, static SDL3)
 #
-# Mirrors the macOS targets of the release matrix:
+# The macOS targets of the release matrix:
 #
-#   mac-arm64   Apple Silicon (arm64, macOS 11.0+), Apple clang, static SDL3
-#   mac-intel   Intel x86_64  (x86_64, macOS 10.14+), Apple clang, static SDL3
+#   mac-arm64   Apple Silicon, arm64, macOS 11.0+, Apple clang, static SDL3
+#   mac-intel   Intel, x86_64, macOS 10.14+, Apple clang, static SDL3
 #
-# Both variants compile SDL3 statically from source into local/ (per-arch via
-# CMAKE_OSX_ARCHITECTURES) so the resulting binaries carry zero Homebrew dylib
-# dependencies. Result:
+# Both compile SDL3 statically from source into local/, per architecture through
+# CMAKE_OSX_ARCHITECTURES, so the binaries depend on no Homebrew dylib.
+# Result:
 #   dist/minicraft_<v>_mac-arm64.zip
 #   dist/minicraft_<v>_mac-intel.zip
 # =============================================================================

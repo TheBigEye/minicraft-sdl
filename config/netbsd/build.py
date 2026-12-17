@@ -2,7 +2,7 @@
 # =============================================================================
 # config/netbsd/build.py -- NetBSD platform orchestrator (SDL3 only)
 #
-# Mirrors the NetBSD target of the release matrix:
+# The NetBSD target of the release matrix:
 #
 #   netbsd-x64   NetBSD x86_64 (amd64), base GCC (cc), SDL3
 #

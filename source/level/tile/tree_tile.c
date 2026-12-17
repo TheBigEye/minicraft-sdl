@@ -181,7 +181,7 @@ PUBLIC OVERRIDE void treetile_tick(Tile* this, Level* level, int xt, int yt) {
     /*
      * Java: `if (damage > 0)`. Not `if (damage)`: the data byte is signed
      * in both versions, so a negative value (a tile whose data was set
-     * past 127) would otherwise keep decreading here, wrapping around
+     * past 127) would otherwise keep decrementing here, wrapping around
      * instead of staying where it is.
      */
     if (damage > 0) {

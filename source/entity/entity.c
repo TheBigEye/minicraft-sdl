@@ -68,17 +68,17 @@ PUBLIC boolean entity_interact(Entity* this, Player* player, Item* item, int att
  * Marks the entity for removal; the level drops it on the next pass.
  *
  * Java does the bucket bookkeeping here, in Entity.remove(): it looks the
- * entity out of the bucket at (xTileO, zTileO) and then sets `removed`.
- * Doing it eagerly is what makes the marker "idempotent": an entity can be
- * removed by whoever touches it first - a pickup, a death, an expired
- * lifetime - and the level's later pass still finds the buckets unchanged.
+ * entity out of the bucket at (xTileO, zTileO) and then sets `removed`. Doing it
+ * eagerly is what makes the marker idempotent: whoever touches the entity first
+ * (a pickup, a death, an expired lifetime) removes it, and the level's later
+ * pass finds the buckets unchanged.
  *
- * That matters because the alternative, removing the entity from its bucket
- * during the level's pass, has to reconstruct which bucket it is in, and by
- * then the entity has usually already moved. A chest that gets taken is
- * removed inside its own tick, before the pass gets to look at it; an item
- * entity that expires is removed after its position has been integrated.
- * Both end up in a bucket keyed by a position that no longer applies.
+ * That matters because removing the entity from its bucket during the level's
+ * pass would have to reconstruct which bucket it is in, and by then the entity
+ * has usually moved. A chest that gets taken is removed inside its own tick,
+ * before the pass looks at it; an item entity that expires is removed after its
+ * position is integrated. Both would end up in a bucket keyed by a position that
+ * no longer applies.
  */
 PUBLIC void entity_remove(Entity* this) {
     if (this->removed) return;
@@ -252,13 +252,12 @@ PUBLIC boolean entity_intersects(Entity* this, int x0, int y0, int x1, int y1) {
 /*
  * Single-axis movement with collision: Java's Entity.move2().
  *
- * Coordinates: entities live in pixel space, 2048x2048, while tiles live
- * in tile space, 128x128; each tile is 16x16 pixels, so ">> 4" turns
- * pixels into tiles and the range of tiles touched by the move is swept
- * for blocking ones. The tiles entered are notified through bumpedInto(),
- * then the entities overlapping the destination are asked, through
- * touchedBy() and blocks(), whether they allow the move. On success the
- * position is updated.
+ * Entities live in pixel space, 2048x2048, and tiles in tile space, 128x128,
+ * with 16x16 pixels per tile, so ">> 4" turns pixels into tiles. The range of
+ * tiles touched by the move is swept for blocking ones, the tiles entered are
+ * notified through bumpedInto(), then the entities overlapping the destination
+ * are asked, through touchedBy() and blocks(), whether they allow the move. On
+ * success the position is updated.
  */
 PUBLIC boolean entity_move2(Entity* this, int xa, int ya) {
     if (xa && ya) {
@@ -284,9 +283,9 @@ PUBLIC boolean entity_move2(Entity* this, int xa, int ya) {
      *
      * level_get_tile() answers TILE_ROCK out of bounds, which blocks a normal
      * player but not a debug one: -DGODMODE makes rock passable, and then
-     * nothing stops the player from walking off the map into the void. The
-     * boundary is a rule of the world, not a property of a tile, so it is
-     * enforced here where no build flag can punch through it.
+     * nothing stops the player walking off the map into the void. The boundary
+     * is a rule of the world and not a property of a tile, so it is enforced
+     * here, where no build flag can punch through it.
      */
     if (xt0 < 0 || yt0 < 0 || xt1 >= this->level->w || yt1 >= this->level->h) {
         return false;

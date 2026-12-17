@@ -4,36 +4,35 @@ mathtable2c.py - Generate the sine table that utils/fastmath.c compiles in.
 
 Why a table
 -----------
-sin() and cos() are the most expensive calls left in the 3D view. The aerial
-sea shading evaluates three sines per pixel (world3d_surface_aerial_color is
-called once for every pixel of the lower half of the view) and the sky two
-more, so a single frame can issue around 100.000 calls. With an FPU that is
-7 ns each; on FreeDOS, where the DPMI host provides no x87 emulation and every
-double operation becomes a run-time helper, the difference is far larger.
+sin() and cos() are the most expensive calls left in the 3D view. The aerial sea
+shading evaluates three sines per pixel (world3d_surface_aerial_color runs once
+for every pixel of the lower half of the view) and the sky two more, so a single
+frame can issue around 100000 calls. With an FPU that is 7 ns each; on FreeDOS,
+where the DPMI host provides no x87 emulation and every double operation becomes
+a run-time helper, the difference is far larger.
 
-A table lookup plus one linear interpolation needs five floating point
-operations and no argument reduction, so it is still ~2.6x faster than libm
-sin() on a machine WITH an FPU, and the win grows on the machines that have
-none.
+A table lookup plus one linear interpolation needs five floating point operations
+and no argument reduction, so it is still about 2.6x faster than libm sin() on a
+machine with an FPU, and the win grows on the ones without.
 
 What it emits
 -------------
-source/extern/math_data.h: ONE COMPLETE PERIOD of sine as float samples,
+source/extern/math_data.h: one complete period of sine as float samples,
     table[i] = sin(i * 2*pi / N)
 
-Cosine is deliberately not stored: cos(x) == sin(x + pi/2) exactly, and over a
-full period that is the index shift N/4. utils/fastmath.h does it with an
-integer add, so two tables would be the same information twice - 8 KB instead
-of 4 KB, and 4 KB is what a 486 holds in its L1 cache.
+Cosine is not stored: cos(x) == sin(x + pi/2) exactly, and over a full period that
+is the index shift N/4. utils/fastmath.h does it with an integer add, so two
+tables would be the same information twice, 8 KB instead of 4 KB, and 4 KB is what
+a 486 holds in its L1 cache.
 
 Usage
 -----
     python3 scripts/mathtable2c.py source/extern/math_data.h [--size 1024]
 
-The size must be a power of two (the index is wrapped with a mask) and a
-multiple of four (cos shifts the index by a quarter period). It also has to
-match FASTMATH_TABLE_SIZE in source/utils/fastmath.h: if it does not, the
-generated file fails to compile on purpose, so the two can never drift apart.
+The size must be a power of two (the index is wrapped with a mask) and a multiple
+of four (cos shifts the index by a quarter period). It also has to match
+FASTMATH_TABLE_SIZE in source/utils/fastmath.h: if it does not, the generated file
+fails to compile on purpose, so the two cannot drift apart.
 """
 
 import math

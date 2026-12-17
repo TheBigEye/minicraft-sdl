@@ -1,23 +1,21 @@
 #!/usr/bin/env bash
 # Native DOS protected-mode executable, cross-built on Linux x86-64.
 #
-#   bash config/freedos/build.sh                 # fetch, build, package
-#   bash config/freedos/build.sh --download-only  # only fetch the pinned
-#                                                 # artifacts (used by CI to
-#                                                 # fill the Actions cache
-#                                                 # before the long build)
+#   bash config/freedos/build.sh                  fetch, build, package
+#   bash config/freedos/build.sh --download-only  only fetch the pinned
+#                                                 artifacts, which CI uses to
+#                                                 fill the Actions cache before
+#                                                 the long build
 #
-# Every artifact this script downloads is pinned by SHA-256 and fetched from a
-# list of mirrors. The pin is what makes trying several hosts safe: a mirror
-# can be down, slow or serving an error page, but it cannot inject anything,
-# because anything that does not hash to the expected value is discarded and
-# the next URL is tried.
+# Every download is pinned by SHA-256 and tried from a list of mirrors. The pin
+# is what makes several hosts safe: a mirror can be down, slow or serve an error
+# page, but it cannot inject anything, because a file that does not hash to the
+# expected value is discarded and the next URL is tried.
 #
 # The mirrors exist because the canonical host for CWSDPMI, www.delorie.com,
-# disappeared (DNS for it stopped resolving), and that alone turned a green
-# FreeDOS job red. The order below is what the search found alive and
-# byte-identical; the Actions cache in front of all of it means a repeat run
-# does not need any of them reachable at all.
+# stopped resolving, and that alone turned a green FreeDOS job red. The order
+# below is what the search found alive and byte-identical. The Actions cache in
+# front of all of it means a repeat run needs none of them reachable.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -35,19 +33,19 @@ done
 
 mkdir -p "$work" "$out"
 
-# Where downloads are kept between runs. CI restores .dl-cache/freedos from the
-# Actions cache before this script runs and saves it afterwards, so a build on
-# a day when every mirror is unreachable still works; locally the same
-# directory just saves bandwidth.
+# Downloads are kept between runs. CI restores .dl-cache/freedos from the
+# Actions cache before this script runs and saves it afterwards, so a build works
+# on a day when every mirror is unreachable. Locally the directory only saves
+# bandwidth.
 dl_cache="${MINICRAFT_DL_CACHE:-$work/downloads}"
 mkdir -p "$dl_cache"
 
 # fetch_file SHA256 DEST URL [URL...]
 #
-# Looks for the artifact in three places, in order: the destination (a previous
-# run), the download cache, and then the mirrors. Downloads go to a .tmp file
-# and are only moved into place once the hash matches, so an interrupted fetch
-# can never leave a half-file that looks valid.
+# The artifact is looked for in three places, in order: the destination (a
+# previous run), the download cache, then the mirrors. A download goes to a .tmp
+# file and moves into place only when the hash matches, so an interrupted fetch
+# cannot leave a half file that looks valid.
 fetch_file() {
     local sha=$1 dest=$2
     shift 2
@@ -132,11 +130,11 @@ fetch_tar "$DJGPP_SHA" "$work/djgpp.tar.bz2" \
     "https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/$DJGPP_TARBALL" \
     -- "$work/djgpp"
 
-# SDL 3.4 releases lack the native DOS backend. Pin a tested upstream commit
-# with DJGPP support rather than compiling a moving main branch in releases.
-# codeload and the plain archive endpoint serve the same bytes, but they are
-# listed separately on purpose: if GitHub's codeload edge is unhealthy the
-# other one is a different host name.
+# SDL 3.4 releases have no native DOS backend, so this pins a tested upstream
+# commit with DJGPP support instead of building a moving main branch for a
+# release. codeload and the plain archive endpoint serve the same bytes but are
+# listed separately: when GitHub's codeload edge is unhealthy, the other one is
+# a different host name.
 SDL_SHA=d459e0d684e11e3f861e257811c94ac2585dd153c757c8e7347c98bfdc8dfafd
 SDL_COMMIT=61c9109564eefeb5fb84c8c0a69e529cffb065bc
 fetch_tar "$SDL_SHA" "$work/sdl.tar.gz" \
@@ -144,10 +142,10 @@ fetch_tar "$SDL_SHA" "$work/sdl.tar.gz" \
     "https://github.com/libsdl-org/SDL/archive/$SDL_COMMIT.tar.gz" \
     -- "$work/sdl"
 
-# Unmodified DPMI host for DOS/FreeDOS. The canonical host is gone; koddos
-# mirrors the DJGPP tree, jayschwa's repository republishes the r7 release and
-# the author's own site still answers over plain HTTP. All three serve the
-# same 71.339 bytes.
+# DPMI host for DOS/FreeDOS, unmodified. The canonical host is gone: koddos
+# mirrors the DJGPP tree, jayschwa's repository republishes the r7 release, and
+# the author's own site still answers over plain HTTP. All three serve the same
+# 71339 bytes.
 CSDPMI_SHA=deacda0488e1cdd7c4a9f32fab45662b34c0ed6b2d7d4d13bc07041b62004a8c
 fetch_file "$CSDPMI_SHA" "$work/csdpmi7b.zip" \
     "https://www.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip" \
@@ -179,8 +177,8 @@ cmake --install "$work/sdl-build"
 make -j"${JOBS:-4}" CC="$cc" SDL=3 NO_AUDIO=1 PYTHON=false \
     SDL3_LIBS="$(pkg-config --static --libs sdl3)" \
     BUILD_DIR="$work/game" OUT="$work/minicrft.exe"
-# GCC's stubify tool creates a lowercase .exe. Stage exactly one 8.3 filename
-# (DOS is case-insensitive) instead of linking straight to an uppercase path.
+# GCC's stubify writes a lowercase .exe, so exactly one 8.3 name is staged (DOS
+# is case-insensitive) instead of linking to an uppercase path.
 install -m 755 "$work/minicrft.exe" "$out/MINICRFT.EXE"
 rm -f "$out/MINICRFT.exe" "$out/CWSDPMI.SWP"
 

@@ -43,13 +43,12 @@ PRIVATE int level_sprite_sorter(const void* a, const void* b) {
 PUBLIC void level_create(Level* this, int w, int h, int depth, Level* parent) {
     /*
      * Both grids are w * h elements, so the dimensions are checked before
-     * anything is allocated. `int * int` is not provably positive, and
-     * casting a negative product to size_t turns it into an astronomical
-     * allocation size, which trips the -Walloc-size-larger-than= that GCC
-     * enables by default (it started firing on this very line with the
-     * sharper value-range analysis of GCC 15). Every caller passes 128;
-     * the two checks are what make that provable instead of merely true,
-     * and the second one also catches an overflowing product.
+     * anything is allocated. `int * int` is not provably positive, and casting a
+     * negative product to size_t gives an astronomical allocation size, which
+     * trips -Walloc-size-larger-than= (on by default in GCC; it started firing on
+     * this line with the sharper value-range analysis of GCC 15). Every caller
+     * passes 128; the two checks make that provable instead of merely true, and
+     * the second also catches an overflowing product.
      */
     if (w <= 0 || h <= 0) {
         LOG_ERROR("level_create: invalid dimensions %dx%d", w, h);
@@ -279,14 +278,14 @@ PUBLIC void level_set_data(Level* this, int x, int y, int val) {
 /*
  * Puts the entity in the bucket of the tile it stands on.
  *
- * Off the map there is no bucket (a spark the Air Wizard fires towards the
- * edge keeps flying until its time is up; so can anything else that gets
- * pushed out). Such an entity is only in the level's list, and it has to
- * *say* so: tileX/tileY is the entity's record of the bucket it is in, and
- * leaving the old value there makes the next tick try to take it out of a
- * bucket it already left, once per tick per entity, which floods and stalls
- * the game. Java has no such record: it derives the old tile from the position
- * before the tick, so out-of-map is free there.
+ * Off the map there is no bucket: a spark the Air Wizard fires towards the edge
+ * keeps flying until its time is up, and so can anything else that gets pushed
+ * out. Such an entity is only in the level's list, and it has to say so:
+ * tileX/tileY is the entity's record of the bucket it is in, and leaving the old
+ * value there makes the next tick try to take it out of a bucket it already left,
+ * once per tick per entity, which floods and stalls the game. Java keeps no such
+ * record: it derives the old tile from the position before the tick, so
+ * out-of-map costs nothing there.
  */
 PUBLIC void level_insert_entity(Level* this, int x, int y, Entity* entity) {
     if (x < 0 || y < 0 || x >= this->w || y >= this->h) {
@@ -320,9 +319,9 @@ PUBLIC void level_add(Level* this, Entity* entity) {
 /*
  * Removes the entity from the list and from its bucket.
  *
- * The bucket is taken from the entity's own record of it, not from its
- * position: the caller may well have moved it - or be about to - and the
- * buckets are keyed by where it was registered.
+ * The bucket is taken from the entity's own record of it, not from its position:
+ * the caller may well have moved it, or be about to, and the buckets are keyed by
+ * where it was registered.
  */
 PUBLIC void level_remove(Level* this, Entity* e) {
     this->entities.remove_element(&this->entities, e);

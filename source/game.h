@@ -44,11 +44,10 @@ extern Screen game_lightScreen;
 PUBLIC void game_reset(void);
 
 /*
- * The level stack, by index (0 is the deepest cave, 4 the cloud level).
- * C-only, and read-only: the 3D mode needs the cloud level over the
- * surface and the surface under the cloud level, and those two are only
- * reachable through game.c's own array. Returns null for a slot that has
- * not been generated yet.
+ * The level stack, by index (0 is the deepest cave, 4 the cloud level). C-only
+ * and read-only: the 3D mode needs the cloud level over the surface and the
+ * surface under the cloud level, and those two are only reachable through game.c's
+ * own array. Returns null for a slot that has not been generated yet.
  */
 PUBLIC Level* game_levels_get(int index);
 
@@ -71,24 +70,22 @@ PUBLIC void game_set_menu_id(MenuId menu);
 PUBLIC void game_set_menu_obj(void* menu);
 
 /*
- * The selection carries an `int` branch as well as the `MenuId` one, so
- * that a plain integer still lands on game_set_menu_id(), the way Java
- * would accept any expression of the enum's underlying type.
+ * The selection keeps an `int` branch as well as the `MenuId` one, so that a plain
+ * integer still lands on game_set_menu_id(), as Java accepts any expression of the
+ * enum's underlying type.
  *
- * Neither GCC nor Clang complains (both are silent with -Wall -Wextra),
- * but the front-end behind Visual Studio Code's C/C++ extension treats
- * the enum and int as the same type and reports a bogus
+ * Neither GCC nor Clang complains (both are silent with -Wall -Wextra), but the
+ * front-end behind Visual Studio Code's C/C++ extension treats the enum and int as
+ * the same type and reports a bogus
  *     duplicate association type ("int") in _Generic selection
- * on every translation unit that includes this header. That diagnostic is
- * a false positive, and there is no per-message filter to switch off: the
- * extension only offers the blunt "C_Cpp.errorSquiggles": "Disabled",
- * which throws away every other squiggle too.
+ * on every translation unit that includes this header. That is a false positive,
+ * and the extension has no per-message filter: the only switch is the blunt
+ * "C_Cpp.errorSquiggles": "Disabled", which also discards every other squiggle.
  *
- * The way out is to hide the redundant branch from that front-end only.
- * It defines __INTELLISENSE__, so real builds keep the int association
- * exactly as before, and IntelliSense sees a selection with no duplicate
- * types and stays quiet. Call sites are unaffected either way: every one
- * of them passes a MenuId constant, a menu object or null.
+ * So the redundant branch is hidden from that front-end only. It defines
+ * __INTELLISENSE__, so real builds keep the int association while IntelliSense
+ * sees a selection with no duplicate types. Call sites are unaffected: they pass a
+ * MenuId constant, a menu object or null.
  */
 #ifdef __INTELLISENSE__
     #define game_set_menu(m)  _Generic((m),         \

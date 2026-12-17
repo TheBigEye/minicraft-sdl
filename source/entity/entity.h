@@ -130,10 +130,10 @@ struct Entity {
      * entity is being removed, so the entity is the only thing that can
      * reliably say which bucket it is in.
      *
-     * Guessing from x/y instead - which is what level_remove() and the
-     * compaction in level_tick() used to do - leaves the entity in a stale
-     * bucket whenever it was moved before being removed. The stale pointer
-     * is then a dangling read a moment later, once the entity is freed.
+     * Guessing from x/y instead, which is what level_remove() and the
+     * compaction in level_tick() used to do, leaves the entity in a stale bucket
+     * whenever it was moved before being removed. The stale pointer is then a
+     * dangling read a moment later, once the entity is freed.
      */
     int tileX, tileY;
     /* Java: `public boolean removed` */

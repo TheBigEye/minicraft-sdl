@@ -2,30 +2,26 @@
  * render3d.c - The 3D mode's whole public surface
  *              (C-only; see render3d.h for the contract with the game).
  *
- * This file is the only one under gfx/3d that knows the game exists as a
- * whole. It reads the level and the player from game.c's published globals,
- * turns the camera into whatever the simulation needs to see, and hands the
- * frame to view3d.c. Nothing here writes to a Level, an Entity or a Tile.
+ * This is the only file under gfx/3d that knows the game exists as a whole. It
+ * reads the level and the player from game.c's published globals, turns the
+ * camera into what the simulation needs to see, and hands the frame to view3d.c.
+ * Nothing here writes to a Level, an Entity or a Tile.
  *
- * It does not talk to SDL at all. Every key it reads is one of the game's own
- * Key objects, filled by input_handler.c from the event loop - the same Key
- * objects the flat game plays with. That is not a stylistic choice: SDL 1.2,
- * SDL2 and SDL3 disagree about how to ask whether a key is down (the return
- * type changed, SDL3 added an argument to the scancode lookup), and the whole
- * point of input_handler.c is that exactly one file in the tree knows those
- * differences. Reading the Key objects keeps that promise and compiles
- * unchanged against all three.
+ * It does not talk to SDL. Every key it reads is one of the game's own Key
+ * objects, filled by input_handler.c from the event loop, the same objects the
+ * flat game uses. That is not style: SDL 1.2, SDL2 and SDL3 disagree about how
+ * to ask whether a key is down (the return type changed, SDL3 added an argument
+ * to the scancode lookup), and input_handler.c is the one file that knows those
+ * differences.
  *
- * The controls are the spec's: A and D rotate the camera, W and S walk
- * forward and back, and there is no strafing and no mouse. The camera owns
- * its own yaw; the simulation only ever learns which of its four cardinal
- * directions that yaw is closest to.
+ * The controls are: A and D rotate the camera, W and S walk forward and back,
+ * with no strafing and no mouse. The camera owns its yaw; the simulation only
+ * learns which of its four cardinal directions that yaw is closest to.
  *
- * Walking is the interesting part. The mode does not call mob_move() itself:
- * it presses the game's own movement keys in the direction the camera faces
- * and lets the 2D player logic do the walking. That is what keeps collision,
- * stamina, swimming, knockback, furniture and the stairs exactly as they are
- * in the flat game, with no second implementation to drift out of sync.
+ * The mode does not call mob_move() itself. It presses the game's own movement
+ * keys in the direction the camera faces and lets the 2D player logic walk,
+ * which keeps collision, stamina, swimming, knockback, furniture and the stairs
+ * identical to the flat game with no second implementation to drift.
  */
 #include "render3d.h"
 
@@ -63,9 +59,9 @@ PRIVATE Render3D render3d;
 /*
  * F7, edge-detected.
  *
- * The key is not one the game tracks, because no menu needs it, so it is read
- * where every other key is read: input_handler.c feeds this Key from the
- * event loop, and the mode only has to notice the moment it goes down.
+ * The key is not one the game tracks, since no menu needs it, so it is read
+ * where every other key is: input_handler.c feeds this Key from the event loop
+ * and the mode only notices the moment it goes down.
  */
 PUBLIC boolean render3d_toggle_down(void) {
     return input_toggleKey.down;
@@ -136,34 +132,31 @@ PUBLIC int render3d_view_height(void) {
 
 
 /*
- * One game tick of the mode, called from the same fixed 60 Hz loop as the
- * rest of the simulation.
+ * One game tick of the mode, called from the same fixed 60 Hz loop as the rest
+ * of the simulation.
  *
- * This is where the camera advances and where the player walks, and it is
- * deliberately NOT in render3d_frame(): a renderer runs once per frame, and
- * a frame has no fixed length, so anything time-dependent that lives there
- * ends up running at the speed of the machine. Turning used to be exactly
- * that - fast on a fast machine, slow on a slow one, and jittery when the
- * frame rate wobbled - which is what made the controls feel wrong.
+ * The camera advances and the player walks here, not in render3d_frame(): a
+ * renderer runs once per frame, a frame has no fixed length, and anything
+ * time-dependent in there runs at the speed of the machine. Turning used to be
+ * exactly that, fast on a fast machine and jittery when the frame rate wobbled,
+ * which is what made the controls feel wrong.
  */
 PUBLIC void render3d_tick(void) {
     if (!render3d.active || !render3d.ready || !game_player) return;
 
     /*
-     * A menu pauses the world, and that has to include this controller.
+     * A menu pauses the world, this controller included.
      *
-     * game_tick() stops ticking the level while a menu is up, so nothing
-     * else moves - but this function is called from the main loop, outside
-     * game_tick(), and used to walk the player regardless. Holding a key
-     * with a crafting table open therefore slid the player around behind
-     * the menu while the menu itself received no input at all, because in
-     * this mode the arrows go to the walk keys and not to the keys the
-     * menus read.
+     * game_tick() stops ticking the level while a menu is up, but this function
+     * is called from the main loop, outside game_tick(), and used to walk the
+     * player anyway. Holding a key with a crafting table open slid the player
+     * around behind the menu, and the menu got no input at all, because in this
+     * mode the arrows feed the walk keys and not the keys the menus read.
      *
-     * Both halves are fixed: input_set_menu_open() reroutes the arrows to
-     * the menu keys, and this early return stops the controller. Turning is
-     * left out too - the view should sit still while the player is reading
-     * a menu, exactly as the flat game does.
+     * Both halves are fixed: input_set_menu_open() reroutes the arrows to the
+     * menu keys, and this early return stops the controller. Turning is left out
+     * too, so the view sits still while the player reads a menu, as in the flat
+     * game.
      */
     if (input_menu_open()) return;
 
@@ -176,29 +169,28 @@ PUBLIC void render3d_tick(void) {
  *
  * Player.attack() picks its tile with the flat game's probe: twelve pixels
  * along one axis from the player's position. That is right in two dimensions
- * and wrong in this mode twice over - the camera turns freely, so the tile
- * under the crosshair can be the one across the corner, which no shift along
- * a single axis reaches; and the controller moves the player in sub-pixel
- * steps, so twelve pixels often never leaves the player's own tile. Trees,
- * cacti and ores are the ones that show it, because they are billboards hung
- * in the middle of their tile rather than rock columns you bump into.
+ * and wrong twice here. The camera turns freely, so the tile under the
+ * crosshair can be the one across the corner, which no shift along a single
+ * axis reaches. And the controller moves the player in sub-pixel steps, so
+ * twelve pixels often never leaves the player's own tile. Trees, cacti and ores
+ * show it, since they are billboards hung in the middle of their tile instead
+ * of rock columns you bump into.
  *
- * view3d_aim_tile() answers with the tile the crosshair is really on. When
- * that tile is one the flat probe could not have produced, this takes the
- * swing: it does the tile half of Player.attack() at that tile - the same
- * item hook, the same interact hook, the same hurt, the same stamina - and
- * clears the click, so the flat path cannot also swing at the wrong tile in
- * the same tick.
+ * view3d_aim_tile() answers with the tile the crosshair is really on. When that
+ * tile is one the flat probe could not have produced, this takes the swing: it
+ * does the tile half of Player.attack() at that tile (same item hook, same
+ * interact hook, same hurt, same stamina) and clears the click, so the flat path
+ * cannot swing at the wrong tile in the same tick.
  *
  * When the probe agrees, or when the crosshair is on nothing solid, none of
- * this runs: the flat game swings exactly as it always did, entity boxes and
- * all. That is deliberate. A mob in front of the player has to keep being hit
- * the way it was, and the aim ray deliberately names no tile for it.
+ * this runs and the flat game swings as it always did, entity boxes and all.
+ * That is deliberate: a mob in front of the player keeps being hit the old way,
+ * and the aim ray names no tile for it.
  *
- * This lives here, and not in player.c, because the flat game is a faithful
- * port of Java's Player and the aiming is a C-only extension: player.c does
- * not know this mode exists. The cost is that the tile half of attack() is
- * spelled twice; if the Java side ever changes, both spellings move.
+ * This lives here and not in player.c because the flat game is a faithful port
+ * of Java's Player and the aiming is a C-only extension: player.c does not know
+ * this mode exists. The cost is that the tile half of attack() is spelled twice,
+ * so a change on the Java side has to move both.
  */
 PUBLIC boolean render3d_aimed_swing(void) {
     if (!render3d_active() || !game_player) return false;
@@ -214,9 +206,9 @@ PUBLIC boolean render3d_aimed_swing(void) {
     if (!view3d_aim_tile(level, player, &xt, &yt)) return false;
 
     /*
-     * Where the flat probe would have aimed. Written out rather than guessed
-     * at: this is the test that decides who swings, so it has to be the same
-     * arithmetic player_attack() uses, yo and r included.
+     * Where the flat probe would have aimed. It is written out rather than
+     * guessed at, since this test decides who swings: the same arithmetic
+     * player_attack() uses, yo and r included.
      */
     {
         int yo = -2;
@@ -314,9 +306,9 @@ PUBLIC boolean render3d_frame(Screen* screen) {
     if (!level) return false;
 
     /*
-     * A level change (the stairs, a fall, a respawn) means the camera's
-     * cached textures belong to another world. The mode notices it here
-     * rather than asking game.c to tell it.
+     * A level change (the stairs, a fall, a respawn) means the camera's cached
+     * textures belong to another world. The mode notices it here instead of
+     * asking game.c to tell it.
      */
     if (level != render3d.level) {
         render3d.level = level;
@@ -330,12 +322,11 @@ PUBLIC boolean render3d_frame(Screen* screen) {
 
 
 /*
- * Releases everything the mode owns, at shutdown.
- *
- * The camera's buffers, the scratch screen the sprites are drawn on and the
- * texture cache all live in the three modules below; this is the one place
- * that knows they exist at once. Before this existed, a session that had
- * touched F7 once left all of them allocated.
+ * Releases everything the mode owns, at shutdown: the camera buffers, the
+ * scratch screen the sprites are drawn on and the texture cache, which live in
+ * the three modules below. This is the one place that knows all of them at
+ * once. Before it existed, a session that had touched F7 left all of them
+ * allocated.
  */
 PUBLIC void render3d_free(void) {
     render3d.active = false;

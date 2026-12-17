@@ -30,22 +30,20 @@ struct Key {
 extern Key input_up, input_down, input_left, input_right, input_attack, input_menu;
 
 /*
- * The same keys, split by what the finger physically pressed, for the 3D
- * mode only.
+ * The same keys, split by what the finger physically pressed, for the 3D mode only.
  *
- * In two dimensions A and D walk sideways and the arrows walk in four
- * directions, and both feed `left`/`right` exactly as the original game
- * does. The first-person mode needs A and D to turn the camera and the
- * vertical arrows to walk, which is the same key set read differently -
- * so the physical presses are kept apart here, while `left` and `right`
- * keep mirroring both halves and no 2D behaviour changes.
+ * In two dimensions A and D walk sideways and the arrows walk in four directions,
+ * both feeding left/right exactly as the original game does. The first-person mode
+ * needs A and D to turn the camera and the vertical arrows to walk, the same key
+ * set read differently, so the physical presses are kept apart here. `left` and
+ * `right` still mirror both halves, and no 2D behaviour changes.
  */
 extern Key input_turnLeft, input_turnRight, input_walkForward, input_walkBack;
 
 /*
- * F7, the first-person view's toggle. It is fed from the event loop like
- * every other key so that the renderer never has to ask SDL anything
- * directly - the three SDL generations disagree about how.
+ * F7, the first-person view's toggle. It is fed from the event loop like every
+ * other key, so the renderer never has to ask SDL anything directly, which the
+ * three SDL generations disagree about anyway.
  */
 extern Key input_toggleKey;
 
@@ -89,9 +87,9 @@ PUBLIC void input_set_first_person(boolean on);
  *
  * While one is, the movement keys go to the keys the menus read
  * (up/down/left/right) instead of driving the first-person controller, and
- * render3d_tick() leaves the player alone. Without this, using a crafting
- * table from the 3D view gave a menu that could not be navigated with the
- * arrows, while the arrows walked the player around behind it.
+ * render3d_tick() leaves the player alone. Without this, a crafting table used
+ * from the 3D view gave a menu the arrows could not navigate while those same
+ * arrows walked the player around behind it.
  */
 PUBLIC void input_set_menu_open(boolean open);
 

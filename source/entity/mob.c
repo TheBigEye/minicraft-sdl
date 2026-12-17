@@ -62,10 +62,10 @@ PUBLIC boolean entity_is_mob(Entity* entity) {
 
 
 /*
- * Applies damage to the mob (Java: Mob.doHurt). While the hurt cooldown
- * runs the mob is invulnerable. It plays monsterHurt when the player is
- * within 80 pixels, spawns a red damage number, subtracts health and
- * queues knockback opposite to the attack direction.
+ * Applies damage to the mob (Java: Mob.doHurt). While the hurt cooldown runs the
+ * mob is invulnerable. It plays monsterHurt when the player is within 80 pixels,
+ * spawns a red damage number, subtracts health and queues knockback opposite to
+ * the attack direction.
  */
 PUBLIC OVERRIDE void mob_do_hurt(Mob* this, int damage, int attackDir) {
     if (this->hurtTime > 0) return;
@@ -138,11 +138,10 @@ PUBLIC OVERRIDE boolean mob_blocks(Mob* this, Entity* entity) {
 
 
 /*
- * Tries one random spawn position (Java: Mob.findStartPos): it rejects
- * spots within 80 pixels of the player and spots whose neighbourhood,
- * monsterDensity tiles around, already holds entities, then requires the
- * tile itself to let this mob pass. Returns success; whoever spawns
- * retries until it succeeds.
+ * Tries one random spawn position (Java: Mob.findStartPos). It rejects spots
+ * within 80 pixels of the player and spots whose neighbourhood, monsterDensity
+ * tiles around, already holds entities, then requires the tile itself to let this
+ * mob pass. Returns success; the caller retries until it succeeds.
  */
 PUBLIC boolean mob_find_start_pos(Mob* this, Level* level) {
     Random* random = &this->entity.random;
@@ -154,17 +153,16 @@ PUBLIC boolean mob_find_start_pos(Mob* this, Level* level) {
     int yy = y * 16 + 8;
 
     /*
-     * Java: `if (level.player != null)`; a Level carries its own player
-     * reference, which is null for every level the player is not on. This
-     * port has no such field, so "the player is standing on this level"
-     * is spelled `game_player->mob.entity.level == level`.
+     * Java: `if (level.player != null)`. A Level carries its own player
+     * reference, null for every level the player is not on. This port has no such
+     * field, so "the player is standing on this level" is spelled
+     * `game_player->mob.entity.level == level`.
      *
-     * Note it must be compared against `level`, the argument, and not
-     * against `this->entity.level`: find_start_pos() runs *before*
-     * level_add(), so the candidate mob has no level yet and its field is
-     * still null. Comparing it against the mob's own (null) level made
-     * the test always false, silently disabling this guard and allowing
-     * mobs to spawn right on top of the player.
+     * It must compare against `level`, the argument, and not against
+     * `this->entity.level`: find_start_pos() runs before level_add(), so the
+     * candidate mob has no level yet and its field is still null. Comparing
+     * against the mob's own level made the test always false, which silently
+     * disabled this guard and let mobs spawn on top of the player.
      */
     if (game_player && game_player->mob.entity.level == level) {
         int xd = game_player->mob.entity.x - xx;
@@ -266,11 +264,10 @@ PUBLIC void mob_heal(Mob* this, int heal) {
 
 
 /*
- * Mob movement (Java: Mob.move): swimming halves the effective speed,
- * since every other tick is skipped, pending knockback is applied one
- * pixel at a time, hurt mobs cannot walk, and the walking direction and
- * the animation counter update from the requested velocity before the
- * collision work is delegated to entity_move().
+ * Mob movement (Java: Mob.move). Swimming halves the effective speed because
+ * every other tick is skipped, pending knockback is applied one pixel at a time,
+ * hurt mobs cannot walk, and the walking direction and animation counter update
+ * from the requested velocity before the collision work goes to entity_move().
  */
 PUBLIC boolean mob_move(Mob* this, int xa, int ya) {
     if (this->entity.is_swimming(&this->entity)) {

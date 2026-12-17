@@ -30,35 +30,32 @@ Key input_shiftKey;
 /*
  * Which of the two meanings the movement keys have.
  *
- * Nearly every movement physical key carries two meanings: W is "walk
- * north" in the flat game and "walk forward" in the first-person view, A is
- * "walk west" and "turn left". Both meanings are registered, and this flag
- * says which one is live, so that only one system ever moves the player.
+ * Nearly every movement key carries two: W is "walk north" in the flat game
+ * and "walk forward" in the first-person view, A is "walk west" and "turn
+ * left". Both meanings are registered and this flag says which one is live, so
+ * only one system ever moves the player.
  *
- * It is a flag here rather than a test inside each reader because this is
- * the layer that knows about physical keys; the game and the renderer only
- * see the intents they care about.
+ * It is a flag here rather than a test inside each reader because this layer is
+ * the one that knows about physical keys; the game and the renderer only see the
+ * intents they care about.
  */
 PRIVATE boolean firstPerson = false;
 Key input_toggleKey;
 
 /*
- * Whether a menu is up, in which case the movement keys mean "move the
- * selection" and nothing may walk the player.
+ * Whether a menu is up, in which case the movement keys move the selection and
+ * nothing may walk the player.
  *
- * In the flat game this flag did not need to exist: the arrows were always
- * routed to `up`/`down`/`left`/`right`, those are the keys the menus read,
- * and a menu being open simply stopped Player.tick() from running. The
- * first-person mode broke that in a way nobody noticed until a crafting
- * table was used from the 3D view: the arrows are routed to walk_* and
- * turn_*, which no menu reads, so up and down did nothing in every menu -
- * and the walk that was supposed to be idle kept running, so holding the
- * key moved the player around behind the open menu instead.
+ * The flat game did not need this flag: the arrows were always routed to
+ * up/down/left/right, the menus read those, and an open menu simply stopped
+ * Player.tick(). The first-person mode broke that, and nobody noticed until a
+ * crafting table was used from the 3D view: the arrows were routed to walk_*
+ * and turn_*, which no menu reads, so up and down did nothing in any menu while
+ * the idle walk kept running and moved the player around behind the open menu.
  *
- * Two things have to be true while a menu is up: the keys must reach the
- * keys the menus read, and the first-person controller must not be allowed
- * to move anybody. This flag carries the first; render3d_tick() asks
- * input_menu_open() and does nothing for the second.
+ * Two things have to hold while a menu is up: the keys must reach the keys the
+ * menus read, and the first-person controller must not move anybody. This flag
+ * carries the first; render3d_tick() asks input_menu_open() for the second.
  */
 PRIVATE boolean menuOpen = false;
 
@@ -95,18 +92,18 @@ PUBLIC void key_tick(Key* this) {
 /*
  * Which set of keys the movement keys mean this tick.
  *
- * Three states, not two, because the first-person view is the only one that
- * takes the arrows away from the menus:
+ * Four cases, because the first-person view is the only one that takes the
+ * arrows away from the menus:
  *
- *   flat game, no menu   -> up/down/left/right   (menus agree, so it works)
- *   flat game, menu      -> up/down/left/right   (menus read these)
- *   first person, no menu-> walk and turn keys   (the controller reads these)
- *   first person, menu   -> up/down/left/right   (menus read these)
+ *   flat game, no menu      up/down/left/right, which the menus agree on
+ *   flat game, menu         up/down/left/right, which the menus read
+ *   first person, no menu   walk and turn keys, which the controller reads
+ *   first person, menu      up/down/left/right, which the menus read
  *
- * So the walk meaning is live only when the first-person mode is on AND no
- * menu is up. Everything else is the flat meaning, which is also the menu
- * meaning. That single condition is what makes a crafting table usable from
- * the 3D view.
+ * So the walk meaning is live only when the first-person mode is on and no menu
+ * is up. Everything else uses the flat meaning, which is also the menu meaning,
+ * and that single condition is what makes a crafting table usable from the 3D
+ * view.
  */
 PRIVATE boolean usingWalkKeys(void) {
     return firstPerson && !menuOpen;
@@ -115,10 +112,10 @@ PRIVATE boolean usingWalkKeys(void) {
 
 /*
  * Tells the input layer a menu was opened or closed. Called from
- * game_set_menu(), which is the one place that knows.
+ * game_set_menu(), the one place that knows.
  *
- * The press and absorb counters are cleared on the way in so the key that
- * opened the menu cannot also count as a click inside it - the same reason
+ * The press and absorb counters are cleared on the way in, so the key that
+ * opened the menu cannot also count as a click inside it, the same reason
  * input_set_first_person() releases everything.
  */
 PUBLIC void input_set_menu_open(boolean open) {
@@ -137,13 +134,13 @@ PUBLIC boolean input_menu_open(void) {
 /* Java: InputHandler.tick(). Advances the press and consume state of all
  * six actions. */
 /*
- * Tells the input layer which meaning movement keys have. Called by the 3D
+ * Tells the input layer which meaning the movement keys have. Called by the 3D
  * mode when it is switched on and off.
  *
- * Releasing everything on the way in and out is deliberate: the key that is
- * held while the mode changes has one meaning on either side, and carrying
- * that press across would start the player walking the moment the view
- * appears, or keep them turning after it goes away.
+ * Releasing everything on the way in and out is deliberate: a key held while the
+ * mode changes has one meaning on either side, and carrying the press across
+ * would start the player walking the moment the view appears, or keep them
+ * turning after it goes away.
  */
 PUBLIC void input_set_first_person(boolean on) {
     if (firstPerson == on) return;
@@ -169,10 +166,10 @@ PUBLIC void input_tick(void) {
 
 
 /*
- * Drops the held state and any pending press of one key, so nothing fires
- * or keeps moving when focus comes back. Resetting presses and absorbs
- * together keeps presses - absorbs at zero without letting either counter
- * grow while the window sits in the background.
+ * Drops the held state and any pending press of one key, so nothing fires or
+ * keeps moving when focus comes back. Presses and absorbs are reset together,
+ * which keeps presses minus absorbs at zero without letting either counter grow
+ * while the window sits in the background.
  */
 PRIVATE void key_release(Key* this) {
     this->presses = 0;
@@ -217,18 +214,18 @@ PUBLIC void input_toggle(SDLKey key, boolean pressed) {
 PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
 #endif
     /*
-     * SDL3 upper-cased the keycodes of the printable keys: SDLK_w became
-     * SDLK_W and so on, because they now hold the Unicode code point rather
-     * than the Latin-1 byte. The named keys (arrows, Tab, Insert...) kept
-     * their spelling, so only the five letters below need the pair.
+     * SDL3 upper-cased the keycodes of the printable keys: SDLK_w became SDLK_W
+     * and so on, because they now hold the Unicode code point instead of the
+     * Latin-1 byte. The named keys (arrows, Tab, Insert) kept their spelling, so
+     * only the letters need the pair.
      */
     switch (key) {
         /*
          * The arrows and A/D. In the flat game these walk and strafe; in the
          * first-person view the vertical pair walks and the horizontal pair
-         * turns. Only the live meaning is set. Handing both to their readers
-         * is what used to make the player strafe while turning, and cancel
-         * its own walk when W was held.
+         * turns. Only the live meaning is set. Handing both to their readers is
+         * what used to make the player strafe while turning and cancel its own
+         * walk when W was held.
          */
         case SDLK_UP:
             if (usingWalkKeys()) key_toggle(&input_walkForward, pressed);

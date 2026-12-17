@@ -2,17 +2,17 @@
 # =============================================================================
 # config/linux/build.py -- Linux platform orchestrator (SDL3 only, static SDL3)
 #
-# Mirrors the 5 Linux targets of the release matrix (all variants use FB=1 so
-# the same binary supports X11, Wayland and headless KMSDRM/framebuffer):
+# The 5 Linux targets of the release matrix. Every variant uses FB=1, so one
+# binary covers X11, Wayland and the headless KMSDRM framebuffer:
 #
-#   linux-x64      x86_64   (gcc / x86_64-linux-gnu-gcc,      static SDL3, FB=1)
-#   linux-x86      i686     (gcc -m32 / i686-linux-gnu-gcc,   static SDL3, FB=1)
-#   linux-arm64    aarch64  (gcc / aarch64-linux-gnu-gcc,     static SDL3, FB=1)
-#   linux-armv7    armv7hf  (gcc / arm-linux-gnueabihf-gcc,   static SDL3, FB=1)
-#   linux-riscv64  riscv64  (gcc / riscv64-linux-gnu-gcc,     static SDL3, FB=1)
+#   linux-x64      x86_64   gcc or x86_64-linux-gnu-gcc,     static SDL3, FB=1
+#   linux-x86      i686     gcc -m32 or i686-linux-gnu-gcc,  static SDL3, FB=1
+#   linux-arm64    aarch64  gcc or aarch64-linux-gnu-gcc,    static SDL3, FB=1
+#   linux-armv7    armv7hf  gcc or arm-linux-gnueabihf-gcc,  static SDL3, FB=1
+#   linux-riscv64  riscv64  gcc or riscv64-linux-gnu-gcc,    static SDL3, FB=1
 #
-# Each buildable variant compiles static libSDL3.a from source into local/ so
-# the resulting binaries carry zero runtime libSDL3.so dependency.
+# Each buildable variant compiles a static libSDL3.a from source into local/, so
+# the binaries need no libSDL3.so at run time.
 # Result:
 #   dist/minicraft_<v>_linux-x64.zip
 #   dist/minicraft_<v>_linux-x86.zip

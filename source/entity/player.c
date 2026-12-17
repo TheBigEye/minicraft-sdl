@@ -222,14 +222,15 @@ PUBLIC OVERRIDE void player_tick(Player* this) {
         * Shift+W climbs a level, Shift+S drops one, so debugging a floor does
         * not mean hunting for stairs.
         *
-        * This sits below the stair block on purpose: that block returns early
+        * This runs below the stair block on purpose: that block returns early
         * when the player stands on a staircase, and a debug jump can land on
-        * one. Running first would make the second jump of a held pair vanish.
+        * one, so running first would make the second jump of a held pair
+        * vanish.
         *
-        * One jump per press, plus auto-repeat every twenty ticks while the pair
-        * stays held. The edge is detected here rather than through `clicked`
-        * because input_tick() consumes that at the top of the game tick, well
-        * before the player runs.
+        * One jump per press, then every twenty ticks while the pair is held.
+        * The edge is detected here rather than through `clicked`, because
+        * input_tick() consumes that at the top of the game tick, well before
+        * the player runs.
         */
         {
             boolean upEdge = input_walkForward.down && !debugWasUp;
@@ -298,16 +299,16 @@ PUBLIC OVERRIDE void player_tick(Player* this) {
 
     if (this->staminaRechargeDelay % 2 == 0) {
         /*
-         * In the first-person mode the walk is driven by the 3D controller,
-         * not by xa/ya: the flat game's arrow keys mean nothing while the
-         * camera is in charge, and the controller has already read this same
-         * gate so the two gaits stay at the flat speed.
+         * In the first-person mode the walk is driven by the 3D controller, not
+         * by xa/ya: the flat game's arrow keys mean nothing while the camera is
+         * in charge, and the controller has already read this same gate, so the
+         * two gaits stay at the flat speed.
          *
-         * This call is skipped rather than passed zero. mob_move(0, 0) still
-         * advances swimTimer, and advancing it a second time per tick made
-         * the controller's own mob_move() always land on the wrong half of
-         * the swim cadence - every stroke went through and water was crossed
-         * at twice the flat speed.
+         * The call is skipped rather than passed zero. mob_move(0, 0) still
+         * advances swimTimer, and advancing it twice per tick made the
+         * controller's own mob_move() land on the wrong half of the swim
+         * cadence, so every stroke went through and water was crossed at twice
+         * the flat speed.
          */
         if (!render3d_active()) {
         mob_move(&this->mob, xa, ya);
@@ -386,18 +387,17 @@ PRIVATE void player_attack(Player* this) {
 
             if (item_is_depleted(this->activeItem)) {
                 /*
-                 * C-only: Java only does `activeItem = null` here and lets
-                 * the collector deal with the rest. Here the item is owned,
-                 * so it has to be freed, and every reference to it has to go
-                 * first: attackItem was pointed at it at the top of this
-                 * function, and player_render() keeps drawing it while
-                 * attackTime is still counting down.
+                 * C-only: Java only does `activeItem = null` here and lets the
+                 * collector deal with the rest. Here the item is owned, so it
+                 * has to be freed, and every reference to it has to go first:
+                 * attackItem was pointed at it at the top of this function, and
+                 * player_render() keeps drawing it while attackTime counts
+                 * down.
                  *
-                 * The references are dropped BEFORE the free, never after:
+                 * The references are dropped before the free, never after:
                  * `delete()` clears its own argument, so an
                  * `if (attackItem == activeItem)` written after the delete
-                 * would be comparing against null and would leave
-                 * attackItem dangling.
+                 * compares against null and leaves attackItem dangling.
                  */
                 Item* spent = this->activeItem;
 

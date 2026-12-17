@@ -1,17 +1,16 @@
 /*
- * mob.h - The Mob class: the base of everything alive, that is, the
- *         player, the slime, the zombie and the Air Wizard
+ * mob.h - The Mob class: the base of everything alive, that is, the player, the
+ *         slime, the zombie and the Air Wizard
  *         (Java: com.mojang.ld22.entity.Mob).
  *
- * It adds health, facing, knockback, the cooldown that follows a hit and
- * swimming on top of Entity. Inheritance is by composition: Entity is the
- * FIRST member, so a Mob* also works as an Entity*.
+ * It adds health, facing, knockback, the cooldown that follows a hit and swimming
+ * on top of Entity. Inheritance is by composition: Entity is the FIRST member, so
+ * a Mob* also works as an Entity*.
  *
- * The polymorphic methods (tick, hurt, hurt_tile, die, do_hurt,
- * is_swimming and blocks) live in the embedded Entity, which is where the
- * base class already has them; mob_create() swaps them for Mob's. Only
- * the Mob methods that no subclass overrides go here: move(), heal() and
- * findStartPos().
+ * The polymorphic methods (tick, hurt, hurt_tile, die, do_hurt, is_swimming and
+ * blocks) live in the embedded Entity, where the base class already has them;
+ * mob_create() swaps them for Mob's. Only the Mob methods no subclass overrides
+ * are declared here: move(), heal() and findStartPos().
  */
 #ifndef ENTITY_MOB_H_
 #define ENTITY_MOB_H_ 1

@@ -14,9 +14,9 @@
  * The WAV samples are embedded in the binary at compile time by
  * scripts/sound2c.py (see source/extern/sound_data.c).
  *
- * Playback uses a tiny software mixer on top of the SDL audio callback: it
- * works with both SDL 1.2 and SDL2 and needs no SDL_mixer, which keeps it
- * friendly to embedded targets. Define NO_AUDIO=1 to compile audio out.
+ * Playback is a small software mixer on the SDL audio callback: it works with both
+ * SDL 1.2 and SDL2 and needs no SDL_mixer, which keeps it friendly to embedded
+ * targets. Define NO_AUDIO=1 to compile audio out.
  */
 #ifndef SOUND_SOUND_H_
 #define SOUND_SOUND_H_ 1

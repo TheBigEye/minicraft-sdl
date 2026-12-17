@@ -6,12 +6,12 @@
  * installed (SDL=1, SDL=2 or SDL=3 pin a version and stop the walk).
  *
  * Everything else in the tree is written once, against the SDL2 shape. This
- * header supplies the names SDL3 renamed, events gained an SDL_EVENT_
- * prefix, the keysym indirection is gone, the pixel format is no longer a
- * struct hanging off the surface, FillRect became FillSurfaceRect and
- * CreateWindow lost its position arguments, plus the two that SDL1 spelled
- * differently. Keeping them here means game.c and sound.c stay readable
- * instead of turning into a thicket of nested #ifdefs.
+ * header supplies the names SDL3 renamed: events gained an SDL_EVENT_ prefix,
+ * the keysym indirection is gone, the pixel format is no longer a struct hanging
+ * off the surface, FillRect became FillSurfaceRect and CreateWindow lost its
+ * position arguments. It also covers the two that SDL1 spelled differently.
+ * Keeping them here means game.c and sound.c stay readable instead of turning
+ * into a thicket of nested #ifdefs.
  */
 #ifndef SDL_COMPAT_H_
 #define SDL_COMPAT_H_ 1

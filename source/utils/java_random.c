@@ -50,7 +50,7 @@ PUBLIC void random_create(Random* this) {
  *
  * Java's `(seed ^ multiplier)` takes the long `multiplier` and widens the int
  * seed to 64 bits by sign extension, so a negative seed arrives with its top
- * 32 bits set — and those bits land in the 48-bit state after the XOR. The
+ * 32 bits set, and those bits land in the 48-bit state after the XOR. The
  * cast below does the same widening, on an unsigned type.
  */
 PUBLIC void random_set_seed(Random* this, int seed) {

@@ -89,24 +89,23 @@ PUBLIC Furniture* entity_create_furniture(EntityId id) {
 
 
 /*
- * Copies an instance so it can leave the level: the power glove picks a
- * piece of furniture up, and what goes into the item has to be a copy,
- * because the original is about to be removed and freed by the level.
+ * Copies an instance so it can leave the level: the power glove picks a piece of
+ * furniture up, and what goes into the item has to be a copy, because the original
+ * is about to be removed and freed by the level.
  *
- * The copy is built by hand, not with memcpy(). A flat copy would carry two
- * things it must not:
+ * The copy is built by hand, not with memcpy(). A flat copy would carry two things
+ * it must not:
  *
- *   - the owned `name`, which furniture_free() deletes and which the
- *     original's destructor is about to delete as well (so the copy would
- *     have to steal it, leaving the original in a state its own destructor
- *     does not expect); and
- *   - the embedded Inventory of a Chest, whose growing array would then be
- *     shared by two destructors.
+ *   1. the owned `name`, which furniture_free() deletes and which the original's
+ *      destructor is about to delete as well, so the copy would have to steal it
+ *      and leave the original in a state its own destructor does not expect;
+ *   2. the embedded Inventory of a Chest, whose growing array would then be shared
+ *      by two destructors.
  *
- * Everything else is plain data. The defaults come from furniture_create(),
- * then each subclass's constructor, and the per-instance fields are copied
- * one by one, so a field added to Furniture later cannot be silently
- * dropped the way memcpy() would silently carry it.
+ * Everything else is plain data. The defaults come from furniture_create(), then
+ * from each subclass's constructor, and the per-instance fields are copied one by
+ * one, so a field added to Furniture later cannot be silently dropped the way a
+ * memcpy() would silently carry it.
  */
 PUBLIC Furniture* furniture_create_copy(Furniture* old) {
     Furniture* copy;

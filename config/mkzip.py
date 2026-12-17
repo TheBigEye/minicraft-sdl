@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # =============================================================================
-# mkzip.py -- pack a directory into a release zip (standard library only, so
-# it runs on MSYS2 / macOS python alike).
+# mkzip.py -- pack a directory into a release zip. Standard library only, so
+# MSYS2 and macOS python run it as well.
 #
 #   mkzip.py <srcdir> <zipfile> <topfolder>
 #
-# Every file under <srcdir> lands in <zipfile> beneath <topfolder>/, keeping
-# its relative path. Deterministic order (sorted walk) so identical inputs
-# give identical zips.
+# Every file under <srcdir> lands in <zipfile> beneath <topfolder>/, keeping its
+# relative path. The walk is sorted, so identical input gives an identical
+# zip.
 # =============================================================================
 
 import os

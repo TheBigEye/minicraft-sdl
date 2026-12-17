@@ -1,25 +1,24 @@
 /*
  * lightgrid.h - The LightGrid class: the block lighting the 3D view shades by.
  *
- * Java: Level.renderLight() builds a light map over the visible screen
- * rectangle in the flat game; this is the 3D mode's own version of it, built
- * from the same two things the flat game uses - the sky/torch brightness of
- * each tile (get_light_radius and the depth of the level) and the coloured
- * light of nearby lava lakes, glowing ores and hostile mobs.
+ * Java's Level.renderLight() builds a light map over the visible screen rectangle
+ * in the flat game; this is the 3D mode's own version, built from the same two
+ * inputs: the sky and torch brightness of each tile (get_light_radius and the depth
+ * of the level) and the coloured light of nearby lava lakes, glowing ores and
+ * hostile mobs.
  *
- * The grid is a half-tile lattice over a 32x32-tile window around the
- * camera: LG_DIM x LG_DIM cells of 0.5 blocks. Half a block is the right
- * resolution because a torch is one tile wide and a floor pixel covers a
- * few centimetres up close - a per-tile grid would show the light stepping
- * at tile edges right under the camera.
+ * The grid is a half-tile lattice over a 32x32-tile window around the camera:
+ * LG_DIM x LG_DIM cells of 0.5 blocks. Half a block is the right resolution because
+ * a torch is one tile wide and a floor pixel covers a few centimetres up close, so a
+ * per-tile grid would show the light stepping at tile edges right under the camera.
  *
- * Values are fixed point, 0..1020 for 0..255, so that a cell can sum several
- * lights and saturate once at the end. Three channels, three arrays, because
- * a lava lake is orange and a beach at noon is not.
+ * Values are fixed point, 0..1020 for 0..255, so a cell can sum several lights and
+ * saturate once at the end. Three channels, three arrays, because a lava lake is
+ * orange and a beach at noon is not.
  *
- * The class owns the organisation and the origin of the window; building it
- * is GameRenderer's job (collect_lights + build_light_grid in the old code),
- * because only the renderer knows which entities and tiles are in frame.
+ * The class owns the organisation and the origin of the window; building it is
+ * GameRenderer's job (collect_lights + build_light_grid in the old code), because
+ * only the renderer knows which entities and tiles are in frame.
  */
 #ifndef GFX_3D_LIGHTGRID_H_
 #define GFX_3D_LIGHTGRID_H_ 1
@@ -51,8 +50,8 @@ PUBLIC void lightgrid_create(LightGrid* this);
 
 /*
  * Starts a frame: moves the window so that the camera's tile is at its
- * centre, and zeroes the cells. Everything the previous frame lit is
- * discarded - lights move.
+ * centre, and zeroes the cells. Everything the previous frame lit is discarded,
+ * because lights move.
  */
 PUBLIC void lightgrid_begin(LightGrid* this, int tileX, int tileZ);
 
@@ -67,8 +66,8 @@ PUBLIC void lightgrid_add(LightGrid* this, double x, double z,
 
 /*
  * Samples the grid at a world point, bilinearly, into 0..255 r/g/b.
- * Outside the window there is no light - which only ever happens for
- * geometry past the fog's full-opacity distance, so it cannot be seen.
+ * Outside the window there is no light, and that only happens for geometry past
+ * the fog's full-opacity distance, so it cannot be seen.
  */
 PUBLIC void lightgrid_sample(LightGrid* this, double wx, double wz,
                              int* outR, int* outG, int* outB);

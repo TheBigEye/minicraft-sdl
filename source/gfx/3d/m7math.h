@@ -1,22 +1,19 @@
 /*
  * m7math.h - Vec2 / Vec3: the geometry the Mode 7 camera works in.
  *
- * These are value types, not classes. Java's Minicraft has no vector type at
- * all - its world is an integer tile grid, and everything it draws is a
- * screen rectangle - so the 3D mode has no vocabulary to inherit from there.
- * What it does have is the vocabulary of the renderer it was modelled on,
- * Prelude of the Chambered, whose Java source is full of `double x, y, z`
- * triples passed by value.
+ * These are value types, not classes. Minicraft has no vector type at all (its world
+ * is an integer tile grid and everything it draws is a screen rectangle), so the 3D
+ * mode inherited the vocabulary of the renderer it was modelled on, Prelude of the
+ * Chambered, whose Java source is full of `double x, y, z` triples passed by value.
  *
- * Passing them by value is what keeps the rasterisers inside
- * Camera.project() cheap enough to inline: a Vec3 that has to be allocated
- * and dereferenced is a cache miss per vertex, and there are four per wall
- * face. The struct stays plain and fully visible for that reason, and the
- * handful of operations below are PRIVATE inline helpers rather than
+ * Passing them by value keeps the rasterisers and Camera.project() cheap enough to
+ * inline: a Vec3 that has to be allocated and dereferenced is a cache miss per
+ * vertex, and there are four per wall face. The struct stays plain and fully visible
+ * for that reason, and the operations below are PRIVATE inline helpers rather than
  * methods, exactly as Java's JIT would flatten them.
  *
- * All coordinates are in blocks (1 block = 16 game pixels). +x is east,
- * +z is south, +y is up.
+ * All coordinates are in blocks (1 block = 16 game pixels). +x is east, +z is south,
+ * +y is up.
  */
 #ifndef GFX_3D_M7MATH_H_
 #define GFX_3D_M7MATH_H_ 1

@@ -21,14 +21,14 @@ if [[ ! -f "$archive" ]] || ! echo "$sha  $archive" | sha256sum -c --status; the
 fi
 tar xf "$archive" --strip-components=1 -C "$work/sdl"
 # Fix SDL 3.4.20's OpenGL-off build on Haiku: include the native declarations
-# explicitly and let relative mouse mode select the existing software view.
+# explicitly, and let relative mouse mode pick the existing software view.
 sed -i '/^#include <InterfaceKit.h>/a #include <Application.h>\n#include <WindowScreen.h>' \
     "$work/sdl/src/core/haiku/SDL_BApp.h"
 sed -i 's/BView \*_SDL_View = bewin->GetGLView();/BView *_SDL_View = nullptr;/' \
     "$work/sdl/src/video/haiku/SDL_bvideo.cc"
 
-# SDL's native Haiku video/audio drivers are used; OpenGL isn't needed by
-# Minicraft and is deliberately not pulled in from the SDK or the host.
+# SDL uses its native Haiku video and audio drivers. Minicraft needs no OpenGL,
+# so none is pulled in from the SDK or the host.
 export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$work/prefix/lib/pkgconfig"
 cmake -S "$work/sdl" -B "$work/sdl-build" \
     -DCMAKE_SYSTEM_NAME=Haiku -DCMAKE_SYSTEM_PROCESSOR=i586 \
@@ -40,7 +40,8 @@ cmake -S "$work/sdl" -B "$work/sdl-build" \
 cmake --build "$work/sdl-build" --parallel "${JOBS:-4}"
 cmake --install "$work/sdl-build"
 
-# The native Haiku backend has C++ objects; retain gcc for the game C sources.
+# The native Haiku backend has C++ objects, so gcc stays for the game's C
+# sources.
 make -j"${JOBS:-4}" SDL=3 CC="$cc" PYTHON=false \
     SDL3_FOUND=yes SDL3_CFLAGS="-I$work/prefix/include" \
     SDL3_LIBS="$work/prefix/lib/libSDL3.a -lroot -lbe -lmedia -lgame -ldevice -ltextencoding -ltracker -lstdc++" \

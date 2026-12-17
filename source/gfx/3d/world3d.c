@@ -16,8 +16,8 @@
 
 #define TERR_RGB(r, g, b) ((uint32_t) (((r) << 16) | ((g) << 8) | (b)))
 
-/* Surface TILE_STAIRS_UP positions (linked 1:1 with sky TILE_STAIRS_DOWN), rescanned
- * at most once per level per frame. */
+/* Surface TILE_STAIRS_UP positions, linked 1:1 with the sky's
+ * TILE_STAIRS_DOWN, rescanned at most once per level per frame. */
 #define MAX_SKY_STAIRS 16
 PRIVATE const Level* stairScanLevel = null;
 PRIVATE int numSkyStairs = 0;
@@ -26,36 +26,31 @@ PRIVATE int skyStairZ[MAX_SKY_STAIRS];
 
 
 PUBLIC void world3d_forget_level(void) {
-    /* Called on level change and on world reset. The only per-level state
-     * worth dropping is the surface stair list: heights are recomputed from
-     * the tiles every time, so there is nothing else to invalidate. */
+    /* Called on level change and on world reset. The only per-level state worth
+     * dropping is the surface stair list: heights are recomputed from the tiles
+     * every time. */
     stairScanLevel = null;
     numSkyStairs = 0;
 }
 
 
 /*
- * What counts as a stone column - a block you can stand on and that fills the
- * space above the floor with rock.
+ * What counts as a stone column: a block you can stand on that fills the space
+ * above the floor with rock.
  *
- * Ores are NOT here, and that is the whole point of this distinction. A vein
- * is drawn as a billboard: a flat sprite of nuggets hanging in the world. If
- * it also counted as a stone column, the terrain system would give it a
- * height, the rock around it would treat it as filled (so it would pour no
- * faces against it), and the result would be a sprite sitting inside a hole
- * in the rock - a stone pocket with ore painted on the back wall. That is
- * exactly what the ore billboard was supposed to stop looking like.
+ * Ores are not columns, and that distinction is the point. A vein is drawn as a
+ * billboard, a flat sprite of nuggets hanging in the world. If it also counted
+ * as a column, the terrain system would give it a height, the rock around it
+ * would treat it as filled and pour no faces against it, and the sprite would
+ * sit inside a hole in the rock: a stone pocket with ore painted on the back
+ * wall, exactly the look the billboard was meant to remove.
  *
- * With ores out of the column system, the rock around a vein behaves as if
- * the vein were open space: it draws a face on that side, and the game's own
- * cave wall is what you see behind the sprite. The sprite stands in front of
- * it, and the vein reads as a lump of ore on the wall - a decoration, not a
- * block.
+ * With ores out of the column system, the rock around a vein behaves as if the
+ * vein were open space: it draws a face on that side, the cave wall shows behind
+ * the sprite, and the vein reads as a lump of ore on the wall.
  *
- * This is safe for gameplay because nothing here decides what the player can
- * walk into: collision is tile_may_pass(), and oretile_may_pass() still
- * returns false, so a vein is as solid to walk into as it ever was. This is
- * only about how the world is drawn.
+ * Gameplay is unaffected: collision is tile_may_pass(), and oretile_may_pass()
+ * still returns false, so a vein is as solid as it ever was.
  */
 PRIVATE boolean solid_rock(TileId id) {
     return id == TILE_ROCK || id == TILE_HARD_ROCK;
@@ -84,26 +79,27 @@ PRIVATE double vnoise(double x, double z, unsigned int seed) {
 
 
 /*
- * How tall the rock columns are at this tile, i.e. where the cave roof sits.
+ * How tall the rock columns are at this tile, that is, where the cave roof
+ * sits.
  *
  * Most of the cave is full height, but a slow noise field dips it by up to
- * WORLD3D_CAVE_LOW_DIP over stretches of ~10 blocks. Because the dip is a
- * smooth function of world position rather than a per-tile random value,
- * two neighbouring tiles agree at their shared edge and the wall faces meet
- * the roof without a step.
+ * WORLD3D_CAVE_LOW_DIP over stretches of about 10 blocks. The dip is a smooth
+ * function of world position and not a per-tile random value, so two
+ * neighbouring tiles agree at their shared edge and the wall faces meet the
+ * roof without a step.
  *
- * `open` shapes the dip: it only applies where the tile is not packed
- * against rock on both axes, so a 1-wide tunnel keeps a flat low roof
- * instead of rippling, while a chamber's roof undulates.
+ * `open` shapes the dip: it only applies where the tile is not packed against
+ * rock on both axes, so a 1-wide tunnel keeps a flat low roof instead of
+ * rippling, while the roof of a chamber undulates.
  */
 PUBLIC float world3d_cave_wall_height(const Level* level, int tx, int tz) {
     (void) level;
 
-    /* Sample in continuous space at the tile centre so the value is the same
+    /* Sampled in continuous space at the tile centre, so the value is the same
      * whether this is called for a tile or for its neighbour's shared edge. */
     double n = vnoise(tx * 0.11, tz * 0.11, 0x1C0DEu);
 
-    /* Bias so most of the map keeps the full height and the dips are the
+    /* Biased so most of the map keeps the full height and the dips are the
      * exception: only the lower part of the noise range subtracts. */
     double dip = n < 0.45 ? 0.0 : (n - 0.45) / 0.55;
 
@@ -114,18 +110,18 @@ PUBLIC float world3d_cave_wall_height(const Level* level, int tx, int tz) {
 
 
 PUBLIC float world3d_mountain_height(const Level* level, int tx, int tz) {
-    /* Outside the map there is no terrain: the surface is all open sea, the
-     * sky is empty air. Returning 2.0f here used to raise a rock wall around
-     * the whole world. */
+    /* Outside the map there is no terrain: the surface is all open sea, the sky
+     * is empty air. Returning 2.0f here used to raise a rock wall around the
+     * whole world. */
     if (tx < 0 || tz < 0 || tx >= level->w || tz >= level->h) return 0.0f;
 
     TileId id = (TileId) level->tiles[tx + tz * level->w];
 
     if (!solid_rock(id)) return 0.0f;
 
-    /* Cave walls rise to this tile's roof plane. The ceiling mesh is sewn
-     * onto exactly the same value, so low regions get low walls and the two
-     * never part company. */
+    /* Cave walls rise to this tile's roof plane. The ceiling mesh is sewn onto
+     * the same value, so low regions get low walls and the two never part
+     * company. */
     if (level->depth < 0) return world3d_cave_wall_height(level, tx, tz);
 
     /* Euclidean distance to the nearest open tile (up to 5 blocks away). */
@@ -156,8 +152,8 @@ PUBLIC float world3d_mountain_height(const Level* level, int tx, int tz) {
     else if (score < 4.55) height = WORLD3D_TIER_4;
     else                   height = WORLD3D_TIER_5;
 
-    /* Keep the hard-rock ring around surface stairs to the sky as a low
-     * half-block podium so the up-stairs remain visible from the approach. */
+    /* The hard-rock ring around surface stairs to the sky stays a low half-block
+     * podium, so the up-stairs remain visible from the approach. */
     if (level->depth == 0) {
         if (stairScanLevel != level) {
             stairScanLevel = level;
@@ -312,11 +308,11 @@ PRIVATE double cave_corner_height_uncached(const Level* level, int vx, int vz) {
      * exactly that y, so if the two disagree a gap or a lip appears where the
      * ceiling meets stone. */
     /*
-     * A corner touching rock takes that rock's own height, evaluated once at
-     * the shared edge. world3d_cave_wall_height() is continuous in world
-     * space, so every corner on a given grid line agrees on the value and
-     * the roof meets the wall tops exactly - which is what keeps a dip in
-     * the roof from opening a slit above a dip in the walls.
+     * A corner touching rock takes that rock's own height, evaluated once at the
+     * shared edge. world3d_cave_wall_height() is continuous in world space, so
+     * every corner on a grid line agrees on the value and the roof meets the
+     * wall tops exactly, which keeps a dip in the roof from opening a slit above
+     * a dip in the walls.
      */
     int r00 = solid_rock(tex3d_tile_id(level, vx - 1, vz - 1));
     int r10 = solid_rock(tex3d_tile_id(level, vx,     vz - 1));
@@ -325,14 +321,13 @@ PRIVATE double cave_corner_height_uncached(const Level* level, int vx, int vz) {
 
     if (r00 || r10 || r01 || r11) {
         /*
-         * Take the TALLEST of the rock tiles meeting here, not just any one
-         * of them. A corner sits between up to four columns, and since the
-         * dip varies by a few thousandths of a block from tile to tile those
-         * columns are not exactly equal. Using an arbitrary one would leave
-         * the roof a hair *below* the tallest wall beside it, and that gap
-         * is a slit you can see sky through at grazing angles. The max can
-         * only ever sit on or above every wall it meets, so it cannot open
-         * one.
+         * The TALLEST of the rock tiles meeting here, not just any one of them.
+         * A corner sits between up to four columns, and since the dip varies by a
+         * few thousandths of a block from tile to tile, those columns are not
+         * exactly equal. An arbitrary one would leave the roof a hair below the
+         * tallest wall beside it, and that gap is a slit you can see sky through
+         * at grazing angles. The max sits on or above every wall it meets, so it
+         * cannot open one.
          */
         double h = 0.0;
 
@@ -371,8 +366,8 @@ PUBLIC double world3d_cave_ceiling_height(const Level* level, double wx, double 
     double bot = h01 + (h11 - h01) * u;
     double base = top + (bot - top) * v;
 
-    /* Narrow 1-wide corridors have all four corners on walls (open = 0) and
-     * keep a flush y = 1 roof; open caverns hang rocky bellies and domes. */
+    /* A 1-wide corridor has all four corners on walls (open = 0) and keeps a
+     * flush y = 1 roof; open caverns hang rocky bellies and domes. */
     int freeCorners = (h00 > 1.0 ? 1 : 0) + (h10 > 1.0 ? 1 : 0)
                     + (h01 > 1.0 ? 1 : 0) + (h11 > 1.0 ? 1 : 0);
     double open = freeCorners * 0.25;
@@ -435,11 +430,10 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
     int tz = (int) floor(wz);
 
     /*
-     * Past the map edge the surface does not stop - that is the whole point
-     * of the endless sea - so the aerial view must keep drawing water out
-     * there, with the same moving swell as inside the map. It used to return
-     * one flat colour, which is why the sea under the sky island looked like
-     * a painted blue slab instead of water.
+     * Past the map edge the surface does not stop, which is the point of the
+     * endless sea, so the aerial view keeps drawing water out there with the
+     * same moving swell as inside the map. It used to return one flat colour,
+     * which is why the sea under the sky island looked like a painted blue slab.
      */
     if (tx < 0 || tz < 0 || tx >= surf->w || tz >= surf->h) {
         double wave = fastmath_sin(wx * 0.21 + wz * 0.13 + tick * 0.045)
@@ -462,13 +456,13 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
     switch (id) {
         case TILE_WATER: {
             /*
-             * From sixty blocks up the sea has to read as moving water, not
-             * a flat blue field. The old swell ran +/-6% at four cycles per
-             * block, which aliases to a near-constant value once a pixel
-             * covers many tiles, so the whole far surface froze into one
-             * colour. Two changes fix that: a longer swell sampled per pixel
-             * (so neighbouring pixels land on visibly different phases) and
-             * a much larger amplitude, which survives the distance haze.
+             * From sixty blocks up the sea has to read as moving water, not a
+             * flat blue field. The old swell ran +/-6% at four cycles per block,
+             * which aliases to a near-constant value once a pixel covers many
+             * tiles, so the whole far surface froze into one colour. Two changes
+             * fix that: a longer swell sampled per pixel, so neighbouring pixels
+             * land on visibly different phases, and a much larger amplitude,
+             * which survives the distance haze.
              */
             double wave = fastmath_sin(wx * 0.21 + wz * 0.13 + tick * 0.045)
                         + 0.62 * fastmath_sin(wx * -0.11 + wz * 0.27 - tick * 0.031)
@@ -560,9 +554,9 @@ PUBLIC uint32_t world3d_sky_underside_color(const Level* sky, double wx, double 
     double u = wx - tx, v = wz - tz;
 
     if (id == TILE_INFINITE_FALL) {
-        /* Rounded cotton lobes overhang the rim by up to ~0.16 blocks just
-         * like the real 3D skirt (4 lobes per edge), softening the island
-         * silhouette against the daytime sky. */
+        /* Rounded cotton lobes overhang the rim by up to ~0.16 blocks, like the
+         * real 3D skirt (4 lobes per edge), softening the island silhouette
+         * against the daytime sky. */
         STATIC const int lx[4] = {0, 1, 0, -1};
         STATIC const int lz[4] = {-1, 0, 1, 0};
 
@@ -612,8 +606,8 @@ PUBLIC uint32_t world3d_sky_underside_color(const Level* sky, double wx, double 
     uint32_t c;
 
     if (openSides > 0 && inward < 0.80) {
-        /* Sunlit outer cotton roll along the silhouette, wide enough to stay
-         * legible when seen from ~10-20 blocks away on the surface. */
+        /* Sunlit outer cotton roll along the silhouette, wide enough to read
+         * from 10 to 20 blocks away on the surface. */
         int pct = 96 + (int) (4.0 * lobe / openSides);
 
         c = shade_rgb(TERR_RGB(248, 249, 252), pct);
@@ -623,9 +617,9 @@ PUBLIC uint32_t world3d_sky_underside_color(const Level* sky, double wx, double 
             c = blend_rgb(c, TERR_RGB(176, 190, 216), k, 100);
         }
     } else {
-        /* Shaded keel inside the bright rim: cool slate-lavender billows give
-         * the floating landmass readable volume against both blue sky and
-         * white background cloud puffs. */
+        /* Shaded keel inside the bright rim: cool slate-lavender billows give the
+         * floating landmass volume against both the blue sky and the white
+         * background cloud puffs. */
         double nk = (n - 0.28) / 0.44;
         int k;
 
@@ -650,8 +644,8 @@ PUBLIC uint32_t world3d_sky_underside_color(const Level* sky, double wx, double 
 }
 
 
-/* The terrain and corner caches were removed: every height is now computed
- * on demand, so this module keeps no per-tile state at all. */
+/* The terrain and corner caches were removed: every height is computed on
+ * demand, so this module keeps no per-tile state at all. */
 PUBLIC size_t world3d_cache_bytes(void) {
     return 0;
 }

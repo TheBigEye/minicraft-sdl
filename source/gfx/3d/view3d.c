@@ -1,17 +1,16 @@
 /*
  * view3d.c - The first-person renderer behind F7.
  *
- * A software rasteriser after Prelude of the Chambered, built around one
- * idea: every frame writes, for every pixel, a depth and a 16-bit texture
- * coordinate into two flat buffers, and only at the very end does it turn
- * that into light. Walls, terraces, floors, clouds and sprites all compete
- * for the same z-buffer, so nothing has to be drawn in a particular order
- * for correctness, only for speed.
+ * A software rasteriser after Prelude of the Chambered. Every frame writes a
+ * depth and a 16-bit texture coordinate per pixel into two flat buffers, and
+ * light is applied at the end. Walls, terraces, floors, clouds and sprites all
+ * share one z-buffer, so correctness does not depend on the drawing order, only
+ * speed does.
  *
- * The world is read through Level and Tile - the same objects the flat game
- * draws - and never modified. Textures come from Minicraft's own render()
- * methods by way of texture3d, so the connectors, seams and edges of the
- * flat art survive into the view without being redrawn.
+ * The world is read through Level and Tile, the same objects the flat game
+ * draws, and never modified. Textures come from Minicraft's own render()
+ * methods through texture3d, so the connectors, seams and edges of the flat art
+ * survive into the view without being redrawn.
  */
 
 #include "view3d.h"
@@ -48,31 +47,27 @@
 #define VIEW3D_VIEW_DIST   30.0
 #define VIEW3D_SPR_RADIUS  16
 /*
- * Where the surface fog reaches full strength, in blocks.
+ * Distance at which the surface fog reaches full strength, in blocks.
  *
- * This number is the one that decides whether the far edge of the world
- * behaves, so it is derived rather than picked: it has to be *nearer than the
- * last thing that gets drawn*, or that thing appears out of thin air with
- * nothing hiding it.
+ * The value is derived rather than picked: it has to be nearer than the last
+ * thing drawn, or that thing appears out of thin air with nothing hiding it.
  *
- * There are two candidates for "last thing". Walls and floors are culled at
- * VIEW3D_VIEW_DIST (30) and sprites - trees, cacti, mobs - at
- * VIEW3D_SPR_RADIUS (16). Sprites win, and by a lot: a tree at 16 blocks was
- * popping into a view that was only 45% fogged, which reads as a hard-edged
- * card slapping onto the sky. The fog therefore closes at 14, two blocks
- * inside the sprite radius, so every sprite that can be drawn is at least
- * 85% dissolved before its first frame, and the ones at the radius itself
- * arrive already invisible.
+ * Walls and floors are culled at VIEW3D_VIEW_DIST (30) and sprites (trees,
+ * cacti, mobs) at VIEW3D_SPR_RADIUS (16). The sprites win, and by a lot: a
+ * tree at 16 blocks was popping into a view that was only 45% fogged, which
+ * reads as a hard-edged card slapped onto the sky. So the fog closes at 14, two
+ * blocks inside the sprite radius, and every sprite that can be drawn is at
+ * least 85% dissolved before its first frame.
  *
- * Everything drawn further out - ground, distant walls - is long since
- * opaque air by then, which also means the horizon never shows the point
- * where the geometry stops.
+ * Everything further out is opaque air by then, which also hides where the
+ * geometry stops, so the horizon never shows the edge.
  */
 #define VIEW3D_FOG_CLOSE    12.0
 /*
- * How far liquids and holes sit below the floor, in blocks: half a game pixel: a block is 16 pixels tall, so 0.5 px is 1/32 of a block.
- * The surface never lands at the same depth as the sand or dirt beside it,
- * which is what stops a shoreline from flickering.
+ * How far liquids and holes sit below the floor, in blocks: half a game pixel,
+ * and a block is 16 pixels tall, so 0.5 px is 1/32 of a block. The surface
+ * never lands at the same depth as the sand or dirt beside it, which is what
+ * stops a shoreline from flickering.
  */
 #define VIEW3D_SUNK        (0.5 / 16.0)
 #define VIEW3D_EYE_HEIGHT  0.68
@@ -85,11 +80,11 @@
 #define VIEW3D_MAX_REFS   1024
 #define VIEW3D_SCRATCH    48
 /*
- * Floating text (damage numbers). The flat game draws a glyph per character,
- * 8x8 pixels, and zz - the height the ballistic arc moves - in the same
- * pixels, so one text pixel is one art pixel on both axes and the number
- * keeps the flat game's own proportions: it rises about three and a half
- * times its own height and falls back onto the ground.
+ * Floating text (damage numbers). The flat game draws one 8x8 glyph per
+ * character and raises it by zz in the same pixels, so one text pixel is one
+ * art pixel on both axes and the number keeps the flat game's proportions: it
+ * rises about three and a half times its own height and falls back onto the
+ * ground.
  */
 #define VIEW3D_TEXT_SCALE (1.0 / 32.0)   /* blocks per text pixel */
 #define VIEW3D_TEXT_ROW   34             /* scratch row the particle's y maps to */
@@ -109,8 +104,8 @@ typedef enum View3dRefKind {
 
 /*
  * Per-frame projection of integer map corners. Adjacent wall faces read the
- * exact same screen X and inverse depth at their shared corner, so column
- * ownership [ceil(sx - 0.5)) can never leave a 1-px crack between them.
+ * same screen X and inverse depth at their shared corner, so column ownership
+ * [ceil(sx - 0.5)) cannot leave a 1 px crack between them.
  */
 #define VIEW3D_VERT_DIM ((VIEW3D_WALL_RADIUS + 2) * 2 + 1)
 
@@ -126,11 +121,10 @@ PRIVATE int vertOrgX, vertOrgZ;
 /*
  * The one instance, as a Java class would hold one static field.
  *
- * Every field that used to be on the loose `v3` struct now lives inside one
- * of the embedded classes: the seven camera fields in cam, the three buffers
- * in fb, the six light-lattice arrays in light. The controller scratch
- * (rota, turnBob, bobPhase, bob, accX, accZ) and the per-frame sprite list
- * stay here, because they belong to this class and to nothing else.
+ * Each group of fields lives in its own embedded class: the seven camera fields
+ * in cam, the three buffers in fb, the six light-lattice arrays in light. The
+ * controller scratch (rota, turnBob, bobPhase, bob, accX, accZ) and the
+ * per-frame sprite list stay here, since they belong to this class alone.
  */
 typedef struct M7Light {
     double x, z;
@@ -177,16 +171,15 @@ PRIVATE double clamp_double(double v, double lo, double hi) {
 /*
  * Reduce an angle to [-pi, pi) without libm.
  *
- * This used to be fmod(). On i386 with glibc 2.39 (Ubuntu 24.04 noble,
- * LP#2036283 / Debian #1070872) libm.a lost fmod and fmodf, so a -static
- * 32-bit link fails with "undefined reference to `fmod'". The bare ISO build
- * links the game against the static i386 libm, and the workaround that exists
- * for SDL (ac_cv_func_fmod=no in config/bare/build.py) does not cover our own
- * code. floor() is untouched by that bug.
+ * This used to be fmod(). On i386 with glibc 2.39 (Ubuntu 24.04, LP#2036283,
+ * Debian #1070872) libm.a lost fmod and fmodf, so a static 32-bit link fails
+ * with "undefined reference to `fmod'". The bare ISO build links the game
+ * against the static i386 libm, and the SDL workaround (ac_cv_func_fmod=no in
+ * config/bare/build.py) does not cover our own code. floor() is unaffected.
  *
- * The loop runs at most twice per call because the caller only invokes this
- * once the yaw has passed 4*pi, and every use is a visual angle where "same
- * direction, different turn count" is exactly what is wanted.
+ * The loop runs at most twice per call: the caller only gets here once the yaw
+ * has passed 4*pi, and every use is a visual angle where "same direction,
+ * different turn count" is what is wanted.
  */
 PRIVATE double wrap_angle_double(double a) {
   const double tau = 2.0 * M_PI;
@@ -210,21 +203,19 @@ PRIVATE uint32_t scale_color(uint32_t c, int num, int den) {
 
 
 /*
- * A stone column: a tile that fills the space above the floor with rock, gets
- * a terrain height, and whose neighbours draw faces against it where it ends.
+ * A stone column: a tile that fills the space above the floor with rock, gets a
+ * terrain height, and whose neighbours draw faces against it where it ends.
  *
- * Ores are not columns. They are billboards - a flat sprite of nuggets hung
- * in front of the cave wall - so as far as the geometry is concerned a vein
- * is open space. That is what lets the rock beside it paint its own wall on
- * that face, which becomes the backdrop of the sprite. If a vein were a
- * column instead, the rock would treat its face as filled, pour nothing
- * against it, and the sprite would sit in a niche carved out of the rock:
- * a stone pocket with ore on the back, which is exactly the "wall with a
- * picture on it" look this is all meant to avoid.
+ * Ores are not columns. They are billboards, a flat sprite of nuggets hung in
+ * front of the cave wall, so for the geometry a vein is open space. That lets
+ * the rock beside it paint its own wall on that face, which becomes the
+ * backdrop of the sprite. As a column the rock would treat the face as filled,
+ * draw nothing against it, and the sprite would sit in a niche carved out of
+ * the rock: a stone pocket with ore on the back, the "wall with a picture on
+ * it" look this is meant to avoid.
  *
- * Note what this does NOT affect: collision. That is tile_may_pass(), and
- * oretile_may_pass() still returns false, so a vein is exactly as solid to
- * walk into as it was. Only the drawing changed.
+ * Collision is unaffected. That is tile_may_pass(), and oretile_may_pass()
+ * still returns false, so a vein is as solid to walk into as it was.
  */
 PRIVATE boolean is_solid_block_id(TileId id) {
     return id == TILE_ROCK || id == TILE_HARD_ROCK;
@@ -302,10 +293,10 @@ PRIVATE void view3d_init_impl(FirstPersonView* this) {
     tex3d_art_init();
 
     /*
-     * The three pixel buffers are the Framebuffer class's business now. It
-     * owns the allocation, the z-test and the readback; before this the same
-     * three arrays were allocated here and two of them were only ever freed
-     * when an allocation failed, which leaked them on every shutdown.
+     * The three pixel buffers belong to the Framebuffer class. It owns the
+     * allocation, the z-test and the readback; before that the same arrays were
+     * allocated here and two of them were freed only when an allocation failed,
+     * which leaked them on every shutdown.
      */
     if (!framebuffer_create(&v3.fb)) return;
 
@@ -329,16 +320,14 @@ PRIVATE void view3d_init_impl(FirstPersonView* this) {
 
 
 /*
- * Releases every buffer the renderer owns.
+ * Releases every buffer the renderer owns: the texture buffer, the depth
+ * buffer, the frame buffer the blitter reads and the scratch screen the sprite
+ * work is done on. The first three used to be freed only on a failed
+ * allocation and the scratch screen never, so a session leaked a few hundred
+ * kilobytes at shutdown.
  *
- * Four of them: the texture buffer, the depth buffer, the frame buffer the
- * blitter reads, and the scratch screen the sprite work is done on. The
- * first three were only ever freed on a failed allocation, so a session that
- * used the mode leaked them at shutdown; the scratch screen was not freed at
- * all. Together that is a few hundred kilobytes per run.
- *
- * `initialized` goes back to false so that a later view3d_init() rebuilds
- * everything from scratch rather than writing into freed memory.
+ * `initialized` goes back to false, so a later view3d_init() rebuilds
+ * everything instead of writing into freed memory.
  */
 PRIVATE void view3d_free_impl(FirstPersonView* this) {
     (void) this;
@@ -415,33 +404,31 @@ PRIVATE int view3d_facing_dir_impl(FirstPersonView* this) {
 /*
  * The tile the crosshair is on.
  *
- * This is the answer to a question the flat game never has to ask. There, the
- * player faces one of four directions and "in front" is unambiguous: a probe
- * twelve pixels along that axis. Here the camera turns freely, so at forty-five
- * degrees the crosshair is on a tile that the probe cannot even name - the
- * tile diagonally across the corner - and the swing lands on empty ground.
- * Trees, cacti and ores are the ones you notice, because they are billboards
- * (see has_vegetation_id) hung in the middle of their tile rather than rock
- * columns you bump into: the sprite covers a wide angle of the screen while
- * the tile it belongs to is a corner neighbour.
+ * The flat game never asks: the player faces one of four directions, so "in
+ * front" is a probe twelve pixels along that axis. Here the camera turns
+ * freely, and at forty-five degrees the crosshair sits on the tile diagonally
+ * across the corner, which the probe cannot name, so the swing lands on empty
+ * ground. Trees, cacti and ores are the ones you notice: they are billboards
+ * (see has_vegetation_id) hung in the middle of their tile instead of rock
+ * columns you bump into, so the sprite covers a wide angle of the screen while
+ * its tile is a corner neighbour.
  *
- * So walk the tile grid along the camera's own ray instead. This is the same
- * axis-aligned walk the floor caster uses, in two dimensions, and it costs a
- * handful of operations per swing - not per frame and not per pixel.
+ * So walk the tile grid along the camera's own ray. It is the axis-aligned walk
+ * the floor caster uses, in two dimensions, and it costs a few operations per
+ * swing, not per frame and not per pixel.
  *
  * Two rules keep it honest:
  *
- *   - only tiles the player is touching count, the eight around their own.
- *     Diagonal reach is 1.41 blocks rather than the flat game's 1.25, which
- *     is the same arm's length by any reasonable reading, and it cannot be
- *     stretched to two blocks.
- *   - the player's own tile never counts. Flowers, wheat and saplings are
- *     walkable, and a swing should not hit the ground underfoot.
+ *   1. Only the eight tiles the player touches count. Diagonal reach is 1.41
+ *      blocks instead of the flat game's 1.25, the same arm's length by any
+ *      reasonable reading, and it cannot stretch to two blocks.
+ *   2. The player's own tile never counts. Flowers, wheat and saplings are
+ *      walkable, and a swing should not hit the ground underfoot.
  *
- * The first targetable tile along the ray wins: rock and hard rock (the
- * columns that rise above the eye and so really do occlude), and everything
- * the billboard pass draws (vegetation, ores, saplings, crops). Furniture is
- * an entity in this port and is targeted by the entity box, not here.
+ * The first targetable tile along the ray wins: rock and hard rock (the columns
+ * that rise above the eye and really do occlude), and everything the billboard
+ * pass draws (vegetation, ores, saplings, crops). Furniture is an entity here
+ * and is targeted by the entity box instead.
  */
 PRIVATE boolean view3d_aim_tile_impl(FirstPersonView* this, Level* level,
                                      Player* player, int* outX, int* outY) {
@@ -456,10 +443,10 @@ PRIVATE boolean view3d_aim_tile_impl(FirstPersonView* this, Level* level,
     int ptz = (int) floor(pz);
 
     /*
-     * Forward is (sin yaw, -cos yaw): yaw 0 looks north (-z), pi/2 east
-     * (+x). The cached cam.sin/cam.cos are only refreshed by the renderer,
-     * and this runs from the tick, so they can be one frame of turning
-     * stale - recompute from the yaw the camera will actually use.
+     * Forward is (sin yaw, -cos yaw): yaw 0 looks north (-z), pi/2 east (+x).
+     * The cached cam.sin/cam.cos are refreshed by the renderer only and this
+     * runs from the tick, so they can be one frame of turning stale. Recompute
+     * them from the yaw the camera will actually use.
      */
     double dx = fastmath_sin(v3.cam.yaw);
     double dz = -fastmath_cos(v3.cam.yaw);
@@ -480,8 +467,8 @@ PRIVATE boolean view3d_aim_tile_impl(FirstPersonView* this, Level* level,
     int tx = ptx;
     int tz = ptz;
 
-    /* Two steps reach the diagonal neighbour; four is free and covers the
-     * case where the eye sits exactly on a tile edge. */
+    /* Two steps reach the diagonal neighbour; four is free and covers the eye
+     * sitting exactly on a tile edge. */
     for (int i = 0; i < 4; ++i) {
         if (tMaxX < tMaxZ) {
             tx += stepX;
@@ -536,37 +523,34 @@ PRIVATE void view3d_reset_camera_impl(FirstPersonView* this, Player* player, boo
 /*
  * One tick of the first-person controller.
  *
- * This is called exactly once per game tick - sixty times a second, from the
- * same fixed-step loop that runs the rest of the simulation - and it is the
- * ONLY place the player moves while the mode is on. Three things used to be
- * wrong here, and all three came from the same mistake, which was treating
- * the camera as something that runs alongside the game instead of inside it:
+ * It runs once per game tick, sixty times a second, from the fixed-step loop
+ * that runs the simulation, and it is the only place the player moves while the
+ * mode is on. Three things used to be wrong here, all from treating the camera
+ * as something running alongside the game instead of inside it:
  *
- *   - it ran from the renderer, once per frame, so the turning speed was a
- *     function of the frame rate rather than of time;
- *   - it called mob_move() itself while the game's own player_tick() moved
- *     the player too, because the mode also held the game's arrow keys down,
- *     so the player travelled at double speed in bursts;
- *   - it read input_walkForward.down instead of the arrow key it was holding.
+ *   1. it ran from the renderer, once per frame, so the turning speed followed
+ *      the frame rate instead of time;
+ *   2. it called mob_move() itself while player_tick() moved the player too,
+ *      because the mode also held the game's arrow keys down, so the player
+ *      travelled at double speed in bursts;
+ *   3. it read input_walkForward.down instead of the arrow key it was holding.
  *
- * The fix is to let this function be the single authority. It owns the yaw,
- * it owns the sub-pixel carry, and it moves the player by calling mob_move()
- * on the cadence the flat game uses. The game's arrow keys are deliberately
- * NOT held down: in this mode they mean nothing, and holding them made
- * player_tick() walk the player a second time.
+ * So this function is the single authority: it owns the yaw and the sub-pixel
+ * carry, and it moves the player by calling mob_move() on the cadence the flat
+ * game uses. The game's arrow keys stay untouched, since in this mode they mean
+ * nothing and holding them made player_tick() walk the player a second time.
  */
 PRIVATE void view3d_player_tick_impl(FirstPersonView* this, Player* player) {
     (void) this;
     /*
      * Turning.
      *
-     * Prelude's Player.tick() does not move the camera a fixed step per
-     * tick: it accelerates until it hits a cap and then bleeds the velocity
-     * away, which is what gives the camera its weight. `rota` is that
-     * leftover velocity; it is clamped so one tick can never snap the view
-     * round. Because this runs at a fixed 60 Hz, the numbers below are a
-     * real angular speed - 0.030 per tick of acceleration, capped at 0.052,
-     * decaying by 0.42 - and do not change with the frame rate.
+     * Prelude's Player.tick() does not move the camera a fixed step per tick:
+     * it accelerates to a cap and then bleeds the velocity away, which is what
+     * gives the camera its weight. `rota` is that leftover velocity, clamped so
+     * one tick cannot snap the view round. At a fixed 60 Hz the numbers below
+     * are a real angular speed and do not change with the frame rate: 0.030 per
+     * tick of acceleration, capped at 0.052, decaying by 0.42.
      */
     double turn = 0.0;
 
@@ -586,60 +570,56 @@ PRIVATE void view3d_player_tick_impl(FirstPersonView* this, Player* player) {
     v3.turnBob = v3.turnBob * 0.72 - v3.rota * 9.0;
 
     /*
-     * Walking. W and S (or the vertical arrows) only, as the spec asks:
-     * forward is where the camera looks, back is the other way. There is no
-     * strafing, so the player always faces the way they are going.
+     * Walking. W and S (or the vertical arrows) only: forward is where the
+     * camera looks, back is the other way. There is no strafing, so the player
+     * always faces the way they go.
      *
-     * The input is read from input_walkForward/input_walkBack, the physical keys, and
-     * not from the game's up/down: those are left alone so player_tick()
-     * has nothing to walk with.
+     * The input comes from input_walkForward and input_walkBack, the physical
+     * keys, not from the game's up and down: those stay untouched so
+     * player_tick() has nothing to walk with.
      */
     double fwd = 0.0;
 
     if (input_walkForward.down) fwd += 1.0;
     if (input_walkBack.down) fwd -= 1.0;
 
-    /*
-     * Turning while standing still still has to look alive, so the idle bob
-     * keeps running; it is faded out with the walking one below.
-     */
+    /* Turning on the spot still has to look alive, so the idle bob keeps
+     * running; it fades out with the walking one below. */
     if (fwd == 0.0) {
         v3.bob *= 0.86;
     }
 
     /*
      * Vanilla moves the player on even staminaRechargeDelay ticks only, and
-     * this gate is what keeps the first-person gait on the flat game's
-     * cadence. Reading it as "half speed" is the mistake that made water
-     * feel wrong; read it the way vanilla reads it and the numbers line up.
+     * keeping that gate is what puts the first-person gait on the flat game's
+     * cadence. Reading it as "half speed" is the mistake that made water feel
+     * wrong.
      *
-     * In the flat game, Player.tick() runs player_tick() once per tick and
-     * player_tick() calls mob_tick() first. So the delay is decremented
-     * BEFORE the gate is tested, and a dive starting with a full bar - delay
-     * 0 - passes the gate on its very first tick. The gate closes only for
-     * the recharging window, and that is what makes a winded player slower.
+     * In the flat game Player.tick() runs player_tick() once per tick and
+     * player_tick() calls mob_tick() first, so the delay is decremented before
+     * the gate is tested. A dive that starts with a full bar (delay 0) passes
+     * on its first tick; the gate closes only during the recharge, which is what
+     * makes a winded player slower.
      *
-     * This controller used to skip the gate entirely while swimming, on the
-     * theory that mob_move() halves the swim speed by itself and the two
-     * cadences would fight. They do not fight: mob_move() halves the
-     * distance per step, this gate decides how many steps there are.
-     * Skipping it made the mode swim about twice as fast as the flat game -
-     * 30 pixels per second against 13 - and it is also why water felt
-     * abrupt: the controller was slamming between full speed and dead stops
-     * depending on where the two counters happened to line up.
+     * This controller used to skip the gate while swimming, on the theory that
+     * mob_move() halves the swim speed by itself and the two cadences would
+     * fight. They do not: mob_move() halves the distance per step and this gate
+     * decides how many steps there are. Skipping it made the mode swim about
+     * twice as fast as the flat game, 30 pixels per second against 13, and made
+     * water feel abrupt, with speed slamming between full and dead stop
+     * depending on where the two counters lined up.
      *
      * So the gate stays for both gaits, exactly as vanilla has it.
      */
     /*
-     * The flat game's facing is the camera's heading, and it has to be right
-     * on every tick - not only on the ticks that happen to move the player.
+     * The flat game's facing is the camera's heading, and it has to be right on
+     * every tick, not only on the ticks that move the player.
      *
-     * This used to be written only from inside the walking branch below, so a
-     * player who turned on the spot kept whatever facing the last step had
-     * given them: swing at a wall that is now in front of the camera and the
-     * blow lands on the tile they were walking towards a second ago. Mining,
-     * use and combat all read mob.dir, so all three pointed somewhere else.
-     * The walk is gated (vanilla's even-tick cadence); the facing is not.
+     * It used to be written inside the walking branch, so a player who turned on
+     * the spot kept the facing of the last step: swing at a wall that is now in
+     * front of the camera and the blow lands on the tile they walked towards a
+     * second ago. Mining, use and combat all read mob.dir, so all three pointed
+     * elsewhere. The walk is gated by the even-tick cadence, the facing is not.
      */
     player->mob.dir = view3d_facing_dir();
 
@@ -648,18 +628,17 @@ PRIVATE void view3d_player_tick_impl(FirstPersonView* this, Player* player) {
     }
 
     /*
-     * The cached pair, not a fresh sin()/cos(). The camera's heading was
-     * already cached by set_yaw() at the top of the frame, and recomputing
-     * here could disagree with the projection used by the rest of the frame
-     * if a turn landed in between.
+     * The cached pair, not a fresh sin()/cos(). set_yaw() already cached the
+     * heading at the top of the frame, and recomputing here could disagree with
+     * the projection used by the rest of the frame if a turn landed in between.
      */
     double s = camera_sin(&v3.cam);
     double c = camera_cos(&v3.cam);
 
     /*
-     * Forward is (sin, -cos). Speed is one game pixel per move tick, which
-     * is what vanilla walks: mob_move() is given whole pixels, so the
-     * sub-pixel remainder is carried in accX/accZ rather than lost.
+     * Forward is (sin, -cos). Speed is one game pixel per move tick, which is
+     * what vanilla walks. mob_move() takes whole pixels, so the sub-pixel
+     * remainder is carried in accX/accZ instead of being lost.
      */
     const double speed = 1.0;
     double vx = fwd * s * speed;
@@ -687,18 +666,16 @@ PRIVATE void view3d_player_tick_impl(FirstPersonView* this, Player* player) {
         mob_move(&player->mob, mx, mz);
 
         /*
-         * mob_move() picks the facing from the axis it was given, so the
-         * camera's heading has to be written back over it: the flat game
-         * needs a cardinal facing for mining and combat, and the cardinal
-         * that matters is the one the player is looking at.
+         * mob_move() picks the facing from the axis it was given, so write the
+         * camera's heading back over it: the flat game needs a cardinal facing
+         * for mining and combat, and the one that matters is the one the player
+         * is looking at.
          */
         player->mob.dir = view3d_facing_dir();
     }
 
-    /*
-     * Head bob is driven by the distance actually covered, not by the keys:
-     * walking into a wall shakes nothing, which is what sells the effect.
-     */
+    /* Head bob follows the distance actually covered, not the keys: walking
+     * into a wall shakes nothing, which is what sells the effect. */
     double dx = (double) (player->mob.entity.x - oldX);
     double dy = (double) (player->mob.entity.y - oldY);
     double walked = sqrt(dx * dx + dy * dy);
@@ -758,14 +735,13 @@ PRIVATE void add_light(double x, double z, double radius, int r, int g, int b) {
 
 
 /*
- * Glow colour for a hostile mob, from the dominant colour of its own sprite.
+ * Glow colour for a hostile mob, taken from the dominant colour of its sprite.
  *
- * The palettes are the four `color_get4()` shades each renderer draws itself
- * with (see zombie_render / slime_render / airwizard_render), so the glow a
- * mob casts is literally made of the pixels you see on it: a level-1 zombie
- * glows a dark green, a level-3 one grey, the wizard a dull red. `hurtTime`
- * is ignored on purpose - a mob flashing white should not flash a white
- * light across the cave.
+ * The palettes are the four color_get4() shades each renderer draws itself with
+ * (see zombie_render, slime_render, airwizard_render), so the glow a mob casts
+ * is made of the pixels you see on it: a level-1 zombie glows a dark green, a
+ * level-3 one grey, the wizard a dull red. hurtTime is ignored on purpose, since
+ * a mob flashing white should not flash a white light across the cave.
  */
 PRIVATE boolean hostile_mob_glow(Entity* e, int* outR, int* outG, int* outB) {
     int col = 0;
@@ -797,18 +773,18 @@ PRIVATE boolean hostile_mob_glow(Entity* e, int* outR, int* outG, int* outB) {
     }
 
     /*
-     * Which of the four 8-bit palette slots above is the mob's body colour?
+     * Which of the four 8-bit palette slots above is the body colour?
      *
-     * Not always the last one. Rendering the sprites and counting pixels
-     * (see the note in hostile_mob_glow's caller) gives:
+     * Not always the last one. Rendering the sprites and counting pixels (see
+     * the note in hostile_mob_glow's caller) gives:
      *
-     *   zombie lvl1  #172e17 67%  <- slot 2
-     *   slime  lvl1  #8ed38e 64%  <- slot 2
-     *   airwizard    #271010 67%  <- slot 2
+     *   zombie lvl1  #172e17 67%  slot 2
+     *   slime  lvl1  #8ed38e 64%  slot 2
+     *   airwizard    #271010 67%  slot 2
      *
-     * Slot 2 is the body for all three. For the slime the last slot is 555,
-     * which is the near-white highlight on its back - using it made a slime
-     * glow white instead of green. So read slot 2, not slot 3.
+     * Slot 2 is the body for all three. For the slime the last slot is 555, the
+     * near-white highlight on its back, and using it made the slime glow white
+     * instead of green. So read slot 2, not slot 3.
      */
     int idx = (col >> 16) & 255;
 
@@ -822,12 +798,11 @@ PRIVATE boolean hostile_mob_glow(Entity* e, int* outR, int* outG, int* outB) {
     /*
      * Keep the hue, lift the floor.
      *
-     * A level-4 zombie is nearly black (#383838, luminance 56): glowing in
-     * that colour would be indistinguishable from not glowing, and the whole
-     * point is to see the thing coming. Scaling the colour up until it has
-     * some brightness left keeps the hue exactly as drawn - the level-4
-     * zombie still reads as a dark grey silhouette - while making the pool of
-     * light around it visible.
+     * A level-4 zombie is nearly black (#383838, luminance 56), and glowing in
+     * that colour is indistinguishable from not glowing, while the whole point
+     * is to see the thing coming. Scaling the colour up until some brightness is
+     * left keeps the hue as drawn (the level-4 zombie still reads as a dark grey
+     * silhouette) and makes the pool of light around it visible.
      */
     int lum = (r * 299 + g * 587 + b * 114) / 1000;
 
@@ -883,15 +858,13 @@ PRIVATE void collect_lights(Level* level, Player* player) {
             add_light(e->x / 16.0, e->y / 16.0, 2.8, 255, 220, 160);
         } else if (level->depth < 0) {
             /*
-             * Hostile mobs breathe a little light of their own down here, in
-             * the colour of their own sprite, so you can see one coming
-             * before it is on top of you. 3D mode only: in 2D the cave is
-             * lit evenly and there is nothing to fix.
+             * Hostile mobs breathe a little light of their own down here, in the
+             * colour of their sprite, so one is visible before it is on top of
+             * you. 3D mode only: the 2D cave is lit evenly.
              *
-             * This is deliberately faint - radius 3.2 blocks and the colour
-             * scaled to 55% - so it reads as a glow in the dark, not as a
-             * lantern. Mobs carrying a real light (a lantern) take the branch
-             * above and are unaffected.
+             * Deliberately faint (radius 3.4 blocks, colour at 62%) so it reads
+             * as a glow in the dark and not as a lantern. A mob carrying a real
+             * light takes the branch above and is unaffected.
              */
             int mr, mg, mb;
 
@@ -905,13 +878,12 @@ PRIVATE void collect_lights(Level* level, Player* player) {
     /*
      * Ore veins glow very faintly, in the colour of the metal they carry.
      *
-     * Fainter than the mobs on purpose (the user asked for "mas leve
-     * todavia"): a shorter radius, and the colour at 20% instead of 62%.
-     * A vein is worth finding by its own light when you sweep the torch
-     * around a cave, but it must not out-shine a zombie or a lantern.
+     * Fainter than the mobs on purpose: a shorter radius, and the colour at 20%
+     * instead of 62%. A vein is worth finding by its own light when the torch
+     * sweeps a cave, but it must not out-shine a zombie or a lantern.
      *
-     * Same checkerboard as lava below: veins are scattered over the cave, and
-     * at half density the cost stays bounded however many are nearby.
+     * Checkerboard like lava below: veins are scattered over the cave, so at
+     * half density the cost stays bounded however many are nearby.
      */
     if (level->depth < 0) {
         int orr = LG_TILES / 2 + 3;
@@ -926,21 +898,21 @@ PRIVATE void collect_lights(Level* level, Player* player) {
                 if (((x ^ z) & 1) == 0) continue;
 
                 /*
-                 * Same colour OreTile.render() tints the nuggets with.
+                 * The colour OreTile.render() tints the nuggets with.
                  *
                  * Normalised by luminance instead of scaled by a flat
-                 * percentage, because the three metals are not equally
-                 * bright: gold's yellow is far stronger than iron's brown,
-                 * and gem purple brighter still. A flat scale made a gem
-                 * vein glow harder than a zombie, which is backwards. So the
-                 * hue is kept and the total amount of light is pinned to the
-                 * same low value for all three.
+                 * percentage, because the three metals are not equally bright:
+                 * gold's yellow is far stronger than iron's brown, and gem
+                 * purple brighter still. A flat scale made a gem vein glow
+                 * harder than a zombie, which is backwards. So the hue is kept
+                 * and the total light is pinned to the same low value for all
+                 * three.
                  */
                 int dropCol = tile_tiles[id]->add.ore.toDrop->color;
                 /* Item colours are packed ABGR, so the palette index the
-                 * mineral tint uses is the second byte. Byte 0 is the alpha
-                 * and reads 255, which resolves to transparent: reading the
-                 * wrong byte here made the ore glow black, i.e. not at all. */
+                 * mineral tint uses is the second byte. Byte 0 is the alpha and
+                 * reads 255, which resolves to transparent: reading the wrong
+                 * byte made the ore glow black, that is, not at all. */
                 uint32_t rgb = tex3d_pal_rgb[(dropCol >> 8) & 255];
                 int r = (int) ((rgb >> 16) & 255u);
                 int g = (int) ((rgb >> 8) & 255u);
@@ -949,9 +921,9 @@ PRIVATE void collect_lights(Level* level, Player* player) {
 
                 if (lum < 1) lum = 1;
 
-                /* Target 16 on the 0..255 scale: a fifth of a level-4
-                 * zombie's lifted 68, so a vein is visibly dimmer than any
-                 * hostile mob in the cave. */
+                /* Target 16 of 255, a fifth of a level-4 zombie's lifted 68,
+                 * so a vein is visibly dimmer than any hostile mob in the
+                 * cave. */
                 int tr = r * 16 / lum;
                 int tg = g * 16 / lum;
                 int tb = b * 16 / lum;
@@ -968,20 +940,18 @@ PRIVATE void collect_lights(Level* level, Player* player) {
     /*
      * Lava is not collected as lamps.
      *
-     * It used to be: one light per lava tile on a checkerboard. That cannot
-     * work on the lava level, because the lava there is not a pond, it is the
-     * floor. A lit tile on every other cell across the visible room is
-     * hundreds of candidates against a budget of VIEW3D_MAX_LIGHTS, so the
-     * array filled up on whichever part of the room happened to be scanned
-     * first and the glow ended on a hard circular seam - the lit floor
-     * stopping dead in an arc, which is exactly what showed up on screen.
-     * Raising or lowering the scan radius only moved the arc.
+     * It used to be, one light per lava tile on a checkerboard. That cannot work
+     * on the lava level, where the lava is not a pond but the floor: a lit tile
+     * on every other cell of a visible room is hundreds of candidates against a
+     * budget of VIEW3D_MAX_LIGHTS, so the array filled up in whichever part of
+     * the room was scanned first and the glow ended on a hard circular seam,
+     * with the lit floor stopping dead in an arc. Raising or lowering the scan
+     * radius only moved the arc.
      *
-     * The grid is the right place for it. build_light_grid() already walks
-     * every sample point around the camera, so it can ask each point "is
-     * there lava in reach of you" directly and add the glow there. That runs
-     * per sample instead of per light, so an entire sea of lava costs nothing
-     * and covers the whole lit area without a seam.
+     * build_light_grid() already walks every sample point around the camera, so
+     * it asks each point whether lava is within reach and adds the glow there.
+     * That runs per sample instead of per light, so a sea of lava costs nothing
+     * and the whole lit area is covered without a seam.
      */
 }
 
@@ -1037,13 +1007,12 @@ PRIVATE void build_light_grid(Level* level) {
             /*
              * Lava glow, evaluated per sample point.
              *
-             * The lava level's floor is lava, so it has to light itself. A
-             * light per tile was wrong twice over: it exhausted the light
-             * budget and it left a circular edge where the scan stopped.
-             * Here each sample looks for lava within LAVA_REACH blocks and
-             * takes the strongest contribution it can see - no budget, no
-             * radius seam, and a room full of lava simply reads as a room
-             * full of lava, brightest where the lava is closest.
+             * The lava level's floor is lava, so it lights itself. A light per
+             * tile was wrong twice: it exhausted the light budget and it left a
+             * circular edge where the scan stopped. Each sample looks for lava
+             * within LAVA_REACH blocks and takes the strongest contribution it
+             * sees, with no budget and no radius seam, so a room full of lava
+             * reads as a room full of lava, brightest where the lava is closest.
              */
             if (level->depth < 0) {
                 double bestLava = 0.0;
@@ -1088,9 +1057,9 @@ PRIVATE void build_light_grid(Level* level) {
 /*
  * Bilinear light sample at world (wx, wz), returned as 0..256 multipliers.
  *
- * Kept as the reference implementation; the post-process uses the row-based
- * form below, which produces the same numbers without re-deriving the
- * lattice cell for every pixel.
+ * Kept as the reference implementation. The post-process uses the row-based
+ * form below, which produces the same numbers without re-deriving the lattice
+ * cell for every pixel.
  */
 PRIVATE void sample_light_ref(double wx, double wz, int* outR, int* outG, int* outB) {
     double fx = (wx - v3.light.originX) * 2.0 - 0.5;
@@ -1116,8 +1085,8 @@ PRIVATE void sample_light_ref(double wx, double wz, int* outR, int* outG, int* o
     int w01 = itx * tz;
     int w11 = tx * tz;
 
-    /* Weights sum to 256*256 = 2^16 and grid values are 4x (0..1020):
-     * dividing by 4 * 65536 = 2^18 yields exact 0..255 light multipliers. */
+    /* Weights sum to 256*256 = 2^16 and grid values are 4x, 0..1020, so
+     * dividing by 4 * 65536 = 2^18 gives exact 0..255 light multipliers. */
     *outR = (v3.light.r[i00] * w00 + v3.light.r[i10] * w10 + v3.light.r[i01] * w01 + v3.light.r[i11] * w11) >> 18;
     *outG = (v3.light.g[i00] * w00 + v3.light.g[i10] * w10 + v3.light.g[i01] * w01 + v3.light.g[i11] * w11) >> 18;
     *outB = (v3.light.b[i00] * w00 + v3.light.b[i10] * w10 + v3.light.b[i01] * w01 + v3.light.b[i11] * w11) >> 18;
@@ -1129,7 +1098,7 @@ PRIVATE void sample_light_ref(double wx, double wz, int* outR, int* outG, int* o
 
 /*
  * Camera-space coordinates (r, d) of map corner (vx, vz), computed once per
- * frame so all unclipped faces sharing a corner get bit-identical screen X.
+ * frame so every unclipped face sharing a corner gets bit-identical screen X.
  */
 PRIVATE const View3dVert* project_vert(int vx, int vz) {
     int ix = vx - vertOrgX;
@@ -1616,20 +1585,19 @@ PRIVATE void render_walls(Level* level) {
     for (int z = cz - VIEW3D_WALL_RADIUS; z <= cz + VIEW3D_WALL_RADIUS; ++z) {
         for (int x = cx - VIEW3D_WALL_RADIUS; x <= cx + VIEW3D_WALL_RADIUS; ++x) {
             /*
-             * Ask the *visible* world. Physically the map stops at its edge
-             * and tex3d_tile_id() answers TILE_ROCK past it - correct for
-             * collision, wrong here.
+             * Ask the *visible* world. Physically the map stops at its edge and
+             * tex3d_tile_id() answers TILE_ROCK past it, which is right for
+             * collision and wrong here.
              *
-             * The surface is ringed by open sea, so past the edge there is
-             * no land at all. Reading the physical id made every tile beyond
-             * the border "a rock wall": height 0, so its risers were skipped
-             * (H <= nH), but its horizontal terrace platform was still
-             * emitted at y = 0 - a flat rock slab at water level, drawn with
-             * the below-eye shade, spread over the whole ocean beyond the
-             * map. That slab is the grey, non-animated band the sea showed
-             * past the map edge. With the visual id the outside is TILE_WATER,
-             * which is not a wall, so nothing is emitted there and the real
-             * water floor shows through.
+             * The surface is ringed by open sea, so past the edge there is no
+             * land at all. Reading the physical id made every tile beyond the
+             * border "a rock wall": height 0, so its risers were skipped
+             * (H <= nH), but its horizontal terrace platform was still emitted
+             * at y = 0, a flat rock slab at water level drawn with the below-eye
+             * shade over the whole ocean beyond the map. That slab was the grey,
+             * non-animated band the sea showed past the map edge. With the
+             * visual id the outside is TILE_WATER, which is not a wall, so
+             * nothing is emitted there and the real water floor shows through.
              */
             TileId id = tex3d_vis_tile_id(level, x, z);
 
@@ -2070,20 +2038,18 @@ PRIVATE void render_banks(Level* level) {
 
             for (int d = 0; d < 4; ++d) {
                 /*
-                 * The neighbour probe asks the *visual* world, not the
-                 * physical one.
+                 * The neighbour probe asks the *visual* world, not the physical
+                 * one.
                  *
                  * Physically the map stops at its edge and tex3d_tile_id()
-                 * reports TILE_ROCK for everything outside it. That is right for
+                 * reports TILE_ROCK for everything outside. That is right for
                  * collision, and it used to be what this probe read. But the
-                 * world the player sees does not stop there: it is ringed by
-                 * open sea. So a water tile at the rim looked like it had a
-                 * rock shore one step to the east, and the pass drew a
-                 * sunken dirt lip around the entire edge of the ocean -
-                 * a grey ring floating out at sea, plus a matching strip
-                 * straight down the map border. Reading the visual id here
-                 * makes the rim water report water on all four sides, so it
-                 * gets no lip, exactly like any other open water.
+                 * world the player sees is ringed by open sea, so a water tile
+                 * at the rim looked like it had a rock shore one step east and
+                 * the pass drew a sunken dirt lip around the whole edge of the
+                 * ocean, plus a matching strip down the map border. Reading the
+                 * visual id makes rim water report water on all four sides, so
+                 * it gets no lip, like any other open water.
                  */
                 TileId nid = tex3d_vis_tile_id(level, x + nx[d], z + nz[d]);
 
@@ -2189,18 +2155,17 @@ PRIVATE void render_floors(Level* level) {
 
             if (baseD >= VIEW3D_VIEW_DIST) {
                 /*
-                 * Past the wall range there are no more faces to draw. On a
+                 * Past the wall range there are no more faces to draw. In a
                  * cave that is the black far plane. On the surface it used to
-                 * be open sky - but the surface is now ringed by open sea
-                 * that has to reach the horizon, and stopping the floor at
-                 * 24 blocks left a pale band of empty sky between the near
-                 * water and the horizon, which read as "the water turned
-                 * grey and stopped animating".
+                 * be open sky, but the sea has to reach the horizon and
+                 * stopping the floor at 24 blocks left a pale band of sky
+                 * between the near water and the horizon, which read as the
+                 * water turning grey and stopping.
                  *
                  * So the surface floor keeps going to the far plane. The fog
-                 * pass above makes anything this far away a flat wash, and
-                 * for water that wash is its own marine blue, so the sea runs
-                 * to the horizon unbroken.
+                 * pass above turns anything that far into a flat wash, and for
+                 * water that wash is its own marine blue, so the sea runs to the
+                 * horizon unbroken.
                  */
                 for (int x = 0; x < VIEW3D_W; ++x) {
                     int idx = row + x;
@@ -2243,15 +2208,15 @@ PRIVATE void render_floors(Level* level) {
                 int tx = (int) floor(wx);
                 int tz = (int) floor(wz);
                 /*
-                 * Visual id, not physical. Past the map edge the physical
-                 * world answers TILE_ROCK, which is right for collisions and led
-                 * this scan to treat the whole surround as solid ground: the
-                 * sky island got a flat rock sea around it at y = 0 painted
-                 * with the far-away rock texture, so standing at the rim you
-                 * saw a solid dark-blue slab where the open sky should be.
-                 * Visually that surround is TILE_INFINITE_FALL on the sky level,
-                 * TILE_WATER on the surface and TILE_ROCK underground, which is
-                 * exactly what each of the three branches below expects.
+                 * Visual id, not physical. Past the map edge the physical world
+                 * answers TILE_ROCK, which is right for collisions and led this
+                 * scan to treat the surround as solid ground: the sky island got
+                 * a flat rock sea around it at y = 0, painted with the far-away
+                 * rock texture, so standing at the rim showed a solid dark blue
+                 * slab where the open sky should be. Visually the surround is
+                 * TILE_INFINITE_FALL on the sky level, TILE_WATER on the surface
+                 * and TILE_ROCK underground, which is what the three branches
+                 * below expect.
                  */
                 TileId id = tex3d_vis_tile_id(level, tx, tz);
 
@@ -2684,29 +2649,25 @@ PRIVATE void draw_vegetation(Level* level, int x, int z, TileId id) {
             /*
              * One billboard, and only one.
              *
-             * Minicraft's tree sprite is a whole tree in 16x16: canopy on
-             * top, trunk at the bottom. Drawing it as a vertical billboard
-             * gives the silhouette the flat game has, which is what this
-             * mode wants.
+             * Minicraft's tree sprite is a whole tree in 16x16: canopy on top,
+             * trunk at the bottom. Drawn as a vertical billboard it gives the
+             * silhouette the flat game has, which is what this mode wants.
              *
-             * There used to be a second draw here - the same 16x16 sprite
-             * laid flat as a horizontal quad at y = 0.92, meant as a canopy
-             * "roof" so the tree had a top when seen from above. The camera
-             * eye sits at y = 0.68, well below that plane, so the quad was
-             * always seen from underneath: walking up to a tree, the trunk
-             * and canopy painted flat overhead read as a second tree lying
-             * on its side, which is exactly what it was. It also drew the
-             * trunk into the sky above the canopy, since the sprite's lower
-             * rows are bark.
+             * A second draw used to sit here, the same sprite laid flat as a
+             * horizontal quad at y = 0.92 as a canopy "roof". The eye sits at
+             * y = 0.68, well below that plane, so the quad was always seen from
+             * underneath: walking up to a tree, the trunk and canopy painted
+             * flat overhead read as a second tree lying on its side, which is
+             * what it was. It also drew the trunk into the sky above the canopy,
+             * since the sprite's lower rows are bark.
              *
-             * A real canopy would need its own art - a ring of leaves around
-             * the crown, not the whole sprite - and the flat game has no such
-             * frame to take it from. So the roof is gone and the tree is what
-             * Minicraft draws: one upright cutout.
+             * A real canopy would need its own art, a ring of leaves around the
+             * crown, and the flat game has no such frame. So the roof is gone
+             * and the tree is what Minicraft draws: one upright cutout.
              *
-             * Width < 1 block keeps a row of trees from fusing into a hedge,
-             * and the 0.02..1.08 range puts the trunk on the ground with a
-             * little headroom above the crown.
+             * Width below 1 block keeps a row of trees from fusing into a hedge,
+             * and 0.02..1.08 puts the trunk on the ground with headroom above
+             * the crown.
              */
             int dmg = level->get_data(level, x, z);
             int flash = dmg > 0 ? clamp_int(dmg * 160 / 20, 40, 160) : 0;
@@ -2742,35 +2703,31 @@ PRIVATE void draw_vegetation(Level* level, int x, int z, TileId id) {
         case TILE_GOLD_ORE:
         case TILE_GEM_ORE: {
             /*
-             * A vein is something you look at, not a block that encloses you,
-             * so it is a billboard and not a wall face: the same treatment
-             * the trees and the cloud cactus already get.
+             * A vein is something you look at, not a block that encloses you, so
+             * it is a billboard and not a wall face: the same treatment the
+             * trees and the cloud cactus get.
              *
-             * The sprite is Minicraft's own - the four 8x8 quadrants that
-             * OreTile.render() draws, in the resource's colour, with shade 0
-             * left transparent so whatever is behind the vein shows between
-             * the nuggets. That transparency is what keeps it from reading as
-             * a picture painted on a slab of stone.
+             * The sprite is Minicraft's own, the four 8x8 quadrants
+             * OreTile.render() draws in the resource colour, with shade 0 left
+             * transparent so whatever is behind the vein shows between the
+             * nuggets. That transparency is what keeps it from reading as a
+             * picture painted on a slab of stone.
              *
-             * The numbers are chosen so the vein looks like a lump of ore and
-             * not like a stretched sprite:
-             *
-             *   width 0.86, height 0.0 .. 0.74
-             *
-             * Height/width is ~0.86, which is the same proportion the cloud
-             * cactus uses (0.88 wide, 0.0 .. 1.02 tall): a clump standing on
-             * the floor, not a column. The first version used 0.66 wide by
-             * 1.02 tall - nearly twice as tall as it was wide - and the
-             * nuggets came out visibly stretched upwards. Shrinking the
-             * height is what fixes that; widening alone would have made it a
+             * The numbers make the vein look like a lump of ore and not a
+             * stretched sprite: width 0.86, height 0.0 to 0.74. Height over
+             * width is 0.86, the proportion the cloud cactus uses (0.88 wide,
+             * 0.0 to 1.02 tall), a clump standing on the floor and not a
+             * column. The first version was 0.66 wide by 1.02 tall, nearly twice
+             * as tall as wide, and the nuggets came out visibly stretched.
+             * Shrinking the height fixes that; widening alone would have made a
              * wall of ore again.
              *
-             * The width also has to stop neighbouring veins merging. Minicraft
-             * ore art fills x 0..15 of its tile, so at a full block's width a
-             * row of veins touches edge to edge. 0.86 leaves a little over a
-             * tenth of a block of cave between two of them, which still reads
-             * as one formation, and the height stops short of the roof so the
-             * vein sits on the floor.
+             * The width also stops neighbouring veins merging. Minicraft's ore
+             * art fills x 0..15 of its tile, so at a full block a row of veins
+             * touches edge to edge. 0.86 leaves a little over a tenth of a block
+             * of cave between two of them, which still reads as one formation,
+             * and the height stops short of the roof so the vein sits on the
+             * floor.
              */
             int dmg = level->get_data(level, x, z);
             int flash = dmg > 0 ? clamp_int(dmg * 160 / 20, 40, 160) : 0;
@@ -2834,16 +2791,14 @@ PRIVATE int sprite_facing_for_camera(const Mob* mob) {
 
 
 /*
- * A dropped item spends the last two seconds of its life blinking: the flat
+ * A dropped item blinks through the last two seconds of its life: the flat
  * game's ItemEntity.render() returns early on alternate six-tick stretches to
- * warn that it is about to go. This view paints the item's icon itself - it
- * wants the icon without the flat game's drop shadow - so that early return
- * never runs, and the item vanished in one frame instead of blinking.
+ * warn that it is about to go. This view paints the item's icon itself, since
+ * it wants the icon without the flat game's drop shadow, so that early return
+ * never runs and the item vanished in one frame instead of blinking.
  *
- * The rule is restated here rather than exported from the entity: nothing in
- * this module reaches into the flat game for a 3D reason. Harness check 15
- * keeps the two in step by drawing the same stretches through both renderers
- * and comparing what they hide.
+ * The rule is restated here instead of exported from the entity, because this
+ * module never reaches into the flat game for a 3D reason.
  */
 PRIVATE boolean item_blinking_out(const ItemEntity* ie) {
     if (ie->time < ie->lifeTime - 6 * 20) return false;
@@ -2856,16 +2811,16 @@ PRIVATE boolean item_blinking_out(const ItemEntity* ie) {
  * Entity cutouts are not tight around the art, so a quad whose bottom edge is
  * pinned to the floor hangs the sprite in the air. The zombie's art stops one
  * row above its 16x16 cell, and the old window sampled three more empty rows
- * under that: the feet stood 0.18 blocks off the ground. Over bare floor the
- * gap just looks like unlit ground, but with a lit rock wall behind the mob it
- * reads as the mob hovering.
+ * under that, so the feet stood 0.18 blocks off the ground. Over bare floor the
+ * gap looks like unlit ground, but against a lit rock wall it reads as a mob
+ * hovering.
  *
  * The windows below are the rows the art actually inks, the union over every
  * facing and walk frame, so the feet land on y = 0. The heights keep the
- * blocks-per-row each sprite was already drawn at, except the zombie: it was
- * squeezed 15% vertically relative to its own width, and with its feet on the
- * floor that read as a shrunken mob, so it now uses one scale for both axes -
- * 0.86 blocks over the 16 columns it samples, i.e. 0.75 for its 14 rows.
+ * blocks-per-row each sprite was drawn at, except the zombie: it was squeezed
+ * 15% vertically relative to its width, and with its feet on the floor that
+ * read as a shrunken mob, so it now uses one scale for both axes, 0.86 blocks
+ * over the 16 columns it samples, which is 0.75 for its 14 rows.
  */
 PRIVATE void draw_entity_sprite(Entity* e) {
     clear_scratch();
@@ -2952,19 +2907,19 @@ PRIVATE void draw_entity_sprite(Entity* e) {
             /*
              * The number is a run of 8x8 glyphs with a one-pixel black shadow,
              * drawn at (x - 4*len, y - (int)zz): zz is how far the arc has
-             * carried it above the ground, in pixels, and the shadow sticks
-             * out one pixel right and down of the last glyph.
+             * carried it above the ground, in pixels, and the shadow sticks out
+             * one pixel right and down of the last glyph.
              *
-             * The old quad sampled a fixed 48x32 window at a fixed height
-             * (0.9..2.0 blocks) whatever zz was, so the window clipped the
-             * glyphs at both ends of the arc - the bottom rows as it landed,
-             * the top ones as it peaked - and its bottom edge sat more than a
-             * block above the floor, which is why the numbers never came down.
+             * The old quad sampled a fixed 48x32 window at a fixed height (0.9
+             * to 2.0 blocks) whatever zz was, so it clipped the glyphs at both
+             * ends of the arc, the bottom rows as it landed and the top ones as
+             * it peaked, and its bottom edge sat more than a block above the
+             * floor, which is why the numbers never came down.
              *
-             * Here the window is the glyph run itself, at its current height,
-             * and the quad is pinned to the ground plus that height. The
-             * scratch row is offset so the whole arc fits: zz runs 0..28, so
-             * the run occupies rows 7..43 of the 48-row scratch.
+             * Here the window is the glyph run itself at its current height, and
+             * the quad is pinned to the ground plus that height. The scratch row
+             * is offset so the whole arc fits: zz runs 0..28, so the run occupies
+             * rows 7..43 of the 48-row scratch.
              */
             TextParticle* tp = (TextParticle*) e;
             int zz = (int) tp->zz;
@@ -3155,19 +3110,18 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
 
                     if (up > 1e-4) {
                         /*
-                         * Where this pixel's ray meets the underside of the
-                         * sky level: a horizontal plane `skyH` above the eye,
-                         * the mirror image of the ground branch above, so the
+                         * Where this pixel's ray meets the underside of the sky
+                         * level: a horizontal plane `skyH` above the eye, the
+                         * mirror image of the ground branch above, so the
                          * perspective is the camera's own and the clouds stay
                          * fixed in the world as the player walks under them.
                          *
-                         * This used to be r = 10 * (upMax / up - 1), which is
-                         * not a projection: it pinned the top row to the one
-                         * tile straight over the camera (r = 0), so the whole
-                         * top of the screen was a single tile smeared across
-                         * its width, and every step handed that smear to the
-                         * next tile - the clouds stretched and jumped as the
-                         * player advanced.
+                         * This used to be r = 10 * (upMax / up - 1), which is not
+                         * a projection: it pinned the top row to the one tile
+                         * straight over the camera (r = 0), so the whole top of
+                         * the screen was a single tile smeared across its width,
+                         * and every step handed that smear to the next tile, so
+                         * the clouds stretched and jumped as the player advanced.
                          */
                         double skyH = WORLD3D_LINK_ALTITUDE - v3.cam.y;
                         double r = skyH / up;
@@ -3274,48 +3228,42 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                 /*
                  * Distance fog, set up the way Minecraft Alpha set it up.
                  *
-                 * Alpha did not write a fog curve of its own: it handed the
-                 * job to the fixed-function pipeline and let OpenGL ramp it.
-                 * EntityRenderer.setupFog() says, for the overworld:
+                 * Alpha did not write a fog curve: it handed the job to the
+                 * fixed-function pipeline. EntityRenderer.setupFog() sets, for
+                 * the overworld:
                  *
                  *     glFogi(GL_FOG_MODE,  GL_LINEAR);
                  *     glFogf(GL_FOG_START, farPlaneDistance * 0.25F);
                  *     glFogf(GL_FOG_END,   farPlaneDistance);
                  *
-                 * A straight line starting a quarter of the way out. That is
-                 * the whole look - and it is the version people mean when
-                 * they say the old fog; 1.7 moved the start to three
-                 * quarters and the community has been putting it back ever
+                 * A straight line starting a quarter of the way out, which is
+                 * the look people mean by the old fog. 1.7 moved the start to
+                 * three quarters and the community has been putting it back
                  * since.
                  *
-                 * Two details are worth copying exactly instead of
-                 * approximating with a nicer polynomial:
+                 * Two details are copied exactly rather than approximated:
                  *
-                 *   - GL_LINEAR measures the distance along the eye ray, not
-                 *     the depth down the middle of the screen. Two pixels at
-                 *     the same depth are not equally foggy if one sits off
-                 *     to the side. The ray is the depth times
-                 *     sqrt(1 + (W/2fov)^2 nx^2 + (H/2fov)^2 ny^2), and with
-                 *     W/2fov = 0.818 and H/2fov = 0.5 that is
-                 *     sqrt(1 + 0.669 nx^2 + 0.25 ny^2) - 1.39 at the corner
-                 *     of the screen, which is a lot of extra haze where GL
-                 *     would have put it.
+                 *   GL_LINEAR measures the distance along the eye ray, not the
+                 *   depth down the middle of the screen, so two pixels at the
+                 *   same depth are not equally foggy when one sits off to the
+                 *   side. The ray is depth * sqrt(1 + (W/2fov)^2 nx^2 +
+                 *   (H/2fov)^2 ny^2), and with W/2fov = 0.818 and H/2fov = 0.5
+                 *   that reaches 1.39 at the corner of the screen, a lot of
+                 *   extra haze where GL would have put it. A square root per
+                 *   pixel is not worth it, so the root is expanded once:
+                 *   sqrt(1+u) = 1 + u/2 - u^2/8 + O(u^3), exact to 0.1% up to
+                 *   the middle of the screen and off by 2.2% at the corner,
+                 *   which is invisible in a haze. Three multiplies are not.
                  *
-                 *     A square root per pixel is not worth it, so the root
-                 *     is expanded once: sqrt(1+u) = 1 + u/2 - u^2/8 + O(u^3),
-                 *     exact to 0.1% up to the middle of the screen and off by
-                 *     2.2% at the very corner. That error is invisible in a
-                 *     haze; three multiplies are not.
+                 *   The end has to land before the geometry runs out. Alpha let
+                 *   fog go opaque at the edge of its chunks and wore the corners
+                 *   peeking; here the draw distance is a hard cut at
+                 *   VIEW3D_VIEW_DIST and nothing may show through it, so the
+                 *   ramp closes at 87% of the draw distance and the last few
+                 *   blocks are pure air colour.
                  *
-                 *   - The end has to land before the geometry runs out.
-                 *     Alpha let fog go opaque at the edge of its chunks and
-                 *     wore the corners peeking; here the draw distance is a
-                 *     hard cut at VIEW3D_VIEW_DIST and nothing may show
-                 *     through it, so the ramp closes at 87% of the draw
-                 *     distance and the last few blocks are pure air colour.
-                 *
-                 * Underground the fog is a different thing - the dark closing
-                 * in, not air - so the cave keeps its own ramp.
+                 * Underground the fog is the dark closing in and not air, so the
+                 * cave keeps its own ramp.
                  */
                 double nxF = nx * nx;
                 double nyF = ny * ny;
@@ -3324,53 +3272,48 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
 
                 if (cave) {
                     /*
-                     * Underground this is the dark closing in, not air. It
-                     * has to be deep enough to sell the torch, but it must
-                     * not slam to pure black while there is still lit floor
-                     * in view: a lava lake lights its own ground to a strong
-                     * red, and a falloff that peaked at 22 blocks turned
-                     * that into a red field ending on a dead straight black
-                     * line across the room.
+                     * Underground this is the dark closing in, not air. It has
+                     * to be deep enough to sell the torch without slamming to
+                     * pure black while lit floor is still in view: a lava lake
+                     * lights its own ground to a strong red, and a falloff that
+                     * peaked at 22 blocks turned that into a red field ending on
+                     * a dead straight black line across the room.
                      *
-                     * So the ramp is longer and it stops a little short of
-                     * full black. A little light always survives, which is
-                     * what a cave with a lava lake in it actually looks
-                     * like: the far wall is dim, not painted out.
+                     * So the ramp is longer and stops a little short of full
+                     * black. A little light always survives, which is what a
+                     * cave with a lava lake in it looks like: the far wall is
+                     * dim, not painted out.
                      */
                     fog = (d - 6.0) / 20.0 + edge * 0.05;
                 } else {
                     /*
-                     * Surface: Alpha's density, this world's distance.
+                     * Surface: Alpha's density at this world's distance.
                      *
-                     * Two things have to be true at once, and they pull in
-                     * opposite directions:
+                     * Two things have to be true at once and they pull apart:
                      *
-                     *   - Nothing may be visible where the geometry stops.
-                     *     Walls and floors are culled at 30 blocks, sprites
-                     *     at 16, so the air must be opaque by 14 at the
-                     *     latest (VIEW3D_FOG_CLOSE) or a tree pops in 45%
-                     *     fogged against a bare sky.
+                     *   Nothing may be visible where the geometry stops. Walls
+                     *   and floors are culled at 30 blocks and sprites at 16, so
+                     *   the air must be opaque by 14 (VIEW3D_FOG_CLOSE) or a tree
+                     *   pops in 45% fogged against a bare sky.
                      *
-                     *   - The air may not turn into a wall of colour in the
-                     *     middle of the field of play either. A straight ramp
-                     *     that starts at 5.6 and ends at 14 does exactly
-                     *     that: it is 50% on at 9.8, which is a few steps
-                     *     away, and the eye reads the whole band as pasted
-                     *     on.
+                     *   The air may not turn into a wall of colour in the middle
+                     *   of the field of play. A straight ramp from 5.6 to 14 does
+                     *   exactly that: it is 50% on at 9.8, a few steps away, and
+                     *   the eye reads the whole band as pasted on.
                      *
-                     * So the ramp is shaped rather than linear. Alpha's own
-                     * curve was linear, but Alpha's band was 16 to 64 blocks
-                     * long; squeezing a straight line into 5.6..14 is what
-                     * makes the shortcut show. The curve below stays near
-                     * zero well past the start, climbs through the middle,
-                     * and reaches full only at the end:
+                     * So the ramp is shaped rather than linear. Alpha's curve was
+                     * linear, but its band was 16 to 64 blocks long, and
+                     * squeezing a straight line into 5.6..14 is what makes the
+                     * shortcut show. The curve below stays near zero well past the
+                     * start, climbs through the middle and reaches full only at
+                     * the end:
                      *
                      *     t = (d/close)^2, remapped so t(0.42)=0 and t(1)=1
                      *
-                     * 4% at 6 blocks, 19% at 8, 48% at 10, 100% at 12. The
-                     * near field stays clear, the far field is sealed, and
-                     * the change between them happens over the middle
-                     * distance rather than in a band at the player's feet.
+                     * That gives 4% at 6 blocks, 19% at 8, 48% at 10 and 100% at
+                     * 12, so the near field stays clear, the far field is sealed,
+                     * and the change happens over the middle distance instead of
+                     * in a band at the player's feet.
                      */
                     const double fogStart = VIEW3D_FOG_CLOSE * 0.42;
                     double u = nxF * 0.669 + nyF * 0.25;
@@ -3389,27 +3332,26 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                 /*
                  * Fog colour depends on what is being looked at.
                  *
-                 * Ground and walls dissolve into the horizon sky, which is
-                 * what makes distant land fade away. Water must not: the sea
-                 * is nearly black-blue, so mixing it into a pale sky-blue
-                 * turned everything past ~15 blocks into a flat grey slab
-                 * with a hard edge against the water in front of it. Distant
-                 * water instead fogs toward a desaturated marine blue, a
-                 * little lighter and greyer than the near water, which is
-                 * what a real sea does as the air thickens. The far plane
-                 * then reaches the horizon without a step.
+                 * Ground and walls dissolve into the horizon sky, which is what
+                 * makes distant land fade away. Water must not: the sea is
+                 * nearly black-blue, so mixing it into a pale sky-blue turned
+                 * everything past ~15 blocks into a flat grey slab with a hard
+                 * edge against the water in front of it. Distant water fogs
+                 * toward a desaturated marine blue instead, a little lighter and
+                 * greyer than the near water, which is what a real sea does as
+                 * the air thickens. The far plane then reaches the horizon
+                 * without a step.
                  */
                 if (isWater && !cave) {
                     /*
-                     * Marine haze: the near water lifted toward a muted
-                     * blue-grey, never toward the sky.
+                     * Marine haze: the near water lifted toward a muted blue-grey,
+                     * never toward the sky.
                      *
-                     * Surface only. Underground there is no daylight to
-                     * scatter, and the cave fog colour is near black, so
-                     * lifting water toward a light grey-blue made every
-                     * underground lake glow like a lamp against the dark -
-                     * the cave's own darkness should swallow it like
-                     * everything else down there.
+                     * Surface only. Underground there is no daylight to scatter
+                     * and the cave fog is near black, so lifting water toward a
+                     * light grey-blue made every underground lake glow like a
+                     * lamp. The cave's darkness should swallow it like everything
+                     * else down there.
                      */
                     const int wr = 82, wg = 104, wb = 140;
 
@@ -3417,28 +3359,27 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                      * Two-stage fade, and the second stage is the one that
                      * matters.
                      *
-                     * Stage one is the marine tint: the sea lifts toward a
-                     * muted blue-grey rather than the pale sky, because
-                     * mixing deep water with a light blue turns the whole
-                     * middle distance into a flat slab with a hard edge
-                     * against the water in front of it.
+                     * Stage one is the marine tint: the sea lifts toward a muted
+                     * blue-grey rather than the pale sky, because mixing deep
+                     * water with a light blue turns the middle distance into a
+                     * flat slab with a hard edge against the water in front of
+                     * it.
                      *
-                     * Stage two is the horizon. This used to be a single
-                     * ramp scaled by 0.85, which meant water could never
-                     * reach the sky colour - at full fog it still held 15% of
-                     * its own blue. Over open sea that drew a hard dark bar
-                     * across the horizon that no amount of fog could erase,
-                     * because the fog was, quite literally, never allowed to
-                     * finish. It is the same failure the trees had: something
-                     * that stops short of the horizon and stays visible.
+                     * Stage two is the horizon. This used to be a single ramp
+                     * scaled by 0.85, so water could never reach the sky colour
+                     * and still held 15% of its own blue at full fog. Over open
+                     * sea that drew a hard dark bar across the horizon that no
+                     * amount of fog could erase, because the fog was never
+                     * allowed to finish. It is the same failure the trees had:
+                     * something that stops short of the horizon and stays
+                     * visible.
                      *
-                     * So the water now takes the full fog like any other
-                     * surface. The marine tint is applied only over the
-                     * first part of the ramp (a wetter, greener sea up
-                     * close), and past half fog the water fades through that
-                     * tint into the same horizon colour the ground uses. Land
-                     * and sea therefore meet the sky at exactly the same
-                     * colour, which is what removes the bar.
+                     * So water takes the full fog like any other surface. The
+                     * marine tint covers only the first part of the ramp, a
+                     * wetter, greener sea up close, and past half fog the water
+                     * fades through that tint into the horizon colour the ground
+                     * uses. Land and sea therefore meet the sky at exactly the
+                     * same colour, which is what removes the bar.
                      */
                     double marine = fog < 0.5 ? fog * 2.0 : 1.0;
                     double wf = fog * marine;
@@ -3693,7 +3634,7 @@ PRIVATE uint32_t view3d_rgb_at_impl(FirstPersonView* this, int x, int y) {
  * The static constructor, called once from render3d.c. This is the Java
  * `static { ... }` block that builds the singleton: it installs every method
  * pointer and puts the embedded classes into a known state. Nothing is
- * allocated here - init() does that on the first F7, so a 2D-only session
+ * allocated here: init() does that on the first F7, so a 2D-only session
  * pays nothing for the 3D mode existing.
  */
 PUBLIC void view3d_create(void) {
@@ -3734,7 +3675,7 @@ PUBLIC size_t view3d_buffer_bytes(void)            { return firstPersonView.buff
 /*
  * True only when the view is on. The method pointer is installed by
  * view3d_create(), which render3d_set() calls the first time the mode is
- * switched on - so in a session that never presses F7 every wrapper in this
+ * switched on, so in a session that never presses F7 every wrapper in this
  * file is calling through a null pointer. This one is asked by code that
  * runs in both modes, so it answers instead of crashing.
  */

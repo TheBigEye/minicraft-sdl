@@ -3,10 +3,10 @@
 #
 #   make -C config/linux            build every buildable variant + its zip
 #   make -C config/linux run        run the variant for this host
-#   make -C config/linux clean      wipe the platform's build/ and dist/ bits
+#   make -C config/linux clean      remove the platform's build/ and dist/ output
 #
 # Run build.py first: it resolves compilers and static SDL3, provisions ./local
-# and writes local/env-linux.mk (this Makefile refuses to run without it).
+# and writes local/env-linux.mk which this Makefile requires.
 # =============================================================================
 
 PLAT := linux

@@ -2,23 +2,22 @@
 # =============================================================================
 # config/bare/mkinitramfs.py - build a kernel initramfs with no external tools
 #
-# The sandbox (and a minimal CI) may lack the `cpio` utility. This builds a
-# gzip-compressed cpio "newc" archive - the exact format the Linux kernel
-# accepts for an initramfs - using only the standard library.
+# The sandbox and a minimal CI may have no cpio utility, so this writes a
+# gzip-compressed cpio "newc" archive, the format the Linux kernel takes for an
+# initramfs, with the standard library only.
 #
 #   mkinitramfs.py build   ROOTDIR OUT.cpio.gz   write the archive
-#   mkinitramfs.py list    ARCHIVE.cpio.gz       list contents (decompresses)
-#   mkinitramfs.py check   ARCHIVE.cpio.gz       read back + verify sizes/bytes
+#   mkinitramfs.py list    ARCHIVE.cpio.gz       list contents
+#   mkinitramfs.py check   ARCHIVE.cpio.gz       read back and verify the sizes
 #
-# cpio newc layout (per the cpio(5) "new ASCII" format):
-#   "070701" magic, then per entry a 104-byte header of 13 8-hex-digit
-#   fields in the EXACT order the kernel's lib/earlycpio.c expects:
-#   ino, mode, uid, gid, nlink, mtime, filesize, devmajor, devminor,
-#   rdevmajor, rdevminor, namesize (incl. NUL), check. Then the name padded
-#   to a 4-byte boundary, then the data padded to a 4-byte boundary.
-#   (Getting this order wrong makes the kernel read namesize=0 and panic
-#   in do_populate_rootfs - it MUST match enum cpio_fields.)
-#   A final entry named "TRAILER!!!" with all-zero fields terminates it.
+# cpio newc layout (cpio(5), "new ASCII"):
+#   "070701" magic, then per entry a 104-byte header of 13 8-hex-digit fields
+#   in the order the kernel's lib/earlycpio.c expects: ino, mode, uid, gid,
+#   nlink, mtime, filesize, devmajor, devminor, rdevmajor, rdevminor, namesize
+#   (counting the NUL) and check. The name follows, padded to 4 bytes, then the
+#   data, padded to 4 bytes. A wrong order makes the kernel read namesize=0 and
+#   panic in do_populate_rootfs, so it has to match enum cpio_fields.
+#   A final entry named "TRAILER!!!" with all-zero fields ends the archive.
 # =============================================================================
 
 import gzip
@@ -58,9 +57,9 @@ def build(root, out_path):
     if not os.path.isdir(root):
         sys.exit("not a directory: " + root)
 
-    # Collect every directory and file, then sort by relative path: a parent
-    # directory is a path prefix of its children, so this puts parents first
-    # and makes the archive byte-for-byte reproducible.
+    # Collect every directory and file, then sort by relative path. A parent is
+    # a prefix of its children, so parents come first and the archive stays
+    # byte-for-byte reproducible.
     entries = []   # (relpath, fullpath)
     for dirpath, dirnames, filenames in os.walk(root):
         for fn in filenames:
@@ -77,9 +76,9 @@ def build(root, out_path):
         st = os.lstat(full)
         name = rel.replace(os.sep, "/").encode("utf-8")
         namesize = len(name) + 1
-        # cpio's mode carries the file TYPE + permissions (S_IFDIR etc.), not
-        # just the permission bits - the kernel uses it to decide whether to
-        # make a directory, file, symlink or device.
+        # mode carries the file type together with the permissions (S_IFDIR and
+        # friends). The kernel needs it to tell a directory from a file, a
+        # symlink or a device.
         mode = st.st_mode & 0o177777
         nlink = 2 if stat.S_ISDIR(st.st_mode) else 1
         if stat.S_ISLNK(st.st_mode):
@@ -95,16 +94,15 @@ def build(root, out_path):
         dmaj = dmin = rmaj = rmin = 0
         if stat.S_ISBLK(st.st_mode) or stat.S_ISCHR(st.st_mode):
             dmaj, dmin = os.major(st.st_rdev), os.minor(st.st_rdev)
-        # The header is a fixed 104 bytes and is NEVER padded; only the name
-        # and the data are padded to a 4-byte boundary. Padding the header
-        # would shift every subsequent name and break the archive.
-        # newc field order MUST match the kernel's lib/earlycpio.c
-        # enum cpio_fields: C_INO, C_MODE, C_UID, C_GID, C_NLINK, C_MTIME,
-        # C_FILESIZE, C_MAJ, C_MIN, C_RMAJ, C_RMIN, C_NAMESIZE, C_CHKSUM.
-        # (namesize is near the END, not first.)
-        # Every entry carries its own "070701" magic: newc is a stream of
-        # self-describing records and the kernel's lib/earlycpio.c reads the
-        # magic before EACH header, so it must appear once per entry.
+        # The header is a fixed 104 bytes and is never padded: only the name
+        # and the data are, to 4 bytes. Padding the header would shift every
+        # later name and break the archive.
+        # The field order matches enum cpio_fields in lib/earlycpio.c: C_INO,
+        # C_MODE, C_UID, C_GID, C_NLINK, C_MTIME, C_FILESIZE, C_MAJ, C_MIN,
+        # C_RMAJ, C_RMIN, C_NAMESIZE, C_CHKSUM. namesize comes near the end.
+        # Every entry repeats the "070701" magic, because newc is a stream of
+        # self-describing records and the kernel reads the magic before each
+        # header.
         buf.extend(MAGIC)
         buf.extend(_header(ino, mode, 0, 0, nlink, 0, fsize,
                            dmaj, dmin, rmaj, rmin, namesize, 0))
@@ -113,7 +111,7 @@ def build(root, out_path):
             _pad4(buf, data)
         ino += 1
 
-    # Terminator: all-zero fields except C_NAMESIZE (slot 11) = len(TRAILER).
+    # Terminator: all fields zero except C_NAMESIZE (slot 11) = len(TRAILER).
     buf.extend(MAGIC)
     buf.extend(_header(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, len(TRAILER), 0))
     _pad4(buf, TRAILER)
@@ -136,7 +134,7 @@ def _read_entries(raw):
             sys.exit("truncated cpio header")
         vals = [int(hdr[i * FIELD_W:(i + 1) * FIELD_W], 16)
                 for i in range(FIELDS)]
-        # Field order per kernel lib/earlycpio.c (indices 0..12 after magic):
+        # Field order per lib/earlycpio.c, indices 0..12 after the magic:
         # 0 INO, 1 MODE, 2 UID, 3 GID, 4 NLINK, 5 MTIME, 6 FILESIZE,
         # 7 MAJ, 8 MIN, 9 RMAJ, 10 RMIN, 11 NAMESIZE, 12 CHKSUM
         namesize = vals[11]

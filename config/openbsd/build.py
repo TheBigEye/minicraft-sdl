@@ -2,7 +2,7 @@
 # =============================================================================
 # config/openbsd/build.py -- OpenBSD platform orchestrator (SDL3 only)
 #
-# Mirrors the OpenBSD targets of the release matrix:
+# The OpenBSD targets of the release matrix:
 #
 #   openbsd-x64     OpenBSD x86_64 (amd64), base Clang (cc), SDL3
 #   openbsd-arm64   OpenBSD aarch64 (arm64), base Clang (cc), SDL3

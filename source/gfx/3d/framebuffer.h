@@ -1,33 +1,30 @@
 /*
  * framebuffer.h - The Framebuffer class: three flat buffers and the z-test.
  *
- * Java (Prelude of the Chambered): `int[] pixels` and `float[] depth` on the
- * Bitmap3D. This class is that pair, plus the third buffer the mode grew
- * later. All three are indexed x + y * width and all three cover the same
- * VIEW3D_W x VIEW3D_H viewport:
+ * Java (Prelude of the Chambered) has `int[] pixels` and `float[] depth` on the
+ * Bitmap3D. This class is that pair plus a third buffer the mode grew later. All
+ * three are indexed x + y * width and cover the same VIEW3D_W x VIEW3D_H viewport:
  *
- *   rgb      the final lit 24-bit picture, 0x00RRGGBB. This is the only
- *            buffer the game ever reads (through render3d_rgb_at).
- *   tex      the unlit colour each pixel got from its geometry, already
- *            carrying its directional shade, plus one flag bit: bit 24 set
- *            means "this texel is open water", which the fog pass reads to
- *            keep the sea its own colour instead of dissolving it into sky.
- *            Colours are 24-bit, so the flag does not collide with anything.
- *   depth    forward depth in blocks for every pixel. VIEW3D_FAR (a large
- *            positive number) means "nothing here"; -1 means "something
- *            infinitely far away" and is what the sky branches on. The two
- *            are different: a far value is a surface that the floor pass
- *            may still overwrite, a -1 is a pixel the floor pass must leave
+ *   rgb      the final lit 24-bit picture, 0x00RRGGBB. The only buffer the game
+ *            reads, through render3d_rgb_at.
+ *   tex      the unlit colour each pixel got from its geometry, already carrying
+ *            its directional shade, plus one flag: bit 24 set means "this texel is
+ *            open water", which the fog pass reads to keep the sea its own colour
+ *            instead of dissolving it into sky. Colours are 24-bit, so the flag
+ *            collides with nothing.
+ *   depth    forward depth in blocks per pixel. VIEW3D_FAR (a large positive
+ *            number) means "nothing here"; -1 means "infinitely far away" and is
+ *            what the sky branches on. The difference matters: a far surface may
+ *            still be overwritten by the floor pass, while a -1 pixel must be left
  *            alone because a wall or cloud already claimed it.
  *
- * Why the mode works this way at all: every pass (walls, banks, clouds,
- * ceilings, floors, sprites) writes depth as it goes, in any order it likes,
- * and only the last pass - post_process - turns the depth and the texel into
- * light. Nothing has to be drawn back to front for the picture to be right.
+ * Every pass (walls, banks, clouds, ceilings, floors, sprites) writes depth as it
+ * goes, in any order, and only the last one, post_process, turns depth and texel
+ * into light. Nothing has to be drawn back to front for the picture to be right.
  *
- * The z-test itself is one method, testAndPlot(), because three of the five
- * passes used to spell it out slightly differently and the sprite pass had
- * it backwards for negative depths for a while. There is now one spelling.
+ * The z-test is one method, testAndPlot(), because three of the five passes used to
+ * spell it out slightly differently and the sprite pass had it backwards for
+ * negative depths for a while.
  */
 #ifndef GFX_3D_FRAMEBUFFER_H_
 #define GFX_3D_FRAMEBUFFER_H_ 1
@@ -72,9 +69,9 @@ PUBLIC void framebuffer_clear(Framebuffer* this);
  * The z-test every pass goes through. Writes only if the new depth is
  * nearer than what is already there, and returns whether it did.
  *
- * `depth` must be positive. A negative stored depth (-1, "infinitely
- * far") is treated as the furthest thing possible, so anything can
- * overwrite it - that is what the sky is.
+ * `depth` must be positive. A negative stored depth (-1, "infinitely far") is
+ * treated as the furthest thing possible, so anything may overwrite it, which is
+ * what the sky relies on.
  */
 PUBLIC boolean framebuffer_test_and_plot(Framebuffer* this, int idx,
                                          uint32_t colour, double depth);

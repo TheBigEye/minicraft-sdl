@@ -3,10 +3,10 @@
 #
 #   gmake -C config/freebsd            build the host variant + its zip
 #   gmake -C config/freebsd run        run the variant for this host
-#   gmake -C config/freebsd clean      wipe the platform's build/ and dist/ bits
+#   gmake -C config/freebsd clean      remove the platform's build/ and dist/ output
 #
 # Run build.py first: it resolves the toolchain and SDL3 and writes
-# local/env-freebsd.mk (this Makefile refuses to run without it).
+# local/env-freebsd.mk which this Makefile requires.
 # =============================================================================
 
 PLAT := freebsd

@@ -39,10 +39,10 @@ PUBLIC void lightgrid_begin(LightGrid* this, int tileX, int tileZ) {
 /*
  * Adds a light, with linear falloff to zero at `radius`.
  *
- * The contribution is computed as a fraction of the radius in fixed point
- * and multiplied by the light's colour, then added saturating - so two
- * overlapping torches brighten a wall, but not without limit, and a lava
- * lake next to a torch does not blow out the floor white.
+ * The contribution is computed as a fraction of the radius in fixed point,
+ * multiplied by the light's colour and added saturating, so two overlapping
+ * torches brighten a wall without limit building up and a lava lake next to a
+ * torch does not blow out the floor white.
  */
 PUBLIC void lightgrid_add(LightGrid* this, double x, double z,
                            double radius, int r, int g, int b) {

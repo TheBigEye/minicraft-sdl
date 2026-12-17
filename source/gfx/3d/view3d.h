@@ -1,43 +1,36 @@
 /*
  * view3d.h - FirstPersonView: the F7 renderer, as a class.
  *
- * The frame is a software renderer in the spirit of Prelude of the
- * Chambered's Bitmap3D, adapted to Minicraft's world: rock and ore squares
- * rise as stepped voxel terraces, water, lava and holes sit in sunken
- * sectors, trees, cacti, mobs and dropped items are camera-facing
- * billboards, furniture and crops are crossed quads, and cloud squares on
- * the sky level are puffed cotton volumes. The finished picture is a 24-bit
- * RGB viewport 288 pixels wide and 176 tall, which leaves the bottom 16 rows
- * free for the game's own HUD.
+ * The frame is a software renderer in the spirit of Prelude of the Chambered's
+ * Bitmap3D, adapted to Minicraft's world: rock and ore squares rise as stepped
+ * voxel terraces, water, lava and holes sit in sunken sectors, trees, cacti,
+ * mobs and dropped items are camera-facing billboards, furniture and crops are
+ * crossed quads, and cloud squares on the sky level are puffed cotton volumes.
+ * The picture is a 24-bit RGB viewport 288 by 176, which leaves the bottom 16
+ * rows for the game's own HUD.
  *
  * WHY THIS IS A CLASS
  *
- * It used to be a file of free functions over one file-scope struct named
- * `v3`: twenty-one fields, seven of them the camera's, all touched directly
- * by forty-odd functions. That reads like C written by someone who had never
- * heard of objects, and it is the opposite of how the rest of this port is
- * organised - Tile, Level, Entity, Mob, Player, Screen are all structs with
- * method pointers, exactly as the Java original has them.
+ * It used to be free functions over one file-scope struct named `v3`: twenty-one
+ * fields, seven of them the camera's, touched directly by forty-odd functions. The
+ * rest of this port is organised differently: Tile, Level, Entity, Mob, Player and
+ * Screen are all structs with method pointers, as in the Java original.
  *
- * The methods here follow the same convention, so a method call reads the
- * way the Java would:
+ * The methods here follow that convention, so a call reads the way the Java would:
  *
  *     view->render(view, level, player, false);
  *     view->setEnabled(view, true);
  *     uint32_t c = view->rgbAt(view, x, y);
  *
- * What is deliberately NOT a virtual method is the rasteriser's inner loop.
- * Java's JIT inlines the hot paths; C has no JIT, so an indirect call per
- * pixel would cost more than the entire optimisation budget. The class
- * boundary therefore sits at the pass level - one method call per wall face,
- * per floor scanline, per sprite - and everything inside a pass stays a
- * PRIVATE function the compiler can flatten. That is the same trade the JIT
- * makes, spelled out.
+ * What is deliberately not a virtual method is the rasteriser's inner loop. Java's
+ * JIT inlines hot paths and C has no JIT, so an indirect call per pixel would cost
+ * more than the whole optimisation budget. The class boundary sits at the pass
+ * level (one method call per wall face, per floor scanline, per sprite) and
+ * everything inside a pass stays a PRIVATE function the compiler can flatten.
  *
- * Nothing here touches the simulation. Turning only steers the camera and
- * snaps the player's facing to the nearest cardinal, so mining, combat,
- * furniture use, knockback, swimming and the stairs all run exactly as they
- * do in two dimensions.
+ * Nothing here touches the simulation. Turning steers the camera and snaps the
+ * player's facing to the nearest cardinal, so mining, combat, furniture use,
+ * knockback, swimming and the stairs run as they do in two dimensions.
  */
 #ifndef GFX_3D_VIEW3D_H_
 #define GFX_3D_VIEW3D_H_ 1
@@ -57,14 +50,12 @@ struct Screen;
 /*
  * Everything one instance of the 3D view owns.
  *
- * The struct is visible, as Tile's and Level's are, because the game holds
- * one by value and because the rasterisers in view3d.c take it as `this`.
- * What changed from the old layout is that the twenty-one loose fields are
- * now three embedded class instances plus the per-frame scratch the renderer
- * genuinely needs:
+ * The struct is visible, as Tile's and Level's are, because the game holds one by
+ * value and the rasterisers in view3d.c take it as `this`. The loose fields are
+ * now three embedded class instances plus the scratch the renderer needs:
  *
  *   cam     where the eye is and how it projects  (camera.c)
- *   fb      the three pixel/depth buffers         (framebuffer.c)
+ *   fb      the three pixel and depth buffers     (framebuffer.c)
  *   light   the half-tile light lattice           (lightgrid.c)
  */
 typedef struct FirstPersonView FirstPersonView;

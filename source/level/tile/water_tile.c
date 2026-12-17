@@ -50,13 +50,13 @@ PUBLIC OVERRIDE void watertile_render(Tile* this, Screen* screen, Level* level, 
      * Java: wRandom.setSeed((tickCount + (x / 2 - y) * 4311) / 10 * 54687121l
      *                       + x * 3271612l + y * 3412987161l);
      *
-     * The `l` suffixes matter: Java does the whole expression in 64-bit long
-     * and then takes the low 32 bits as the seed. In C the same expression in
-     * int overflows - 54687121 and 3412987161 do not fit, and y * 3412987161
-     * is over the limit for any y >= 1 - which is undefined behaviour and,
-     * with a strict compiler, not even the wrap-around Java does. Doing the
-     * arithmetic in long long and truncating at the end reproduces the Java
-     * result exactly, including for negative tile coordinates.
+     * The `l` suffixes matter: Java evaluates the whole expression in 64-bit
+     * long and then takes the low 32 bits as the seed. In C the same expression in
+     * int overflows (54687121 and 3412987161 do not fit, and y * 3412987161 is
+     * over the limit for any y >= 1), which is undefined behaviour and, with a
+     * strict compiler, not even the wrap-around Java does. Evaluating in long long
+     * and truncating at the end reproduces the Java result exactly, including for
+     * negative tile coordinates.
      */
     long long waterSeed = (long long) (tile_tickCount + (x / 2 - y) * 4311) / 10 * 54687121LL
                         + (long long) x * 3271612LL

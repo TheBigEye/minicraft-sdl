@@ -25,25 +25,24 @@ struct Inventory {
 PUBLIC void inventory_create(Inventory* this);
 
 /**
- * Java: `Inventory.add(Item item)` and `Inventory.add(int slot, Item item)`
- * are one overloaded name, so there is one name here as well:
- *
- * so that inventory_add(inv, item) appends at the end (add_2) and
- * inventory_add(inv, slot, item) inserts at that slot (add_3).
+ * Java: `Inventory.add(Item item)` and `Inventory.add(int slot, Item item)` are one
+ * overloaded name, so there is one name here as well: inventory_add(inv, item)
+ * appends at the end (add_2) and inventory_add(inv, slot, item) inserts at that slot
+ * (add_3).
  *
  * Both copy the item, because callers usually hand over a temporary;
- * inventory_add_no_copy() is the C-only variant that stores the pointer as
- * Java stores the reference. Resource items merge into an existing stack of
- * the same type instead of taking a new slot.
+ * inventory_add_no_copy() is the C-only variant that stores the pointer as Java
+ * stores the reference. Resource items merge into an existing stack of the same type
+ * instead of taking a new slot.
  */
 PUBLIC void inventory_add_2(Inventory* this, struct Item* item);
 PUBLIC void inventory_add_3(Inventory* this, int slot, struct Item* item);
 #define inventory_add(...)   LANG_OVERLOAD(inventory_add, __VA_ARGS__)
 
 /*
- * C-only: inserts at `slot` without copying, that is, stores the pointer
- * as given. This is the closer match to Java's add(int, Item); the copying
- * overload above exists because C callers often pass stack temporaries.
+ * C-only: inserts at `slot` and stores the pointer as given. This is the closer
+ * match to Java's add(int, Item); the copying overload above exists because C
+ * callers often pass stack temporaries.
  */
 PUBLIC void inventory_add_no_copy(Inventory* this, int slot, struct Item* item);
 

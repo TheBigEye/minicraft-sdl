@@ -1,26 +1,25 @@
 /*
  * log.h - The game's logging levels.
  *
- * It replaces the printf() debug calls that used to be scattered over the
- * code: every message now has a level and is compiled out when it does not
- * apply, so a release build does not clutter the console.
+ * It replaced the printf() debug calls that used to be scattered over the code:
+ * every message has a level now and is compiled out when it does not apply, so a
+ * release build does not clutter the console.
  *
  *   LOG_ERROR(...)  things that stop the game (cannot open the window...)
- *   LOG_WARN(...)   unexpected but recoverable conditions (a menu that does
- *                   not exist, an entity that should not have died...)
- *   LOG_INFO(...)   startup and configuration information (the available
- *                   video drivers, the audio format...)
+ *   LOG_WARN(...)   unexpected but recoverable (a menu that does not exist, an
+ *                   entity that should not have died...)
+ *   LOG_INFO(...)   startup and configuration (the available video drivers, the
+ *                   audio format...)
  *   LOG_TRACE(...)  development tracing (positions, counters, "WAT")
  *
  * LOG_LEVEL values:
- *   0 total silence | 1 errors | 2 errors+warnings | 3 +info | 4 +trace
+ *   0 total silence | 1 errors | 2 errors and warnings | 3 plus info | 4 plus trace
  *
  * Default: release = 2, DEBUG=1 = 4. Overridable with `make LOG=n`.
  *
- * Arguments are still checked even when the level is off: the fprintf lives
- * inside an `if (0)` that the optimizer removes, so -Wformat keeps
- * validating the format strings in release, and no variable is left "unused"
- * because it only appears inside a LOG.
+ * Arguments are still checked when the level is off: the fprintf lives inside an
+ * `if (0)` the optimizer removes, so -Wformat keeps validating the format strings in
+ * release and no variable is left "unused" because it only appears inside a LOG.
  */
 #ifndef LOG_H_
 #define LOG_H_ 1

@@ -1,10 +1,10 @@
 /*
- * texture3d.c - Minicraft-native tile texture cache and procedural sky.
+ * texture3d.c - Minicraft-native tile textures and the procedural sky.
  *
- * C-only: walls, floors, banks and vegetation are rasterised through a
- * 16x16 Screen using Minicraft's own Tile.render() methods, so every
- * transition border, neighbour connector, sand footprint and water/lava
- * animation frame matches the 2D game pixel for pixel.
+ * C-only. Walls, floors, banks and vegetation are rasterised through a 16x16
+ * Screen using Minicraft's own Tile.render() methods, so every transition
+ * border, neighbour connector, sand footprint and water or lava animation
+ * frame matches the 2D game pixel for pixel.
  */
 #include "texture3d.h"
 
@@ -23,23 +23,21 @@
 #include "../../utils/fastmath.h"
 
 /*
- * No texture cache.
+ * Procedural textures are built into rotating work slots, not cached.
  *
- * Every texture this module hands out is a 16x16 RGB tile (1 KB) generated on
- * demand into one slot. There used to be a 1024-slot cache (1 MB) here that
- * kept one value per (level, tile id, neighbour mask): it never ran out for
- * the handful of tiles a cave actually shows, but it is a megabyte reserved
- * for the lifetime of the process whether or not the player ever presses F7,
- * and this game is meant to run on machines where a megabyte is real money.
+ * Each one is a 16x16 RGB tile (1 KB) generated on demand. A 1024-entry cache
+ * (1 MB) used to sit here, keyed by (level, tile id, neighbour mask). It never
+ * ran out for the handful of tiles a cave shows, but it reserved a megabyte for
+ * the lifetime of the process whether or not the player ever presses F7, and
+ * this game runs on machines where a megabyte is real money.
  *
- * The working set turns out to be tiny: a cave corridor shows ~4 distinct
- * tile ids, and even a rich surface view stays under a dozen textures per
- * frame. So the slot below is recycled per request and the per-frame cost is
- * a 16x16 palette blit - cheap next to the per-pixel rasteriser that consumes
- * the result.
+ * The working set is small: a cave corridor shows about 4 distinct tile ids and
+ * even a rich surface view stays under a dozen textures per frame. So a slot is
+ * recycled per request, and the per-frame cost is a 16x16 palette blit, cheap
+ * next to the per-pixel rasteriser that consumes it.
  *
- * IMPORTANT: a pointer returned by these functions is only valid until the
- * next texture request. Callers must copy what they need to keep.
+ * IMPORTANT: a pointer returned by these functions is only valid until the next
+ * texture request. Callers must copy what they need to keep.
  */
 #define TEX3D_WORK_SLOTS 4
 
@@ -55,12 +53,11 @@ typedef struct Tex3dTexSlot {
 /*
  * A handful of reusable slots, not a cache.
  *
- * Four is the number that keeps a single frame correct: the wall pass asks
- * for one texture per face, so it copies the pixels it needs before the next
- * request, but three callers hold two textures at once (the cloud dome/skirt
- * pair and the bank lip beside the interior texture). Rotating through four
- * slots means those never clobber each other even if a caller holds on to a
- * result across one more request.
+ * Four keeps a single frame correct. The wall pass asks for one texture per
+ * face and copies the pixels before the next request, but three callers hold
+ * two textures at once (the cloud dome and skirt pair, and the bank lip beside
+ * the interior texture). Rotating through four slots means those never clobber
+ * each other, even if a caller keeps a result across one more request.
  */
 PRIVATE Tex3dTexSlot workSlots[TEX3D_WORK_SLOTS];
 PRIVATE int workSlotNext = 0;
@@ -69,49 +66,40 @@ PRIVATE Screen tileScr;
 PRIVATE boolean scrReady = false;
 
 /*
- * A texture cache, sized to the working set instead of to a round number.
+ * Tile textures go through a cache sized to the working set.
  *
- * There used to be a 1024-slot cache here and it was removed for a good
- * reason: a megabyte reserved for the lifetime of the process, whether or not
- * the player ever presses F7, is not a trade this game wants to make.
+ * The 1024-entry cache that used to sit here was removed because a megabyte
+ * reserved for the life of the process is not a trade this game wants to make.
+ * The reasoning was right and the conclusion wrong: without a cache the floor
+ * pass rebuilds a whole 16x16 tile for every pixel that reads it (scratch
+ * memset, a virtual Tile.render() writing 256 pixels through setPixel(), a
+ * Random save and restore), and a frame touches the same dozen tiles thousands
+ * of times. Measured, that rebuild was 64% of the frame.
  *
- * That reasoning was right and the conclusion was wrong. The cost it was
- * avoiding showed up somewhere else: with no cache, the floor pass rebuilds
- * a whole 16x16 tile - a scratch memset, a virtual Tile.render() that writes
- * 256 pixels through setPixel(), and a Random save/restore - for every single
- * pixel that reads it. A frame touches the same dozen tiles thousands of
- * times. Measured, that rebuild is 64% of the frame.
+ * So the cache is back, at 256 entries. A corridor or a field shows a handful
+ * of ground ids, a few wall faces and a few plants; 256 entries (256 KB,
+ * allocated on the first F7) covers that, and a miss costs what every pixel
+ * used to cost, so an overrun degrades to the old behaviour instead of a wrong
+ * picture.
  *
- * So the cache comes back, but not at 1024 slots. The working set is what a
- * corridor or a field actually shows: a handful of ground ids, a few wall
- * faces, a few plants. 256 slots (256 KB, allocated lazily on the first F7)
- * covers that with room to spare, and a miss costs exactly what every pixel
- * used to cost, so an overrun degrades to the old behaviour and never to a
- * wrong picture.
- *
- * One consequence worth stating plainly: a pointer from this module is now
- * only valid until the next request for a *missed* key, because a hit
- * returns the cached buffer and a miss may recycle a slot. Callers already
- * had to copy what they meant to keep (see the note above workSlots); nothing
- * changed there except how often that matters.
+ * A pointer from this module is therefore valid until the next miss: a hit
+ * returns the cached buffer, a miss may recycle an entry. Callers copied what
+ * they keep anyway (see the note on workSlots).
  */
 #define TEX3D_CACHE_SLOTS 256
 
 /*
- * One cache per caller role, and why.
+ * One cache per caller role.
  *
- * A rasteriser holds a texture pointer for the duration of one face or one
- * quad - it reads a 16x16 tile while it walks a wall column, and it asks for
- * that tile once, at the top. If the request that fills a *different* role
- * in the same pass lands in the same slot, the tile being read is overwritten
- * halfway through and the rest of the face is drawn from whatever replaced
- * it. That is not hypothetical: the first version of this cache put every
- * texture in one table, and it produced a bright seam exactly along the
- * horizon, where a floor tile was evicted mid-scan by the next floor tile.
+ * A rasteriser holds a texture pointer for one face or one quad and asks for it
+ * once, at the top. If a request for another role lands in the same table
+ * during that pass, the tile being read is overwritten halfway and the rest of
+ * the face is drawn from whatever replaced it. The first version of this cache
+ * used a single table and produced a bright seam along the horizon, where a
+ * floor tile was evicted mid-scan by the next floor tile.
  *
- * Giving each role its own table costs 64 KB per role and makes that
- * impossible by construction: a floor texture can never evict a wall texture,
- * because they are not in the same table.
+ * A table per role costs 64 KB each and makes that impossible: a floor texture
+ * cannot evict a wall texture.
  */
 #define TEX3D_CACHE_PER_ROLE (TEX3D_CACHE_SLOTS / 2)
 
@@ -242,9 +230,9 @@ PUBLIC void tex3d_art_init(void) {
 
     /*
      * Keys are 32-bit hashes and 0 is a legal one, so a zeroed cache would
-     * otherwise answer the first request for key 0 with 16x16 pixels of
-     * black. Clearing the keys to a value the mixer never produces is enough
-     * to make every slot start empty; the pixels may stay as they are.
+     * answer the first request for key 0 with pixels of black. Clearing the
+     * keys to a value the mixer never produces is enough to make every slot
+     * start empty; the pixels can stay as they are.
      */
     memset(texCache, 0, sizeof(texCache));
     for (int r = 0; r < 2; ++r) {
@@ -261,17 +249,13 @@ PUBLIC void tex3d_art_init(void) {
 
 
 /*
- * Releases everything this module owns.
+ * Releases everything this module owns: the texture cache and the 64x64
+ * scratch screen. Neither used to be freed, so they survived every switch back
+ * to the flat game and every shutdown. The screen holds 4096 bytes of pixels,
+ * the cache is a fixed array of slots.
  *
- * The texture cache and the 64x64 scratch screen are the two things the mode
- * allocates outside its own frame buffers, and neither used to be freed -
- * they survived every switch back to the flat game and every shutdown. The
- * scratch screen holds 4096 bytes of pixels; the cache is a fixed array of
- * slots, small but not nothing.
- *
- * Called from render3d_free(), which is called from the shutdown path. The
- * flags are cleared so that switching the mode back on rebuilds what was
- * freed instead of using a dangling screen.
+ * Called from render3d_free(). The flags are cleared, so switching the mode
+ * back on rebuilds what was freed instead of using a dangling screen.
  */
 PUBLIC void tex3d_art_free(void) {
     if (scrReady) {
@@ -290,9 +274,9 @@ PUBLIC void tex3d_art_invalidate(void) {
     memset(workSlots, 0, sizeof(workSlots));
     workSlotNext = 0;
 
-    /* Every cached key mentions the Level pointer, so a new world could not
-     * collide with these - but a new level with a recycled address could.
-     * Clearing is cheaper than reasoning about that. */
+    /* Every key includes the Level pointer, so a new world cannot collide with
+     * these, but a new level at a recycled address could. Clearing is cheaper
+     * than reasoning about that. */
     if (texCacheReady) {
         for (int r = 0; r < 2; ++r) {
         for (int i = 0; i < TEX3D_CACHE_PER_ROLE; ++i) texCache[r][i].key = 0xFFFFFFFFu;
@@ -302,8 +286,8 @@ PUBLIC void tex3d_art_invalidate(void) {
 
 
 /*
- * Hands out the next work slot. Nothing is looked up and no key is stored:
- * every caller that is about to build a texture takes a slot and fills it.
+ * Hands out the next work slot. Nothing is looked up and no key is stored: a
+ * caller that is about to build a texture takes a slot and fills it.
  */
 PRIVATE Tex3dTexSlot* next_work_slot(void) {
     Tex3dTexSlot* slot = &workSlots[workSlotNext];
@@ -315,8 +299,8 @@ PRIVATE Tex3dTexSlot* next_work_slot(void) {
 
 
 /*
- * Converts the 16x16 palette scratch into RGB. Pixels left at 255 (only
- * cloud edges against TILE_INFINITE_FALL, or cutout vegetation) take `fallback`.
+ * Converts the 16x16 palette scratch into RGB. Pixels left at 255 (cloud edges
+ * against TILE_INFINITE_FALL, and cutout vegetation) take `fallback`.
  */
 PRIVATE void flush_scratch(uint32_t* out, uint32_t fallback) {
     for (int i = 0; i < TEX3D_TEX_PIXELS; ++i) {
@@ -350,10 +334,10 @@ PRIVATE boolean is_solid_wall_id(TileId id) {
 
 
 /*
- * get_tile override for wall faces: texture +Y is world down (wall top -> wall
- * base), texture -X/+X are the two ends along the wall. Open top/bottom expose
- * Minicraft's bright top rim and dirt base footing; capL/capR expose end caps
- * only where the ridge ends against air.
+ * get_tile override for wall faces: texture +Y is world down (wall top to
+ * wall base), texture -X and +X are the two ends along the wall. An open top or
+ * bottom exposes Minicraft's bright top rim and dirt base footing; capL and
+ * capR expose end caps only where the ridge ends against air.
  */
 PRIVATE Tile* wall_shim_get_tile(Level* this, int x, int y) {
     (void) this;
@@ -372,12 +356,11 @@ PRIVATE Tile* wall_shim_get_tile(Level* this, int x, int y) {
 /*
  * A Level whose tiles are read through the visual lookup.
  *
- * The texture builders hand the tile's own renderer a Level and let it ask
- * for its neighbours. tile->render() goes through get_tile(), and that one
- * answers TILE_ROCK outside the map - which is what the game logic wants, but not
- * what the camera sees. Handing the liquid renderer this shim instead lets
- * the open sea past the edge see more open sea, so it is drawn as calm water
- * and not as a shoreline.
+ * The texture builders hand a tile's renderer a Level and let it ask for its
+ * neighbours. tile->render() goes through get_tile(), which answers TILE_ROCK
+ * outside the map: right for the game logic, wrong for the camera. Handing the
+ * liquid renderer this shim instead lets the open sea past the edge see more
+ * open sea, so it is drawn as calm water and not as a shoreline.
  */
 PRIVATE Level visLevel;
 PRIVATE const Level* visSrc = null;
@@ -404,29 +387,27 @@ PRIVATE TileId ground_under(Level* level, TileId id) {
         case TILE_WHEAT:
             return TILE_FARMLAND;
         /*
-         * Ores are billboards now, so the tile under one is not the ore: it
-         * is whatever the ore is growing out of. Leaving it as `default` made
-         * the floor pass paint solid rock under every vein (is_solid_wall_id()
-         * is still true for ore, so it produced the seamless interior rock),
-         * and the result was a rock block with the nugget sprite in front of
-         * it - a wall with a picture on it, which is exactly the look this
-         * change was meant to remove.
+         * Ores are billboards, so the tile under one is whatever the ore grows
+         * out of. Leaving it as `default` made the floor pass paint solid rock
+         * under every vein (is_solid_wall_id() is true for ore, so it produced
+         * the seamless interior rock), and the result was a rock block with the
+         * nugget sprite in front of it, a wall with a picture on it, which is
+         * the look this change was meant to remove.
          *
-         * The flat game has ores sitting in the cave's own soil, so that is
-         * what goes underneath: dirt near the surface, rock deeper, which is
-         * the same rule the rest of the cave floor follows.
+         * The flat game has ores sitting in the cave's own soil, so that is what
+         * goes underneath: dirt near the surface, rock deeper, the same rule the
+         * rest of the cave floor follows.
          */
         case TILE_IRON_ORE:
         case TILE_GOLD_ORE:
         case TILE_GEM_ORE:
             /*
-             * A vein is a sprite standing on the ground, so the tile under it
-             * is the ground of the place it is in - and that ground is TILE_DIRT,
+             * A vein is a sprite standing on the ground, so the tile under it is
+             * the ground of the place it is in, and that ground is TILE_DIRT,
              * not rock. In Minicraft the cave floor is dirt tinted by
-             * level->dirtColor (222 underground, 322 on the surface); rock is
-             * the wall material. Returning TILE_ROCK here painted a pale stone
-             * square under every vein, which is exactly the mismatched patch
-             * this has to avoid. TILE_DIRT picks up the level's own dirt colour,
+             * level->dirtColor (222 underground, 322 on the surface) and rock is
+             * the wall material. Returning TILE_ROCK painted a pale stone square
+             * under every vein. TILE_DIRT picks up the level's own dirt colour,
              * so the patch disappears.
              */
             (void) level;
@@ -444,20 +425,18 @@ PUBLIC size_t tex3d_work_bytes(void) {
 
 
 /*
- * The uncached builder: exactly what this function used to be, called only on
- * a cache miss now.
+ * The uncached builder, called only on a cache miss.
  */
 PRIVATE const uint32_t* build_floor_texture(Level* level, int tx, int tz, TileId id) {
     if (!scrReady) return fallbackTex;
 
     /*
-     * This used to build an edge mask per tile - which neighbours connect,
-     * where the footprints and the sand fringes are - and hand it to the
-     * cache key, so that water and grass edges could be looked up in O(1).
-     * With the cache gone the key is gone, and the mask was left computed
-     * and thrown away on every call. It is not needed: each tile's own
-     * renderer walks its neighbours itself (see vis_shim_get_tile below for
-     * the one thing that must be adjusted about that).
+     * An edge mask (which neighbours connect, where the footprints and sand
+     * fringes are) used to be built per tile and handed to the cache key. With
+     * the key built from the neighbour predicates instead, the mask was left
+     * computed and thrown away on every call. It is not needed: each tile's own
+     * renderer walks its neighbours itself (see vis_shim_get_tile for the one
+     * thing that must be adjusted about that).
      */
     TileId fid = ground_under(level, id);
 
@@ -478,8 +457,8 @@ PRIVATE const uint32_t* build_floor_texture(Level* level, int tx, int tz, TileId
     } else if (fid == TILE_WATER || fid == TILE_LAVA) {
         /*
          * Liquids look at their neighbours to decide where the froth is, so
-         * they are the one family that must see the visual world: past the
-         * edge of the map everything is the same liquid, never a shore.
+         * they are the one family that must see the visual world: past the edge
+         * of the map everything is the same liquid, never a shore.
          */
         visLevel = *level;
         visLevel.get_tile = vis_shim_get_tile;
@@ -499,21 +478,20 @@ PRIVATE const uint32_t* build_floor_texture(Level* level, int tx, int tz, TileId
  * The floor texture, cached.
  *
  * The key has to capture everything build_floor_texture() reads, or two
- * different tiles would share a picture. It reads:
+ * different tiles share a picture. That is:
  *
- *   - the level (a depth and a tile array), because the same ground in a
- *     cave and on the surface is shaded differently
- *   - the ground id under the vegetation, because a tree stands on grass in
- *     a field and on sand on a beach
- *   - the neighbours, but only for liquids, which draw froth where they meet
- *     something that is not themselves
- *   - the animation tick, but only for liquids, whose surface moves
+ *   1. the level, because the same ground in a cave and on the surface is
+ *      shaded differently;
+ *   2. the ground id under the vegetation, because a tree stands on grass in a
+ *      field and on sand on a beach;
+ *   3. the four connects_to_* predicates of the neighbours, see below;
+ *   4. the tile's own data byte, because some renderers read it;
+ *   5. the animation tick and the tile coordinates, for liquids only.
  *
- * Everything else - grass, sand, dirt, farmland, stairs - draws itself from
- * its own tile id and its own data byte and nothing else, so the key can stop
- * at the id. Leaving the tile coordinates out of the key is what makes the
- * cache hit at all: a field of grass is one texture, however many tiles it
- * covers.
+ * Everything else (grass, sand, dirt, farmland, stairs) draws itself from its
+ * tile id and its data byte alone, so the key stops there. Leaving the
+ * coordinates out of the key is what makes the cache hit at all: a field of
+ * grass is one texture, however many tiles it covers.
  */
 PRIVATE uint32_t floor_texture_key(Level* level, int tx, int tz, TileId id) {
     TileId fid = ground_under(level, id);
@@ -522,20 +500,18 @@ PRIVATE uint32_t floor_texture_key(Level* level, int tx, int tz, TileId id) {
     h = tex3d_mix(h, (uint32_t) level->depth);
 
     /*
-     * Every tile in this game draws its own edges from its neighbours, not
-     * just the liquids. Grass runs a lighter fringe where it meets sand,
-     * sand draws footprints where it meets grass, farmland draws its border
-     * where it meets anything else, and the four-way transition sprite each
-     * of them uses is picked by four separate connects_to_* predicates. The
-     * first version of this key assumed only liquids cared and shipped a
-     * picture with the tile seams wrong - a lattice of stale edges across
-     * every field, which is exactly what a cache keyed too coarsely looks
-     * like.
+     * Every tile draws its own edges from its neighbours, not just the
+     * liquids. Grass runs a lighter fringe where it meets sand, sand draws
+     * footprints where it meets grass, farmland draws its border where it meets
+     * anything else, and the four-way transition sprite each of them uses is
+     * picked by four connects_to_* predicates. The first version of this key
+     * assumed only liquids cared and shipped a picture with the seams wrong, a
+     * lattice of stale edges across every field.
      *
-     * What the key actually needs is not "the four neighbour ids" but "the
-     * four predicates", because two different ids can both connect the same
-     * way. Four pointer-sized reads and four comparisons are still an order
-     * of magnitude cheaper than the 256-pixel rebuild this replaces.
+     * The key therefore holds the four predicates rather than the four
+     * neighbour ids, since two different ids can both connect the same way.
+     * Four pointer-sized reads and four comparisons are still an order of
+     * magnitude cheaper than the 256-pixel rebuild this replaces.
      */
     {
         STATIC const int ndx[4] = {0, 0, -1, 1};
@@ -544,16 +520,16 @@ PRIVATE uint32_t floor_texture_key(Level* level, int tx, int tz, TileId id) {
         int shift = 0;
 
         /*
-         * The neighbours have to be read through the same shim the builder
-         * will use, not through level->get_tile.
+         * The neighbours are read through the same shim the builder uses, not
+         * through level->get_tile.
          *
          * The builder renders liquids against vis_shim_get_tile, whose
-         * out-of-bounds answer is "open sea" - that is what lets the ocean
-         * past the map edge draw as calm water instead of a shoreline. The
-         * physical get_tile answers TILE_ROCK out there. Keying on the physical
-         * answer and building from the visual one meant two ocean tiles at
-         * the rim hashed alike while their builders disagreed, and the frame
-         * came out with a lattice of wrong texels along the horizon.
+         * out-of-bounds answer is open sea, which is what lets the ocean past
+         * the map edge draw as calm water. The physical get_tile answers
+         * TILE_ROCK out there. Keying on the physical answer and building from
+         * the visual one made two ocean tiles at the rim hash alike while their
+         * builders disagreed, and the frame came out with a lattice of wrong
+         * texels along the horizon.
          */
         for (int i = 0; i < 4; ++i) {
             const Tile* tn = tex3d_vis_tile_at(level, tx + ndx[i], tz + ndz[i]);
@@ -572,32 +548,29 @@ PRIVATE uint32_t floor_texture_key(Level* level, int tx, int tz, TileId id) {
     /*
      * The tile's own data byte, because some renderers read it.
      *
-     * Sand draws a footprint where the data byte says something walked
-     * there - sandtile_render() is the one that does. That byte changes
-     * without the tile id changing, so a key built from ids alone hands back
-     * the footprint texture for a square nobody has stepped on, or the clean
-     * one for a square that is covered in tracks. One byte, read once, is
-     * what it costs to be right.
+     * Sand draws a footprint where the byte says something walked there, and
+     * sandtile_render() is the one that does. The byte changes without the tile
+     * id changing, so a key built from ids alone hands back the footprint
+     * texture for a square nobody has stepped on, or the clean one for a square
+     * covered in tracks. One byte, read once.
      */
     h = tex3d_mix(h, (uint32_t) level->get_data(level, tx, tz));
 
     /*
      * Liquids: the animation is a function of the tile's own coordinates.
      *
-     * watertile_render() draws each 8x8 quadrant from its private RNG,
-     * seeded with
+     * watertile_render() draws each 8x8 quadrant from its private RNG, seeded
+     * with
      *
      *     (tick + (x/2 - y) * 4311) / 10 * 54687121
      *       + x * 3271612 + y * 3412987161
      *
      * so two ocean tiles one block apart carry different wave patterns even
-     * though nothing about their ids or neighbours differs. A key that stops
-     * at "water + tick" is therefore wrong, and it looked wrong in exactly
-     * the place with the most water: the open sea at the horizon, which came
-     * back as a field of swapped wave fragments.
-     *
-     * The coordinates go in the key, and the wave pattern comes back
-     * identical to the uncached renderer.
+     * though their ids and neighbours are the same. A key that stops at water
+     * and the tick is therefore wrong, and it looked wrong where there is the
+     * most water: the open sea at the horizon came back as a field of swapped
+     * wave fragments. With the coordinates in the key the pattern is identical
+     * to the uncached renderer.
      */
     if (fid == TILE_WATER || fid == TILE_LAVA) {
         h = tex3d_mix(h, (uint32_t) tile_tickCount);
@@ -613,14 +586,14 @@ PRIVATE uint32_t floor_texture_key(Level* level, int tx, int tz, TileId id) {
 /*
  * A looked-up texture, copied out of the cache by value.
  *
- * The copy is the whole point. Every caller of this module gets its own 1 KB
- * copy, which costs a memcpy per request and buys complete freedom from the
- * eviction problem: nothing a rasteriser holds can be changed under it, no
- * matter what the next request does to the tables.
+ * The copy is the point. Every caller gets its own 1 KB copy, which costs a
+ * memcpy per request and removes the eviction problem entirely: nothing a
+ * rasteriser holds can be changed under it, whatever the next request does to
+ * the tables.
  *
- * A memcpy of 1 KB is roughly 60 cycles, against the 256-pixel virtual
- * Tile.render() it replaces at a few hundred. It is still a large win, and
- * unlike the pointer dance it is correct without an argument.
+ * A 1 KB memcpy is roughly 60 cycles, against a few hundred for the 256-pixel
+ * virtual Tile.render() it replaces. Still a large win, and correct without an
+ * argument.
  */
 PRIVATE inline void tex3d_copy_out(uint32_t* dst, const uint32_t* src) {
     memcpy(dst, src, TEX3D_TEX_PIXELS * sizeof(uint32_t));
@@ -817,29 +790,28 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
         /*
          * Ores, as a billboard.
          *
-         * This is the same 16x16 that used to be painted onto the front of
-         * the ore's wall: Minicraft's ore sprite - the four 8x8 quadrants at
-         * (17,18) x (1,2) in the sheet, whose shade 0 is transparent - drawn
-         * in the item's own colour over rock. Only now it is a free-standing
-         * sprite instead of a face, so it is built as its own texture with
-         * rock underneath rather than stamped over a wall.
+         * This is the same 16x16 that used to be painted onto the front of the
+         * ore's wall: Minicraft's ore sprite, the four 8x8 quadrants at
+         * (17,18) x (1,2) in the sheet whose shade 0 is transparent, drawn in
+         * the item's own colour over rock. Only now it is a free-standing
+         * sprite instead of a face, so it is built as its own texture with rock
+         * underneath rather than stamped over a wall.
          *
-         * The rock under it comes from the same tile renderer the walls use,
-         * so a vein looks like it is embedded in the stone it grew in.
+         * The rock under it comes from the same tile renderer the walls use, so
+         * a vein looks embedded in the stone it grew in.
          */
         case TILE_IRON_ORE:
         case TILE_GOLD_ORE:
         case TILE_GEM_ORE: {
             /*
-             * The same four 8x8 quadrants Minicraft's OreTile.render() draws,
-             * but the flat game paints shade 0 as the dirt behind them and a
-             * billboard cannot: whatever is behind the sprite has to show
-             * through, or the vein becomes an opaque card hanging in the air.
+             * The same four 8x8 quadrants OreTile.render() draws, but the flat
+             * game paints shade 0 as the dirt behind them and a billboard
+             * cannot: whatever is behind the sprite has to show through, or the
+             * vein becomes an opaque card hanging in the air.
              *
-             * So shade 0 is left transparent, exactly as TILE_CLOUD_CACTUS does.
-             * What is left is the metal: the nuggets, in the item's own
-             * colour, floating in the world. Everything that used to be dirt
-             * around them is now the world behind them.
+             * So shade 0 stays transparent, as TILE_CLOUD_CACTUS does. What is
+             * left is the metal, the nuggets in the item's own colour, and the
+             * world behind them replaces the dirt.
              */
             Tile* ore = tile_tiles[id];
             int col = (ore->add.ore.toDrop->color & (int) 0xffffff00) | 255;
@@ -864,16 +836,16 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
              * Both flowers stand on the bottom half of the card.
              *
              * The flat game lays its two flowers out on a diagonal, one in the
-             * top half of the tile and one in the bottom half, because there
-             * "up" in the picture is just farther along the ground. This card
-             * is upright: its top half is air. Drawn the 2D way, the upper
-             * flower hung half a card above the grass with no stem under it.
-             * So both go on the lower row, side by side, and the crossing of
-             * the two cards in view3d.c is what gives the clump its depth.
+             * top half of the tile and one in the bottom, because "up" in the
+             * picture is just farther along the ground. This card is upright,
+             * so its top half is air: drawn the 2D way, the upper flower hung
+             * half a card above the grass with no stem under it. Both go on the
+             * lower row, side by side, and the crossed cards in view3d.c give
+             * the clump its depth.
              *
-             * The mask (the same bit that picks the diagonal in 2D) still
-             * varies the tile: it mirrors the pair, so neighbouring flower
-             * tiles do not repeat each other exactly.
+             * The mask (the same bit that picks the diagonal in 2D) still varies
+             * the tile by mirroring the pair, so neighbouring flower tiles do
+             * not repeat each other exactly.
              */
             int col = color_get4(10, -1, 555, 440);
             int mirror = mask == 0 ? 0 : 1;
@@ -916,15 +888,15 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
  * The lattice rows a value-noise sample straddles, memoised per row.
  *
  * cloud_noise() is called twice per sky pixel, and the sky is a third of an
- * open frame. Both calls read the same two lattice rows (the elevation, and
- * therefore the row, is constant across a scanline; only the heading walks).
- * Four hashes per call, six multiply-heavy smoothsteps - measured, sky alone
- * was 28% of the frame.
+ * open frame. Both calls read the same two lattice rows: the elevation, and
+ * with it the row, is constant across a scanline, only the heading walks.
+ * That was four hashes per call and six smoothsteps, and the sky alone
+ * measured 28% of the frame.
  *
- * A direct-mapped cache over (ix, iy) kills roughly three quarters of the
- * hashing. The interpolation is untouched, so the picture stays
- * bit-identical; the first version of this cached one row and recomputed on
- * every column, which is why it measured almost no gain.
+ * A direct-mapped cache over (ix, iy) removes about three quarters of the
+ * hashing. The interpolation is untouched, so the picture stays bit-identical.
+ * The first version cached one row and recomputed it on every column, which is
+ * why it measured almost no gain.
  */
 #define CLOUD_CACHE_SLOTS 512
 

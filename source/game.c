@@ -3,8 +3,8 @@
  *          (Java: com.mojang.ld22.Game).
  *
  * Owns the fixed 60 Hz tick loop, the SDL window and palette setup, the
- * incremental (dirty-rect) screen blitter, the HUD rendering and the level
- * stack; main() wires everything together and runs until quit.
+ * incremental (dirty-rect) blitter, the HUD and the level stack. main() wires
+ * everything together and runs until quit.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -301,13 +301,12 @@ PUBLIC void game_reset(void) {
 
     /*
      * `free` doubles as the liveness flag, so this test is not defensive
-     * coding: the levels only exist once game_reset() has run with `game_isInGame`
-     * set, and this function is also called once from game_init() while
-     * `game_isInGame` is still false. On that first call the array is all zeroes,
-     * there is nothing to free, and calling through a null `free` would
-     * crash. The invariant that keeps the test honest is the memset() below:
-     * every level that gets built is built after it, so `free` is null again
-     * exactly when the level is gone.
+     * coding: the levels only exist once game_reset() has run with
+     * game_isInGame set, and this function is also called from game_init()
+     * while it is still false. On that first call the array is all zeroes,
+     * there is nothing to free, and calling through a null `free` would crash.
+     * The memset() below keeps the test honest: every level is built after it,
+     * so `free` is null exactly when the level is gone.
      */
     for (int i = 0; i < 5; ++i) {
         if (game_levels[i].free) {
@@ -436,8 +435,8 @@ PRIVATE void game_tick(void) {
              * The first-person mode aims with a free yaw, and the flat
              * game's twelve-pixel probe cannot name every tile the crosshair
              * can be on. The mode takes those swings itself, here, before the
-             * level ticks - the player's own swing runs inside that tick, and
-             * this is what stops both from happening.
+             * level ticks, because the player's own swing runs inside that
+             * tick and this is what stops both from happening.
              */
             render3d_aimed_swing();
 
@@ -602,11 +601,11 @@ PRIVATE void game_render(void) {
 
     if (render3d_frame(&game_screen) && game_isInGame) {
         /*
-         * The first-person view has its own 24-bit buffer. Clearing the
-         * palette screen to 255 - the sheet's "transparent" index - tells
-         * the blitter that those pixels come from render3d_rgb_at(),
-         * while the HUD and the menus drawn below stay ordinary palette
-         * pixels on top. The 2D world pass is skipped entirely.
+         * The first-person view has its own 24-bit buffer. Clearing the palette
+         * screen to 255, the sheet's transparent index, tells the blitter that
+         * those pixels come from render3d_rgb_at(), while the HUD and the menus
+         * drawn below stay ordinary palette pixels on top. The 2D world pass is
+         * skipped entirely.
          */
         game_screen.clear(&game_screen, 255);
         game_3dFrame = true;
@@ -773,8 +772,8 @@ PUBLIC int main(int argc, char** argv) {
     {
         /*
          * Fills one map cell in the SECOND window, not in the game's own
-         * surface: the map goes to genSurface and this is the only thing
-         * that draws into it.
+         * surface: the map goes to genSurface and this is the only thing that
+         * draws into it.
          */
         SDL_Surface* genSurface = null;
 
@@ -801,11 +800,11 @@ PUBLIC int main(int argc, char** argv) {
         /*
          * The map is drawn on the surface of this second window, so that
          * surface has to be realised before the first rectangle is filled.
-         * Getting it and dropping the result (which is what this used to do
-         * with a `genSurface` variable that was never read) left the window
-         * empty: the loop below painted the map over the game's own window
-         * and then SDL_UpdateWindowSurface() presented a surface that had
-         * never been written to.
+         * Fetching it and dropping the result, as this used to do with a
+         * genSurface that was never read, left the window empty: the loop
+         * painted the map over the game's own window, and
+         * SDL_UpdateWindowSurface() then presented a surface nobody had
+         * written to.
          */
         genSurface = SDL_GetWindowSurface(genWindow);
         if (!genSurface) {
@@ -853,11 +852,11 @@ PUBLIC int main(int argc, char** argv) {
     #endif
 
     /*
-     * One entry per screen pixel. The dimensions are checked and the
-     * product is validated before it is used as an allocation size:
-     * `int * int` is not provably positive, and casting a negative product
-     * to size_t trips the -Walloc-size-larger-than= that GCC enables by
-     * default. See level_create() for the longer version of this note.
+     * One entry per screen pixel. The dimensions are checked and the product
+     * is validated before it is used as an allocation size: `int * int` is not
+     * provably positive, and casting a negative product to size_t trips
+     * -Walloc-size-larger-than, which GCC enables by default. level_create()
+     * has the longer version of this note.
      */
     if (game_screen.w <= 0 || game_screen.h <= 0) {
         LOG_ERROR("invalid screen size %dx%d", game_screen.w, game_screen.h);
@@ -889,11 +888,12 @@ PUBLIC int main(int argc, char** argv) {
     }
 
     /*
-     * -1 is outside the 0..255 palette range. 0 is a real colour (near
-     * black), so seeding prevBuf with 0 made every black pixel of the first
-     * frame look "already drawn" and left SDL's uninitialized surface pixels
-     * untouched (heap garbage, boot console text, or pure #000000 instead of
-     * game_sdlColors[0]), which showed up as ghosting on KMSDRM / framebuffer.
+     * -1 is outside the 0..255 palette range. 0 is a real colour (near black),
+     * so seeding prevBuf with it made every black pixel of the first frame look
+     * already drawn and left SDL's uninitialised surface pixels untouched (heap
+     * garbage, boot console text, or pure #000000 instead of
+     * game_sdlColors[0]), which showed up as ghosting on KMSDRM and
+     * framebuffer.
      */
     for (int i = 0; i < prev_buf_count; ++i) {
         prevBuf[i] = -1;
@@ -921,9 +921,9 @@ PUBLIC int main(int argc, char** argv) {
         while (SDL_PollEvent(&event)) {
             /*
              * Focus and surface-lifetime events first, because the three
-             * libraries report them in three unrelated ways - SDL1 with an
+             * libraries report them in three unrelated ways: SDL1 with an
              * SDL_ACTIVEEVENT / SDL_VIDEOEXPOSE, SDL2 with a window event plus
-             * a sub-type, SDL3 with individual events - and only SDL3's fit a
+             * a sub-type, SDL3 with individual events. Only SDL3's fit a
              * switch on event.type. sdl_compat.h folds them into these tests.
              */
             if (GAME_IS_FOCUS_LOST(&event)) {

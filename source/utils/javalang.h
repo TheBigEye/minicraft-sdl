@@ -1,50 +1,49 @@
 /*
  * javalang.h - A vocabulary layer that lets this C port read like Java.
  *
- * Minicraft's Java source uses `public`, `private`, `static`, `final`,
- * `boolean`, `true`, `false`, `null`, `this` and `new`. C has no equivalent
- * for most of them, so this header supplies what can be supplied and states
- * plainly what cannot.
+ * Minicraft's Java source uses `public`, `private`, `static`, `final`, `boolean`,
+ * `true`, `false`, `null`, `this` and `new`. C has no equivalent for most of them,
+ * so this header supplies what can be supplied and says what cannot.
  *
  * ACCESS MODIFIERS
  *
- *   PUBLIC    Expands to nothing. Marks a declaration that belongs to the
- *             class API, i.e. one that appears in the header.
+ *   PUBLIC    Expands to nothing. Marks a declaration that belongs to the class
+ *             API, that is, one that appears in the header.
  *
- *   PRIVATE   Compiles to `static`. Use it at FILE SCOPE, in front of the
- *             helpers a class keeps to itself. Never use it inside a struct:
- *             `static` is illegal there, so the compiler catches the slip.
+ *   PRIVATE   Compiles to `static`. Use it at FILE SCOPE, in front of the helpers
+ *             a class keeps to itself. Never inside a struct: `static` is illegal
+ *             there, so the compiler catches the slip.
  *
- *   STATIC    Compiles to `static`. Use it at file scope for the members
- *             Java would call static, meaning shared by every instance
- *             rather than per object.
+ *   STATIC    Compiles to `static` as well. At file scope it marks the members
+ *             Java would call static, shared by every instance rather than per
+ *             object.
  *
  *   FINAL     Compiles to `const`.
  *
- *   OVERRIDE  Expands to nothing. Java's @Override: put it in front of a
- *             function that replaces a method of the base class, i.e. one
- *             the constructor installs over an inherited slot. The base's
- *             own implementation does not carry it.
+ *   OVERRIDE  Expands to nothing. Java's @Override: put it in front of a function
+ *             that replaces a method of the base class, that is, one the
+ *             constructor installs over an inherited slot. The base's own
+ *             implementation does not carry it.
  *
  * METHODS AND LOOPS
  *
- *   method(f)         The type of a method slot: a pointer to a function with
- *                     the signature `f` was declared with. A class declares
- *                     each method ONCE, as the prototype of its base
- *                     implementation, and the struct slot takes its type from
- *                     that prototype, so there is no `typedef` per method.
+ *   method(f)         The type of a method slot: a pointer to a function with the
+ *                     signature `f` was declared with. A class declares each
+ *                     method ONCE, as the prototype of its base implementation,
+ *                     and the struct slot takes its type from that prototype, so
+ *                     there is no typedef per method.
  *
  *   override(o, m, f) @Override in a constructor: installs `f` in slot `m` of
  *                     object `o`, converting it to the slot's own type.
  *
  *   override_all(o, class, m1, m2, ...)
- *                     One `override()` per name, each implementation being
+ *                     One override() per name, each implementation being
  *                     `class_m`: the naming rule below already says what the
  *                     function is called, so it is not written twice.
  *
  *   implement(o, m, f), implement_all(o, class, m1, m2, ...)
- *                     The same two, for the class that declares the methods
- *                     (its constructor installs the base implementations).
+ *                     The same two, for the class that declares the methods (its
+ *                     constructor installs the base implementations).
  *
  *   for_each(T, e, list)   Java's `for (T e : list)`, for an ArrayList.
  *
@@ -54,30 +53,30 @@
  *   Enum constants PREFIX_NAME, the prefix being the enum's own name:
  *                  TILE_GRASS, ENTITY_PLAYER, ITEM_TOOL, TOOL_AXE.
  *   Methods        lowercase class name, an underscore, the Java name in
- *                  snake_case: player_find_start_pos(). The receiver is
- *                  always called `this`.
- *   Static fields  class_camelCase for variables (game_gameTime) and
- *                  CLASS_NAME for constants (TOOLITEM_MAX_LEVEL).
+ *                  snake_case: player_find_start_pos(). The receiver is always
+ *                  called `this`.
+ *   Static fields  class_camelCase for variables (game_gameTime) and CLASS_NAME
+ *                  for constants (TOOLITEM_MAX_LEVEL).
  *   Members        camelCase, the Java name unchanged.
- *   Files          the class name in snake_case: power_glove_item.c.
- *                  Guards are the path in capitals: ENTITY_MOB_H_.
+ *   Files          the class name in snake_case: power_glove_item.c. Guards are
+ *                  the path in capitals: ENTITY_MOB_H_.
  *
- * There is deliberately no marker for struct members. C has no member level
- * access control, so a macro there could only ever be a comment pretending
- * to be a keyword. Every class that must be embedded by value (the whole
- * inheritance chain, plus ArrayList and Random) keeps a fully visible
- * struct; the classes that nothing embeds are genuinely opaque instead.
+ * Struct members have no marker. C has no member level access control, so a macro
+ * there could only ever be a comment pretending to be a keyword. Every class that
+ * must be embedded by value (the whole inheritance chain, plus ArrayList and
+ * Random) keeps a fully visible struct; classes nothing embeds are genuinely
+ * opaque.
  *
  * WHAT IS MISSING, AND WHY
  *
- *   extends   C cannot express it usefully. It could only expand to a
- *             member name, and two levels of inheritance would then read
- *             `this->super.super.x`, which is further from Java than
- *             naming the base after its class: `this->mob.entity.x`.
- *             Inheritance is still the first-member rule, just written out.
+ *   extends   C cannot express it usefully. It could only expand to a member name,
+ *             and two levels of inheritance would read `this->super.super.x`,
+ *             further from Java than naming the base after its class:
+ *             `this->mob.entity.x`. Inheritance is still the first-member rule,
+ *             written out.
  *
- *   this      Not a macro: it is the name every method gives its receiver,
- *             which C accepts as an ordinary identifier.
+ *   this      Not a macro: it is the name every method gives its receiver, which C
+ *             accepts as an ordinary identifier.
  */
 
 #ifndef UTILS_JAVALANG_H_
@@ -226,15 +225,15 @@ STATIC inline int math_clamp(int v, int lo, int hi)  { v = v < lo ? lo : v; retu
  *                   Two details make it work, and both are easy to get
  *                   wrong:
  *
- *                   - the branches hold the *function name*, never a call.
- *                     GCC type-checks every branch, selected or not, so a
- *                     branch written as `game_set_menu_id((m))` is checked
- *                     even when `m` is a pointer, and the build fails. The
- *                     call goes on the outside, applied to whichever
- *                     function the type picks.
- *                   - enumeration *constants* are of type int in C, not of
- *                     the enum type, so `MENU_TITLE` needs an `int:` branch
- *                     next to the `MenuId:` one for variables.
+ *                   1. The branches hold the *function name*, never a call.
+ *                      GCC type-checks every branch, selected or not, so a
+ *                      branch written as `game_set_menu_id((m))` is checked
+ *                      even when `m` is a pointer, and the build fails. The
+ *                      call goes on the outside, applied to whichever
+ *                      function the type picks.
+ *                   2. Enumeration *constants* are of type int in C, not of
+ *                      the enum type, so `MENU_TITLE` needs an `int:` branch
+ *                      next to the `MenuId:` one for variables.
  *
  *                   The overloads may then take different parameter types,
  *                   which is the whole point.

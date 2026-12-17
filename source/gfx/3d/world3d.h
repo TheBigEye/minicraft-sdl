@@ -1,14 +1,15 @@
 /*
  * world3d.h - Volumetric 3D terrain profiles for the F7 view.
  *
- * Pure geometry / colour queries (no framebuffer access):
- *   - Full-block stepped voxel mountain terraces on surface rock massifs,
- *     strictly inside solid tiles so vanilla collision stays untouched,
- *     with a low rock podium around the surface up-stairs to the sky.
- *   - Continuous pillowy cloud-island domes and drooping edge billows for
- *     TILE_CLOUD tiles on the sky level.
- *   - Irregular vaulted cave ceilings sewn flush to y = 1 wall tops.
- *   - Distant aerial colours linking sky <-> surface along real world X/Z.
+ * Pure geometry and colour queries, with no framebuffer access:
+ *
+ *   1. Full-block stepped voxel terraces on surface rock massifs, strictly
+ *      inside solid tiles so vanilla collision is untouched, with a low rock
+ *      podium around the surface up-stairs to the sky.
+ *   2. Continuous pillowy domes and drooping edge billows for TILE_CLOUD tiles
+ *      on the sky level.
+ *   3. Irregular vaulted cave ceilings sewn flush to the wall tops.
+ *   4. Distant aerial colours linking sky and surface along real world X/Z.
  */
 #ifndef GFX_3D_WORLD3D_H_
 #define GFX_3D_WORLD3D_H_ 1
@@ -34,29 +35,28 @@
 #define WORLD3D_CLOUD_KEEL_Y (-0.56f)
 
 /*
- * Height of the solid rock columns that form cave walls, i.e. the plane the
- * ceiling is sewn onto. It was 1.0 (one block); 1.5 is one and a half, which
- * raises every cave roof by half a block and keeps the 0.68 eye height well
- * clear of it. World units are blocks, so this is a plain scalar.
+ * Height of the solid rock columns that form cave walls, and so of the plane the
+ * ceiling is sewn onto. It was 1.0; 1.5 raises every cave roof by half a block
+ * and keeps the 0.68 eye height well clear of it. World units are blocks, so this
+ * is a plain scalar.
  *
- * Raising this alone is not enough: world3d_mountain_height() must report the
- * same value for cave rock or the walls stop at the old plane and the ceiling
- * floats above a gap. Both read this constant.
+ * Raising it alone is not enough: world3d_mountain_height() must report the same
+ * value for cave rock, or the walls stop at the old plane and the ceiling floats
+ * above a gap. Both read this constant.
  */
 #define WORLD3D_CAVE_WALL_H 1.5
 
 /*
- * Caves are not uniformly tall: regions where the rock sits lower make the
- * space feel like a real cave rather than a corridor of fixed height. A
- * low-frequency noise field dips the local wall/roof plane by up to this much
- * over stretches of roughly ten blocks, so you walk from an open chamber into
- * a low tunnel and out again.
+ * Caves are not uniformly tall: regions where the rock sits lower make the space
+ * feel like a real cave rather than a corridor of fixed height. A low-frequency
+ * noise field dips the local wall and roof plane by up to this much over stretches
+ * of roughly ten blocks, so the walk goes from an open chamber into a low tunnel
+ * and out again.
  *
- * A quarter of a block. The literal reading ("1.5 game pixels") was tried
- * first and measured at 0.7% of the frame: technically present, visually
- * invisible. A quarter block is the smallest amount that reads as a change of
- * place while walking, and it keeps the roof (min 1.25 - relief) comfortably
- * above the 0.68 eye height.
+ * A quarter of a block. The literal reading ("1.5 game pixels") was tried first
+ * and measured at 0.7% of the frame: present, but invisible. A quarter block is
+ * the smallest amount that reads as a change of place while walking, and it keeps
+ * the roof (min 1.25 - relief) comfortably above the 0.68 eye height.
  */
 #define WORLD3D_CAVE_LOW_DIP 0.25
 
@@ -66,12 +66,12 @@
 #define WORLD3D_CAVE_CEIL_MAX (WORLD3D_CAVE_WALL_H + 0.22)
 
 /*
- * Virtual altitude gap for the distant linked sky <-> surface views.
+ * Virtual altitude gap for the distant linked sky and surface views.
  *
- * This is how far below the sky island the surface plane sits. It is a
- * deliberate cheat - the two levels are the same size, so the real distance
- * would be zero - and it sets how much of the overworld you can see when
- * you look down off the edge of a cloud island.
+ * This is how far below the sky island the surface plane sits. It is a deliberate
+ * cheat, since the two levels are the same size and the real distance would be
+ * zero, and it sets how much of the overworld is visible when looking down off the
+ * edge of a cloud island.
  */
 #define WORLD3D_LINK_ALTITUDE 9.0
 
@@ -79,12 +79,13 @@
 PUBLIC void world3d_forget_level(void);
 
 /*
- * Height of a solid rock/ore tile's top platform:
- *   - non-solid tile: 0.0f
- *   - underground (depth < 0): always 1.0f (flush with the cave ceiling)
- *   - out of bounds: 2.0f (map border stays sealed)
- *   - surface near sky up-stairs: low 0.42f podium (1.0f outer transition)
- *   - other surface / sky rock: full-block terraces 1.0 .. 5.0 from thickness
+ * Height of a solid rock or ore tile's top platform:
+ *
+ *   non-solid tile              0.0f
+ *   underground (depth < 0)     always 1.0f, flush with the cave ceiling
+ *   out of bounds               2.0f, so the map border stays sealed
+ *   surface near sky up-stairs  a low 0.42f podium, 1.0f in the outer transition
+ *   other surface and sky rock  full-block terraces 1.0 .. 5.0, from thickness
  */
 PUBLIC float world3d_mountain_height(const Level* level, int tx, int tz);
 

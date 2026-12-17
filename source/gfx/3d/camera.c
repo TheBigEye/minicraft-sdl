@@ -1,14 +1,13 @@
 /*
  * camera.c - The Camera class (see camera.h for the field-by-field story).
  *
- * Every method here is three arithmetic operations long, which is deliberate:
- * they are called from inside the rasterisers tens of thousands of times a
- * frame. Java's JIT would inline them. C has no JIT, so the trade is made
- * explicitly instead - each one is a plain function in its own translation
- * unit's header, so the optimiser inlines it at -O2 and a debug build can
- * still step into it. That is why there are no function pointers left: an
- * indirect call cannot be inlined, so the old layout was paying dispatch on
- * every one of these and getting nothing for it.
+ * Every method here is three arithmetic operations long, which is deliberate: the
+ * rasterisers call them tens of thousands of times a frame. Java's JIT would inline
+ * them; C has no JIT, so the trade is made explicitly instead. Each one is a plain
+ * function defined in the header, so -O2 inlines it while a debug build can still
+ * step into it. That is also why no function pointers are left: an indirect call
+ * cannot be inlined, so the old layout paid dispatch on every one of these and got
+ * nothing for it.
  */
 #include "camera.h"
 
@@ -58,8 +57,8 @@ PUBLIC void camera_set_viewport(Camera* this, double xCenter, double yCenter, do
 /*
  * Turns by delta. This is `this.yaw += delta` with the cache kept honest,
  * which is the reason it is not left to the caller: writing yaw directly
- * would leave sin/cos describing the heading from before the turn. The
- * setters above exist for the same reason - they are the only doors.
+ * would leave sin/cos describing the heading from before the turn. The setters
+ * above exist for the same reason: they are the only doors.
  */
 PUBLIC void camera_turn(Camera* this, double delta) {
     camera_set_yaw(this, this->yaw + delta);

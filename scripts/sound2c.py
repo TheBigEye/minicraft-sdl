@@ -3,10 +3,10 @@
 sound2c.py - Pack WAV sound effects into a C source file (embedded in binary).
 
 Reads standard PCM WAV files with the stdlib `wave` module (no dependencies),
-normalizes them all to mono / 16-bit / 44100 Hz (downmix + linear resample
-done HERE, at build time, so the in-game mixer stays tiny and fast - ideal
-for embedded targets), and emits a table indexed by the SoundId enum from
-source/sound/sound.h.
+normalises them all to mono, 16-bit, 44100 Hz, and emits a table indexed by the
+SoundId enum from source/sound/sound.h. The downmix and the linear resample happen
+here, at build time, which keeps the in-game mixer tiny and fast on embedded
+targets.
 
 Usage:
     python3 scripts/sound2c.py OUTPUT.c INPUT1.wav [INPUT2.wav ...]
@@ -14,14 +14,14 @@ Usage:
 Example:
     python3 scripts/sound2c.py source/extern/sound_data.c assets/*.wav
 
-File name (without extension) → SoundId mapping:
-    playerhurt.wav  → SOUND_PLAYERHURT     (Sound.playerHurt)
-    death.wav       → SOUND_PLAYERDEATH    (Sound.playerDeath)
-    monsterhurt.wav → SOUND_MONSTERHURT    (Sound.monsterHurt)
-    test.wav        → SOUND_TEST           (Sound.test)
-    pickup.wav      → SOUND_PICKUP         (Sound.pickup)
-    bossdeath.wav   → SOUND_BOSSDEATH      (Sound.bossdeath)
-    craft.wav       → SOUND_CRAFT          (Sound.craft)
+File name (without extension) to SoundId mapping:
+    playerhurt.wav   SOUND_PLAYERHURT     (Sound.playerHurt)
+    death.wav        SOUND_PLAYERDEATH    (Sound.playerDeath)
+    monsterhurt.wav  SOUND_MONSTERHURT    (Sound.monsterHurt)
+    test.wav         SOUND_TEST           (Sound.test)
+    pickup.wav       SOUND_PICKUP         (Sound.pickup)
+    bossdeath.wav    SOUND_BOSSDEATH      (Sound.bossdeath)
+    craft.wav        SOUND_CRAFT          (Sound.craft)
 Unknown file names are ignored (with a warning).
 """
 
