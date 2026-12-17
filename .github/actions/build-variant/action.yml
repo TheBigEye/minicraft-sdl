@@ -43,6 +43,14 @@ inputs:
     description: Pacman packages for the MSYS2 row (space separated).
     required: false
     default: ""
+  sdl_package:
+    description: >-
+      Optional MSYS2 package that provides SDL3 for this row (for example
+      mingw-w64-i686-sdl3). Installed best-effort, before anything is built:
+      when the repository no longer carries it, the row falls back to building
+      SDL from sdl_source_ref instead of failing the job.
+    required: false
+    default: ""
   apt:
     description: Extra apt packages for Linux / bare rows (e.g. cross compiler or ISO tools).
     required: false
@@ -128,11 +136,89 @@ runs:
         # install. git and curl are listed here, not in the row's package
         # list, because the SDL-from-source steps need them and the minimal
         # MSYS2 base image ships neither.
+        # Only the three tools every row needs. The row's own packages are
+        # installed by the next step, which can retry, explain itself and
+        # treat a missing SDL3 package as "build it from source" instead of
+        # as a dead job. Listing them here means a single renamed package in
+        # the MSYS2 repository fails the whole job with a bare exit code and
+        # no clue in the log - which is how win-x86 kept dying.
         install: >-
           make
           git
           curl
-          ${{ inputs.packages }}
+
+    # The row's packages, installed by us so the log says which one failed.
+    #
+    # `pacman -S --needed` against the environment setup-msys2 just unpacked
+    # is enough on a healthy day. When it is not - a mirror hiccup, a package
+    # renamed between runs, the 32-bit repository being trimmed - the loop
+    # below refreshes the database and tries again before giving up, and the
+    # final report names every package that is still missing.
+    - name: Install packages (MSYS2)
+      if: inputs.kind == 'msys2' && inputs.packages != ''
+      shell: msys2 {0}
+      env:
+        MSYS2_PACKAGES: ${{ inputs.packages }}
+      run: |
+        set -uo pipefail
+        read -r -a pkgs <<< "${MSYS2_PACKAGES}"
+        echo "requested packages: ${pkgs[*]}"
+
+        for attempt in 1 2 3; do
+          echo "--- pacman -S (attempt ${attempt}/3) ---"
+          if pacman -S --needed --noconfirm --disable-download-timeout "${pkgs[@]}"; then
+            break
+          fi
+          rc=$?
+          echo "::warning::pacman failed on attempt ${attempt}/3 (exit ${rc})"
+          if [ "${attempt}" -lt 3 ]; then
+            # A stale package database makes pacman ask for files the mirror
+            # has already rotated out. -Syy re-reads it.
+            pacman -Syy --noconfirm || true
+            sleep $((attempt * 5))
+          fi
+        done
+
+        missing=()
+        for p in "${pkgs[@]}"; do
+          pacman -Q "${p}" >/dev/null 2>&1 || missing+=("${p}")
+        done
+        if [ "${#missing[@]}" -gt 0 ]; then
+          echo "::error::MSYS2 does not provide: ${missing[*]}"
+          echo "These names are no longer installable. Either they were renamed"
+          echo "(update the matrix row) or the repository dropped them."
+          exit 1
+        fi
+        echo "all ${#pkgs[@]} packages present"
+
+    # SDL3 from the MSYS2 repositories, when the subsystem has a package for
+    # it. This is the normal path for every Windows row.
+    #
+    # The 32-bit subsystem lost mingw-w64-i686-sdl3 for a while, and win-x86
+    # compiled SDL from source in five minutes to work around it. The package
+    # exists again, so the row uses it and keeps the source build only as a
+    # fallback: if the install fails, `installed` stays false, the warning is
+    # printed and the steps below compile SDL instead of the job going red.
+    - name: Install SDL3 package (MSYS2)
+      id: sdl3-pkg
+      if: inputs.kind == 'msys2' && inputs.sdl_package != ''
+      shell: msys2 {0}
+      env:
+        SDL_PACKAGE: ${{ inputs.sdl_package }}
+      run: |
+        set -uo pipefail
+        echo "installed=false" >> "$GITHUB_OUTPUT"
+        if pacman -S --needed --noconfirm --disable-download-timeout "$SDL_PACKAGE"; then
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+          echo "SDL3 package ${SDL_PACKAGE} installed"
+        else
+          echo "::warning::${SDL_PACKAGE} is not installable - falling back to building SDL from ${{ inputs.sdl_source_ref }}"
+        fi
+        if pkg-config --exists sdl3; then
+          echo "pkg-config sees sdl3 $(pkg-config --modversion sdl3)"
+        else
+          echo "pkg-config does not see sdl3 yet"
+        fi
 
     # ======================================================================
     # SDL3 static cache lookup - Linux (checked before apt-get so a cache
@@ -455,14 +541,14 @@ runs:
     # it. SDL_STATIC=ON is mandatory because Windows links with -static.
     - name: Restore SDL build cache (MSYS2)
       id: sdl-cache
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != ''
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl3-pkg.outputs.installed != 'true'
       uses: actions/cache/restore@v4
       with:
         path: sdl
         key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}
 
     - name: Build SDL from source (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl3-pkg.outputs.installed != 'true' && steps.sdl-cache.outputs.cache-hit != 'true'
       shell: msys2 {0}
       run: |
         set -euo pipefail
@@ -524,7 +610,7 @@ runs:
         cmake --build sdl/build --parallel "$(nproc)"
 
     - name: Install SDL into the prefix (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != ''
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl3-pkg.outputs.installed != 'true'
       shell: msys2 {0}
       run: |
         set -euo pipefail
@@ -532,7 +618,7 @@ runs:
         cmake --install sdl/build
 
     - name: Save SDL build cache (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
+      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl3-pkg.outputs.installed != 'true' && steps.sdl-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:
         path: sdl
@@ -990,14 +1076,59 @@ runs:
       shell: bash
       run: bash config/riscos/build.sh
 
-    - name: Build (FreeDOS DJGPP)
+    #
+    # FreeDOS is the one row whose toolchain comes from third-party hosts at
+    # build time: the DJGPP cross compiler, the SDL commit with the native DOS
+    # backend, and CWSDPMI. The canonical home of the last one,
+    # www.delorie.com, stopped resolving, and that alone failed the job.
+    #
+    # So the fetches are a phase of their own, in front of the build:
+    #
+    #   1. restore .dl-cache/freedos from the Actions cache;
+    #   2. run build.sh --download-only, which verifies every pinned SHA-256
+    #      and walks its mirror list only for what the cache could not supply;
+    #   3. save the cache, before the build starts, so the next run needs no
+    #      host at all;
+    #   4. build.
+    #
+    # A dead host now fails the job in seconds, with the list of URLs it
+    # tried, instead of after a five-minute CMake run.
+    - name: Restore FreeDOS toolchain cache
+      id: freedos-dl
+      if: inputs.kind == 'freedos'
+      uses: actions/cache/restore@v4
+      with:
+        path: .dl-cache/freedos
+        key: freedos-downloads-v1
+
+    - name: Install DOS build dependencies
       if: inputs.kind == 'freedos'
       shell: bash
       run: |
         set -euo pipefail
-        sudo apt-get update
-        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y libfl2
-        bash config/freedos/build.sh
+        sudo apt-get -o Acquire::Retries=3 update
+        sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y libfl2
+
+    - name: Fetch FreeDOS toolchain (cache, then mirrors)
+      if: inputs.kind == 'freedos'
+      shell: bash
+      env:
+        MINICRAFT_DL_CACHE: ${{ github.workspace }}/.dl-cache/freedos
+      run: bash config/freedos/build.sh --download-only
+
+    - name: Save FreeDOS toolchain cache
+      if: inputs.kind == 'freedos' && steps.freedos-dl.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: .dl-cache/freedos
+        key: freedos-downloads-v1
+
+    - name: Build (FreeDOS DJGPP)
+      if: inputs.kind == 'freedos'
+      shell: bash
+      env:
+        MINICRAFT_DL_CACHE: ${{ github.workspace }}/.dl-cache/freedos
+      run: bash config/freedos/build.sh
 
     - name: Verify alternative system binary
       if: inputs.kind == 'haiku-native' || inputs.kind == 'haiku-cross' || inputs.kind == 'serenity' || inputs.kind == 'riscos' || inputs.kind == 'freedos'
