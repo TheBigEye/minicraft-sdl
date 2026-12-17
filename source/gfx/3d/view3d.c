@@ -28,6 +28,7 @@
 #include "../../entity/item_entity.h"
 #include "../../entity/mob.h"
 #include "../../entity/player.h"
+#include "../../entity/particle/text_particle.h"
 #include "../../entity/slime.h"
 #include "../../entity/zombie.h"
 #include "../../extern/icons_data.h"
@@ -83,6 +84,16 @@
 #define VIEW3D_MAX_LIGHTS 160
 #define VIEW3D_MAX_REFS   1024
 #define VIEW3D_SCRATCH    48
+/*
+ * Floating text (damage numbers). The flat game draws a glyph per character,
+ * 8x8 pixels, and zz - the height the ballistic arc moves - in the same
+ * pixels, so one text pixel is one art pixel on both axes and the number
+ * keeps the flat game's own proportions: it rises about three and a half
+ * times its own height and falls back onto the ground.
+ */
+#define VIEW3D_TEXT_SCALE (1.0 / 32.0)   /* blocks per text pixel */
+#define VIEW3D_TEXT_ROW   34             /* scratch row the particle's y maps to */
+#define VIEW3D_TEXT_H     9              /* 8 glyph rows + 1 shadow row */
 
 #define VIEW3D_RGB(r, g, b) ((uint32_t) (((r) << 16) | ((g) << 8) | (b)))
 
@@ -2938,10 +2949,38 @@ PRIVATE void draw_entity_sprite(Entity* e) {
             break;
         }
         case ENTITY_TEXTPARTICLE: {
-            s->set_offset(s, e->x - 24, e->y - 28);
+            /*
+             * The number is a run of 8x8 glyphs with a one-pixel black shadow,
+             * drawn at (x - 4*len, y - (int)zz): zz is how far the arc has
+             * carried it above the ground, in pixels, and the shadow sticks
+             * out one pixel right and down of the last glyph.
+             *
+             * The old quad sampled a fixed 48x32 window at a fixed height
+             * (0.9..2.0 blocks) whatever zz was, so the window clipped the
+             * glyphs at both ends of the arc - the bottom rows as it landed,
+             * the top ones as it peaked - and its bottom edge sat more than a
+             * block above the floor, which is why the numbers never came down.
+             *
+             * Here the window is the glyph run itself, at its current height,
+             * and the quad is pinned to the ground plus that height. The
+             * scratch row is offset so the whole arc fits: zz runs 0..28, so
+             * the run occupies rows 7..43 of the 48-row scratch.
+             */
+            TextParticle* tp = (TextParticle*) e;
+            int zz = (int) tp->zz;
+            int len = tp->msgLen > 0 ? tp->msgLen : 1;
+            int left = VIEW3D_SCRATCH / 2 - len * 4;
+            int top = VIEW3D_TEXT_ROW - zz;
+
+            s->set_offset(s, e->x - VIEW3D_SCRATCH / 2, e->y - VIEW3D_TEXT_ROW);
             e->render(e, s);
             s->set_offset(s, 0, 0);
-            render_billboard(wx, wz, 2.6, 0.9, 2.0, 0, 2, 48, 34, 0);
+
+            render_billboard(wx, wz,
+                             (len * 8 + 1) * VIEW3D_TEXT_SCALE,
+                             zz * VIEW3D_TEXT_SCALE,
+                             (zz + VIEW3D_TEXT_H) * VIEW3D_TEXT_SCALE,
+                             left, top, left + len * 8 + 1, top + VIEW3D_TEXT_H, 0);
             break;
         }
         default:
