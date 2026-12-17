@@ -8,6 +8,7 @@
 
 #include "../color.h"
 #include "texture3d.h"
+#include "../../utils/fastmath.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -261,8 +262,8 @@ PUBLIC double world3d_cloud_height(const Level* level, double wx, double wz) {
      * preserving exact C0 continuity with neighbouring tiles. A secondary
      * sin(2*pi) term adds smaller cotton puffs on top of each dome while
      * still vanishing at u,v in {0, 1}. */
-    double pillow = sin(M_PI * u) * sin(M_PI * v);
-    double subPuff = sin(2.0 * M_PI * u) * sin(2.0 * M_PI * v);
+    double pillow = fastmath_sin(M_PI * u) * fastmath_sin(M_PI * v);
+    double subPuff = fastmath_sin(2.0 * M_PI * u) * fastmath_sin(2.0 * M_PI * v);
     double n = vnoise(wx * 1.35, wz * 1.35, 0xF17Fu);
 
     return base + pillow * (0.08 + 0.13 * n + 0.045 * subPuff);
@@ -289,7 +290,7 @@ PUBLIC void world3d_cloud_billow(int vx0, int vz0, int vx1, int vz1, double alon
     /* Four cotton lobes per 1-block edge. Lobe amplitude is 0 at both edge
      * endpoints and lobe size is interpolated from vertex hashes, so every
      * skirt meeting at a grid corner evaluates the exact same profile. */
-    double lobe = 0.5 - 0.5 * cos(2.0 * M_PI * along * 4.0);
+    double lobe = 0.5 - 0.5 * fastmath_cos(2.0 * M_PI * along * 4.0);
     double sizeA = 0.75 + 0.25 * (tex3d_hash2(vx0, vz0, 0xB112u) / 255.0);
     double sizeB = 0.75 + 0.25 * (tex3d_hash2(vx1, vz1, 0xB112u) / 255.0);
     double size = sizeA + (sizeB - sizeA) * along;
@@ -375,8 +376,8 @@ PUBLIC double world3d_cave_ceiling_height(const Level* level, double wx, double 
     int freeCorners = (h00 > 1.0 ? 1 : 0) + (h10 > 1.0 ? 1 : 0)
                     + (h01 > 1.0 ? 1 : 0) + (h11 > 1.0 ? 1 : 0);
     double open = freeCorners * 0.25;
-    double pillow = sin(M_PI * u) * sin(M_PI * v);
-    double sub = sin(2.0 * M_PI * u) * sin(2.0 * M_PI * v);
+    double pillow = fastmath_sin(M_PI * u) * fastmath_sin(M_PI * v);
+    double sub = fastmath_sin(2.0 * M_PI * u) * fastmath_sin(2.0 * M_PI * v);
     double n = vnoise(wx * 1.1, wz * 1.1, 0x5A1Au);
     double relief = pillow * (-(0.04 + 0.16 * n) + 0.05 * sub) * open;
     double h = base + relief;
@@ -441,9 +442,9 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
      * a painted blue slab instead of water.
      */
     if (tx < 0 || tz < 0 || tx >= surf->w || tz >= surf->h) {
-        double wave = sin(wx * 0.21 + wz * 0.13 + tick * 0.045)
-                    + 0.62 * sin(wx * -0.11 + wz * 0.27 - tick * 0.031)
-                    + 0.38 * sin(wx * 0.34 - wz * 0.19 + tick * 0.017);
+        double wave = fastmath_sin(wx * 0.21 + wz * 0.13 + tick * 0.045)
+                    + 0.62 * fastmath_sin(wx * -0.11 + wz * 0.27 - tick * 0.031)
+                    + 0.38 * fastmath_sin(wx * 0.34 - wz * 0.19 + tick * 0.017);
         int grain = (int) (tex3d_hash2(tx, tz, 0x3A17u) % 5u) - 2;
         int pct = 95 + (int) (wave * 3.2) + grain;
 
@@ -469,9 +470,9 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
              * (so neighbouring pixels land on visibly different phases) and
              * a much larger amplitude, which survives the distance haze.
              */
-            double wave = sin(wx * 0.21 + wz * 0.13 + tick * 0.045)
-                        + 0.62 * sin(wx * -0.11 + wz * 0.27 - tick * 0.031)
-                        + 0.38 * sin(wx * 0.34 - wz * 0.19 + tick * 0.017);
+            double wave = fastmath_sin(wx * 0.21 + wz * 0.13 + tick * 0.045)
+                        + 0.62 * fastmath_sin(wx * -0.11 + wz * 0.27 - tick * 0.031)
+                        + 0.38 * fastmath_sin(wx * 0.34 - wz * 0.19 + tick * 0.017);
             int grain = (int) (tex3d_hash2(tx, tz, 0x3A17u) % 5u) - 2;
             int pct = 95 + (int) (wave * 3.2) + grain;
             boolean shore = tex3d_tile_id(surf, tx + 1, tz) != TILE_WATER
@@ -528,7 +529,7 @@ PUBLIC uint32_t world3d_surface_aerial_color(const Level* surf, double wx, doubl
             return c;
         }
         case TILE_LAVA: {
-            int fl = (int) (8.0 * sin(tick * 0.12 + wx * 3.0 + wz * 2.0));
+            int fl = (int) (8.0 * fastmath_sin(tick * 0.12 + wx * 3.0 + wz * 2.0));
 
             return TERR_RGB(228, 102 + fl, 34);
         }
@@ -572,7 +573,7 @@ PUBLIC uint32_t world3d_sky_underside_color(const Level* sky, double wx, double 
 
             double dist = d == 0 ? v : (d == 2 ? 1.0 - v : (d == 1 ? 1.0 - u : u));
             double along = (d & 1) ? v : u;
-            double lobe = 0.5 - 0.5 * cos(2.0 * M_PI * along * 4.0);
+            double lobe = 0.5 - 0.5 * fastmath_cos(2.0 * M_PI * along * 4.0);
 
             if (dist < 0.04 + 0.12 * lobe) {
                 *outHit = true;
@@ -601,7 +602,7 @@ PUBLIC uint32_t world3d_sky_underside_color(const Level* sky, double wx, double 
             double into = d == 0 ? v : (d == 2 ? 1.0 - v : (d == 1 ? 1.0 - u : u));
 
             ++openSides;
-            lobe += 0.5 - 0.5 * cos(2.0 * M_PI * along * 4.0);
+            lobe += 0.5 - 0.5 * fastmath_cos(2.0 * M_PI * along * 4.0);
             if (into > inward) inward = into;
         }
     }

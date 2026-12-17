@@ -36,6 +36,7 @@
 #include "../../item/item.h"
 #include "../../level/level.h"
 #include "../../level/tile/tile.h"
+#include "../../utils/fastmath.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -739,7 +740,7 @@ PRIVATE void collect_lights(Level* level, Player* player) {
         /* Held slightly ahead of the eyes, like POTC's hand torch. */
         double tx = v3.cam.x + v3.cam.sin * 0.35;
         double tz = v3.cam.z - v3.cam.cos * 0.35;
-        double flicker = 0.96 + 0.04 * sin((double) tile_tickCount * 0.45);
+        double flicker = 0.96 + 0.04 * fastmath_sin((double) tile_tickCount * 0.45);
 
         add_light(tx, tz, torchR,
                   (int) (255.0 * flicker),
@@ -943,7 +944,7 @@ PRIVATE void build_light_grid(Level* level) {
                 }
 
                 if (bestLava > 0.0) {
-                    double flicker = 0.92 + 0.08 * sin((double) tile_tickCount * 0.21);
+                    double flicker = 0.92 + 0.08 * fastmath_sin((double) tile_tickCount * 0.21);
 
                     f_lava = bestLava * bestLava * (1.15 - 0.15 * bestLava);
                     ar += f_lava * 255.0 * flicker * 4.0;
@@ -1682,7 +1683,7 @@ PRIVATE void render_cloud_skirt(Level* level, int tx, int tz, int dir,
 
         if (k < fanA) {
             double ang = rotA * (double) (fanA - k) / (double) fanA;
-            double cs = cos(ang), sn = sin(ang);
+            double cs = fastmath_cos(ang), sn = fastmath_sin(ang);
 
             /* Outward normal and tangent are orthonormal: exact planar sweep
              * by signed degA around the endpoint. */
@@ -1697,7 +1698,7 @@ PRIVATE void render_cloud_skirt(Level* level, int tx, int tz, int dir,
             ez = az + lenZ * tc;
         } else {
             double ang = rotB * (double) (k - fanA - segs) / (double) fanB;
-            double cs = cos(ang), sn = sin(ang);
+            double cs = fastmath_cos(ang), sn = fastmath_sin(ang);
 
             nox = ox * cs + tanBX * sn;
             noz = oz * cs + tanBZ * sn;
@@ -1707,7 +1708,7 @@ PRIVATE void render_cloud_skirt(Level* level, int tx, int tz, int dir,
         }
 
         double bTop, bMid, bBot;
-        double lobe = 0.5 - 0.5 * cos(2.0 * M_PI * tc * 4.0);
+        double lobe = 0.5 - 0.5 * fastmath_cos(2.0 * M_PI * tc * 4.0);
         double domeY = world3d_cloud_height(level, ex, ez);
 
         world3d_cloud_billow((int) ax, (int) az, (int) bx, (int) bz, tc,
@@ -3336,11 +3337,11 @@ PRIVATE void draw_held_item(Player* player) {
     int atkMax = player->attackItem ? 10 : 5;
     double prog = player->attackTime > 0
                 ? clamp_double((double) (atkMax - player->attackTime) / atkMax, 0.0, 1.0) : 0.0;
-    double swing = sin(prog * M_PI);
+    double swing = fastmath_sin(prog * M_PI);
     boolean swinging = player->attackTime > 0;
 
     double bobX = swinging ? 0.0 : v3.turnBob * 12.0;
-    double bobY = swinging ? 0.0 : sin(v3.bobPhase) * v3.bob * 2.4 + v3.bob * 1.5;
+    double bobY = swinging ? 0.0 : fastmath_sin(v3.bobPhase) * v3.bob * 2.4 + v3.bob * 1.5;
 
     const int scale = 5;   /* 8x8 -> 40x40, POTC's chunky foreground scale */
     int size = 8 * scale;
@@ -3351,8 +3352,8 @@ PRIVATE void draw_held_item(Player* player) {
     double pivX = baseX + size * 0.85;
     double pivY = baseY + size * 0.85;
     double ang = -swing * 0.65;
-    double ca = cos(ang);
-    double sa = sin(ang);
+    double ca = fastmath_cos(ang);
+    double sa = fastmath_sin(ang);
 
     /* Drop shadow first via darkened copy offset by 2px is implicit in the
      * dark palette outline; draw rotated nearest-neighbour texels. */
@@ -3429,7 +3430,7 @@ PRIVATE void view3d_render_impl(FirstPersonView* this, Level* level, Player* pla
 
     camera_set_position(&v3.cam,
                         player->mob.entity.x / 16.0,
-                        VIEW3D_EYE_HEIGHT - swimSink + sin(v3.bobPhase * 0.5) * v3.bob * 0.018,
+                        VIEW3D_EYE_HEIGHT - swimSink + fastmath_sin(v3.bobPhase * 0.5) * v3.bob * 0.018,
                         player->mob.entity.y / 16.0);
     camera_set_yaw(&v3.cam, v3.cam.yaw);
     camera_set_viewport(&v3.cam, VIEW3D_W * 0.5, VIEW3D_H * 0.5 - 8.0, VIEW3D_H);

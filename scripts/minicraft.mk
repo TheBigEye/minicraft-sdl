@@ -519,7 +519,8 @@ endif
 GENERATED_DIR = $(SOURCE_DIR)/extern
 GEN_ICONS     = $(GENERATED_DIR)/icons_data.c $(GENERATED_DIR)/icons_data.h
 GEN_SOUNDS    = $(GENERATED_DIR)/sound_data.c
-GEN_FILES     = $(GEN_ICONS) $(GEN_SOUNDS)
+GEN_MATH      = $(GENERATED_DIR)/math_data.h
+GEN_FILES     = $(GEN_ICONS) $(GEN_SOUNDS) $(GEN_MATH)
 
 # Is python3 available? (both scripts use only the standard library)
 HAVE_PYTHON := $(shell $(PYTHON) --version >/dev/null 2>&1 && echo 1)
@@ -534,6 +535,14 @@ $(GEN_ICONS): assets/icons.png scripts/spritesheet2c.py
 $(GEN_SOUNDS): $(wildcard assets/*.wav) scripts/sound2c.py $(SOURCE_DIR)/sound/sound.h
 	@mkdir -p $(GENERATED_DIR)
 	@$(PYTHON) scripts/sound2c.py $(GENERATED_DIR)/sound_data.c $(wildcard assets/*.wav)
+
+# Sine table: scripts/mathtable2c.py -> source/extern/math_data.h
+# Derived from pi alone, so it only has to be rebuilt when the generator
+# changes (or FASTMATH_TABLE_SIZE in utils/fastmath.h, which the script takes
+# as --size and the generated file asserts against).
+$(GEN_MATH): scripts/mathtable2c.py $(SOURCE_DIR)/utils/fastmath.h
+	@mkdir -p $(GENERATED_DIR)
+	@$(PYTHON) scripts/mathtable2c.py $(GENERATED_DIR)/math_data.h
 endif
 
 # Object files need the extern sources/headers to EXIST before compiling.
@@ -600,6 +609,7 @@ ifeq ($(HAVE_PYTHON),1)
 	@mkdir -p $(GENERATED_DIR)
 	@$(PYTHON) scripts/spritesheet2c.py assets/icons.png $(GENERATED_DIR)/icons_data icons
 	@$(PYTHON) scripts/sound2c.py $(GENERATED_DIR)/sound_data.c assets/*.wav
+	@$(PYTHON) scripts/mathtable2c.py $(GENERATED_DIR)/math_data.h
 else
 	@echo "ERROR: $(PYTHON) not found - cannot regenerate assets." >&2; \
 	echo "       The committed files in $(GENERATED_DIR)/ will be used by the normal build." >&2; \

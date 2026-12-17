@@ -7,13 +7,12 @@
  */
 #include "air_wizard.h"
 
-#include <math.h>
-
 #include "../game.h"
 #include "../gfx/color.h"
 #include "../gfx/screen.h"
 #include "../level/level.h"
 #include "../sound/sound.h"
+#include "../utils/fastmath.h"
 #include "spark.h"
 
 
@@ -74,7 +73,7 @@ PUBLIC OVERRIDE void airwizard_tick(AirWizard* this) {
 
         Spark* spark = new(Spark);
 
-        spark_create(spark, this, cos(dir) * speed, sin(dir) * speed);
+        spark_create(spark, this, fastmath_cos(dir) * speed, fastmath_sin(dir) * speed);
         this->mob.entity.level->add(this->mob.entity.level, &spark->entity);
         return;
     }

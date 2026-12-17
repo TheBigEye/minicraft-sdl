@@ -20,6 +20,7 @@
 #include "../../item/resource/resource.h"
 #include "../../level/tile/tile.h"
 #include "../../game.h"
+#include "../../utils/fastmath.h"
 
 /*
  * No texture cache.
@@ -1024,8 +1025,8 @@ PUBLIC uint32_t tex3d_sky_color(int depth, double angle, double elev, double cam
 
     double dist = 2.2 / (0.10 + t);
     double drift = tick * 0.002;
-    double cu = (camX + sin(angle) * dist) * 0.28 + drift;
-    double cv = (camZ - cos(angle) * dist) * 0.28;
+    double cu = (camX + fastmath_sin(angle) * dist) * 0.28 + drift;
+    double cv = (camZ - fastmath_cos(angle) * dist) * 0.28;
     double c = cloud_noise(cu, cv) * 0.65
              + cloud_noise(cu * 2.3 + 11.0, cv * 2.3 + 7.0) * 0.35;
 

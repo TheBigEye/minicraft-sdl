@@ -132,7 +132,7 @@ without an operating system installed, it should be able to play Minicraft.
 | `make bare` | Bootable multi-arch Linux ISO -> `dist/minicraft_<v>_iso-any.zip` |
 | `make bare-run` | `make bare`, then boot the ISO in QEMU |
 | `make clean` | Remove `build/`, `dist/`, `local/` and stray objects |
-| `make assets` | Force re-packing of `assets/*.png`/`*.wav` into C arrays (needs `python3`) |
+| `make assets` | Force re-packing of `assets/*.png`/`*.wav` and the sine table into C arrays (needs `python3`) |
 | `make vsconfig` | Generate `.vscode/` configuration for this machine |
 
 Platform targets take engine options through `EXTRA`, e.g.
@@ -162,7 +162,7 @@ config/          per-platform build orchestration (see config/README.md)
                    uname(), sets framebuffer/ALSA env and launches the matching
                    static game binary (minicraft-x86_64 or minicraft-i686)
 assets/          original game resources (PNG spritesheet, WAV sounds)
-scripts/         Python 3 asset packers (stdlib only) + the shared build engine
+scripts/         Python 3 asset/table packers (stdlib only) + the shared build engine
                  (minicraft.mk) used by every variant
 docs/            screenshots and documentation
 source/
@@ -176,8 +176,9 @@ source/
   crafting/        crafting recipes
   screen/          menus (title, inventory, crafting, containers, ...)
   sound/           SDL audio-callback mixer
-  utils/           javalang.h (the Java vocabulary), ArrayList, java.util.Random, clock
-  extern/          packed assets (icons_data.*, sound_data.c)
+  utils/           javalang.h (the Java vocabulary), ArrayList, java.util.Random, clock,
+                   fastmath (table-driven sin/cos for the 3D view)
+  extern/          packed assets (icons_data.*, sound_data.c, math_data.h)
 ```
 
 ---

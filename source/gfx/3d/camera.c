@@ -14,6 +14,7 @@
 
 #include <math.h>
 
+#include "../../utils/fastmath.h"
 #include "../../utils/javalang.h"
 
 
@@ -42,8 +43,8 @@ PUBLIC void camera_set_position(Camera* this, double x, double y, double z) {
 /* Caches sin/cos. Call once per frame, before anything asks to view(). */
 PUBLIC void camera_set_yaw(Camera* this, double yaw) {
     this->yaw = yaw;
-    this->sin = sin(yaw);
-    this->cos = cos(yaw);
+    this->sin = fastmath_sin(yaw);
+    this->cos = fastmath_cos(yaw);
 }
 
 
