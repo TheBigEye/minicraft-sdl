@@ -829,7 +829,40 @@ def multilib_ok(cc_args):
                    % " ".join(cc_args)])
 
 
-def write_env_mk(plat, variants, extra_pc, extra_bin, host_variant=""):
+# -----------------------------------------------------------------------------
+# shell paths
+# -----------------------------------------------------------------------------
+# Everything written into local/env-<plat>.mk ends up on a shell command line
+# (PATH, PKG_CONFIG_PATH, PKG_CONFIG_LIBDIR), and on MSYS2 the shell is an MSYS
+# program while this Python is a native Windows one: sys.executable lives in
+# C:/msys64/mingw64, so os.path.join() produces C:\Users\... and os.pathsep is
+# ';'. Both are wrong for an MSYS sh, and a PATH holding "C:\a;C:\b" has no
+# valid entry at all - which is how "make run" used to die with "make: command
+# not found" on a machine where make worked perfectly. These two helpers keep
+# the values in the form the recipes' shell actually parses.
+
+def shell_path(path, host):
+    """One path in the form the make recipes' shell understands."""
+    if not path or host is None or host.family != "msys2":
+        return path
+    q = path.replace("\\", "/")
+    m = re.match(r"^([A-Za-z]):/(.*)$", q)
+    if m:
+        # /c/Users/... - what `cygpath -u` prints on a stock MSYS2 install,
+        # whose mount table maps each drive letter to /<letter>.
+        return "/" + m.group(1).lower() + "/" + m.group(2)
+    return q
+
+
+def shell_path_list(paths, host):
+    """A PATH / PKG_CONFIG_PATH style list for the recipes (':' separated)."""
+    if not paths:
+        return ""
+    sep = ":" if (host is not None and host.family == "msys2") else os.pathsep
+    return sep.join(shell_path(p, host) for p in paths)
+
+
+def write_env_mk(plat, variants, extra_pc, extra_bin, host_variant="", host=None):
     os.makedirs(LOCAL, exist_ok=True)
     path = os.path.join(LOCAL, "env-%s.mk" % plat.name)
     with open(path, "w") as f:
@@ -837,12 +870,9 @@ def write_env_mk(plat, variants, extra_pc, extra_bin, host_variant=""):
         f.write("PLAT := %s\n" % plat.name)
         f.write("VARIANTS := %s\n" % " ".join(v.id for v in variants))
         f.write("HOST_VARIANT := %s\n" % host_variant)
-        pc = os.pathsep.join(extra_pc) if extra_pc else ""
+        pc = shell_path_list(extra_pc, host)
         f.write("SDL_PKG_CONFIG_PATH := %s\n" % pc)
-        if extra_bin:
-            f.write("SDL_PATH_EXTRA := %s\n" % os.pathsep.join(extra_bin))
-        else:
-            f.write("SDL_PATH_EXTRA :=\n")
+        f.write("SDL_PATH_EXTRA := %s\n" % shell_path_list(extra_bin, host))
         for v in variants:
             f.write("V_%s_CC := %s\n" % (v.id, v.cc_string()))
             f.write("V_%s_SDL := %d\n" % (v.id, v.sdl))
@@ -850,8 +880,8 @@ def write_env_mk(plat, variants, extra_pc, extra_bin, host_variant=""):
             f.write("V_%s_EXT := %s\n" % (v.id, v.ext))
             f.write("V_%s_SKIP := %s\n" % (v.id, "1" if v.skip else ""))
             f.write("V_%s_SKIP_HINT := %s\n" % (v.id, (v.skip or "").replace("$", "$$")))
-            f.write("V_%s_PC := %s\n" % (v.id, os.pathsep.join(v.sdl_pc) if v.sdl_pc else ""))
-            f.write("V_%s_BIN := %s\n" % (v.id, os.pathsep.join(v.sdl_bin) if v.sdl_bin else ""))
+            f.write("V_%s_PC := %s\n" % (v.id, shell_path_list(v.sdl_pc, host)))
+            f.write("V_%s_BIN := %s\n" % (v.id, shell_path_list(v.sdl_bin, host)))
             f.write("V_%s_LOCAL_ONLY := %s\n" % (v.id, "1" if v.force_local_sdl else ""))
             if v.sdl_mode == "local" and v.sdl_prefix:
                 f.write("V_%s_NOTE := local SDL%d\n" % (v.id, v.sdl))
@@ -944,7 +974,7 @@ def engine_main(plat, argv):
     if host_variant is not None:
         info("host variant for --run: " + host_variant.id)
     write_env_mk(plat, plat.variants, extra_pc, extra_bin,
-                 host_variant.id if host_variant else "")
+                 host_variant.id if host_variant else "", host)
     write_build_info(plat, plat.variants, host)
 
     # -- build (the platform Makefile compiles + zips) -----------------------

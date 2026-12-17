@@ -31,6 +31,45 @@ include $(ROOT)/local/env-$(PLAT).mk
 .PHONY: all zip run clean
 all: $(VARIANTS) zip
 
+# The per-variant environment for the sub-make, as a prefix on the command
+# line. Each piece is emitted only when the variant actually needs it, and
+# each one PREPENDS to the shell's own variable - $${PATH}, $${PKG_CONFIG_PATH}
+# - never to make's copy of it.
+#
+# That distinction is the whole point, so here is the failure it prevents.
+#
+# On MSYS2 the Python running build.py is a native Windows build (its ROOT is
+# C:/msys64/...), so it starts make from a Windows environment: PATH is
+# "C:\msys64\mingw64\bin;C:\msys64\usr\bin;...". When make is the MSYS one,
+# the msys runtime hands that PATH to the shell already translated into
+# /mingw64/bin:/usr/bin:..., and everything is fine. When make is a native
+# build (mingw-w64-*-make lives in /mingw64/bin and that is what `which make`
+# finds first), make's $(PATH) stays "C:\...;..." - the Windows form, with
+# semicolons - while sh is still an MSYS binary that needs the POSIX form.
+#
+# So a recipe line writing PATH="$(PATH)" (which is what this file used to
+# do, unconditionally, even for variants with nothing to prepend) handed an
+# MSYS sh that Windows string, and sh splits PATH on ':'. It read
+# "C:\msys64\usr\bin;C:\..." as the entries "C" and "\msys64\usr\bin;C" and
+# so on, none of which exists, so the PATH held no usable directory at all.
+# The first casualty is the sub-make itself, because a native make resolves
+# the command name on the PATH given in its own environment:
+#
+#     [win] variant win-x64: system SDL3, cc: gcc
+#     /usr/bin/sh: line 1: make: command not found
+#     make[1]: *** [Makefile:17: win-x64] Error 127
+#
+# `make run` died with "make: command not found" on a machine where `make`
+# obviously worked, because the one line that builds the environment for the
+# sub-make destroyed PATH on its way there. Same story for PKG_CONFIG_PATH,
+# which pkgconf (also an MSYS program) reads with ':' separators.
+#
+# Hence: prepend to what the shell already has, and emit nothing at all when
+# there is nothing to add. The values themselves (V_<id>_PC / V_<id>_BIN)
+# arrive in POSIX form from build.py, which converts them for MSYS2 hosts.
+V_PC_ENV  = $(if $(strip $(V_$(1)_PC)),PKG_CONFIG_PATH="$(V_$(1)_PC)$${PKG_CONFIG_PATH:+:$${PKG_CONFIG_PATH}}" ,)$(if $(and $(strip $(V_$(1)_PC)),$(filter 1,$(V_$(1)_LOCAL_ONLY))),PKG_CONFIG_LIBDIR="$(V_$(1)_PC)" ,)
+V_BIN_ENV = $(if $(strip $(V_$(1)_BIN)),PATH="$(V_$(1)_BIN)$${PATH:+:$${PATH}}",)
+
 # Compiles one variant through the root engine: its own object tree
 # (build/<plat>/<variant>) and its own binary (dist/<plat>/<variant>/).
 # Skipped variants (no toolchain, not selected) are reported and passed.
@@ -41,9 +80,7 @@ define BUILD_VARIANT
 	    echo "[$(PLAT)] skipping $(1): $(V_$(1)_SKIP_HINT)"; \
 	else \
 	    mkdir -p $(PLATDIR)/$(1); \
-	    $(if $(filter 1,$(V_$(1)_LOCAL_ONLY)),PKG_CONFIG_LIBDIR="$(V_$(1)_PC)") \
-	    PKG_CONFIG_PATH="$(if $(V_$(1)_PC),$(V_$(1)_PC)$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH)),$(PKG_CONFIG_PATH))" \
-	    PATH="$(if $(V_$(1)_BIN),$(V_$(1)_BIN):)$(PATH)" \
+	    $(call V_PC_ENV,$(1)) $(call V_BIN_ENV,$(1)) \
 	    $(MAKE) -C $(ROOT) CC="$(V_$(1)_CC)" SDL=$(V_$(1)_SDL) $(V_$(1)_ARGS) \
 	        BUILD_DIR=$(BUILDDIR)/$(1) \
 	        OUT=$(DISTDIR)/$(1)/minicraft$(V_$(1)_EXT); \
