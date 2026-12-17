@@ -18,7 +18,7 @@
 #
 #  Release zips (one per target: minicraft_<v>_<target>.zip):
 #    Windows   minicraft_<v>_win-x64.zip     (UCRT64, SDL3)
-#              minicraft_<v>_win-x86.zip     (MINGW32, SDL3)
+#              minicraft_<v>_win-x86.zip     (mingw-w64 cross, SDL3)
 #              minicraft_<v>_win-arm64.zip   (CLANGARM64, SDL3)
 #    macOS     minicraft_<v>_mac-arm64.zip   (Apple Silicon, static SDL3 .app)
 #              minicraft_<v>_mac-intel.zip   (Intel x86_64,  static SDL3 .app)
@@ -215,11 +215,11 @@ jobs:
       matrix:
         include:
           # ---- Windows (SDL3 only, static exe with sound) -------------------
-          # 64-bit x86 uses MSYS2 UCRT64 (packages SDL3). 32-bit x86 uses
-          # MINGW32 and builds SDL3 from source via CMake (cached across runs).
-          # ARM64 runs natively on GitHub's windows-11-arm runner using MSYS2
-          # CLANGARM64 (which ships prebuilt mingw-w64-clang-aarch64-sdl3 with
-          # static libSDL3.a).
+          # 64-bit x86 uses MSYS2 UCRT64 (packages SDL3). 32-bit x86 is
+          # cross-compiled on ubuntu-24.04 (MSYS2 has no usable 32-bit
+          # toolchain left - the row itself explains why). ARM64 runs natively
+          # on GitHub's windows-11-arm runner using MSYS2 CLANGARM64 (which
+          # ships prebuilt mingw-w64-clang-aarch64-sdl3 with static libSDL3.a).
           - os: windows-latest
             os_name: Windows
             kind: msys2
@@ -228,23 +228,63 @@ jobs:
             packages: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-sdl3
             cc: gcc
             make_args: SDL=3
-          - os: windows-latest
+
+          # ---- win-x86: built on Linux, because Windows gave up on it ------
+          #
+          # This row used to run on MSYS2 MINGW32. On 2026-12-15 MSYS2 retired
+          # 32-bit Windows: mingw32.db went from a full repository to 62
+          # packages, mingw-w64-i686-cmake and mingw-w64-i686-sdl3 stopped
+          # being installable (their .pkg.tar.zst files are still sitting in
+          # the mirror, they are just no longer in the database, so pacman
+          # answers "target not found" about a file you can see with your own
+          # eyes), and setup-msys2 now greets every run with:
+          #
+          #   [msystem-mingw32] MINGW32 is deprecated because 32-bit
+          #   environments are being phased out
+          #
+          # "Being phased out." Nobody voted on that. There was no migration
+          # window, no replacement 32-bit environment to move to, no UCRT
+          # equivalent - just an announcement written in the passive voice,
+          # which is how software gets deleted in 2026. Convenience, dressed
+          # up as strategy, announced as if it were weather.
+          #
+          # What the row did next is the reason this comment exists. Every
+          # package installed. The i686 compiler compiled. The job still died
+          # - because with no native i686 CMake left to install, CMake comes
+          # from the msys repository, and that CMake reports itself as MSYS,
+          # so SDL3 took the Unix branch and demanded X11 and Wayland
+          # development libraries. On Windows. A good 32-bit compiler, a
+          # correct build script, and a build host that quietly lies about
+          # what it is. Two days of logs to learn that "convenience" means
+          # "the toolchain no longer knows which operating system it is for".
+          #
+          # The fix is not clever and that is the point: cross-compile. Ubuntu
+          # still ships gcc-mingw-w64-i686-win32 and g++-mingw-w64-i686-win32,
+          # maintained, packaged, downloadable, boring. apt-get install, then
+          # build the same 32-bit Windows binary everyone has been building
+          # for thirty years. MSYS2 is not involved anywhere in this job. So
+          # a Microsoft platform's 32-bit artifact is now produced by Linux,
+          # compiled for Windows, and shipped with a straight face. Tell me
+          # the industry is in good health after reading that sentence twice.
+          #
+          # For the record, people still run 32-bit Windows: the hand-me-down
+          # laptop with 2 GB of RAM, the school lab imaged from one old Dell,
+          # the kiosk, the till, the VM kept alive because the inventory
+          # program is from 2009. A machine does not stop existing because a
+          # package repository got bored of it. This game wants 288x176 pixels
+          # and a sound card - it runs there, and that is a feature, not a
+          # legacy burden somebody should be embarrassed about.
+          #
+          # If MSYS2 ever comes back to its senses this row can return to
+          # MINGW32 by deleting the lines below and restoring four keys. It
+          # will not. Meanwhile the artifact exists, which is the only part of
+          # this argument that users can actually install.
+          - os: ubuntu-24.04
             os_name: Windows
-            kind: msys2
+            kind: win-cross
             pkg_tag: win-x86
-            msystem: MINGW32
-            #
-            # Careful with what this row asks for. MSYS2 retired most of the
-            # 32-bit mingw repository on 2026-12-15: mingw32.db went from the
-            # full set to 62 packages - enough to build software (gcc,
-            # binutils, headers, python, meson, ninja) and nothing else.
-            # mingw-w64-i686-cmake and mingw-w64-i686-sdl3 are gone from it
-            # (their .pkg.tar.zst files are still in the directory, but not in
-            # the database, so pacman answers "target not found"). cmake
-            # therefore comes from the msys repository, and SDL3 is compiled
-            # from sdl_source_ref below, which is what this row always did.
-            packages: mingw-w64-i686-gcc cmake
-            cc: gcc
+            apt: gcc-mingw-w64-i686-win32 g++-mingw-w64-i686-win32
+            cc: i686-w64-mingw32-gcc-win32
             make_args: SDL=3
             sdl_source_ref: release-3.4.20
           - os: windows-11-arm

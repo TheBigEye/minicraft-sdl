@@ -17,9 +17,12 @@
 #     (msystem + package list as key) - gcc and co. are restored, not
 #     reinstalled, whenever a previous run used the same combination.
 #   * The SDL source builds are cached here:
-#       path  sdl          (SDL3 clone + CMake build, MSYS2 MINGW32)
+#       path  sdl          (SDL3 clone + CMake build, MSYS2)
 #       path  sdl12        (SDL 1.2 tarball + configure build, MSYS2)
-#       path  sdl-install  (static libSDL3.a + headers + sdl3.pc, macOS & Linux)
+#       path  sdl-install  (static libSDL3.a + headers + sdl3.pc, macOS, Linux
+#                           and the i686 Windows cross build - they never
+#                           share a runner between rows, so the shared path
+#                           name is safe; the cache key carries the target)
 #     Keys omit the release tag so every run reuses the previous SDL build.
 #   * BSD VM builds (FreeBSD, OpenBSD, NetBSD via vmactions/*-vm@v1) set
 #     cache-after-prepare: true so the prepared VM image with gmake and SDL3
@@ -30,7 +33,7 @@ description: Checkout, toolchain, SDL, game build, per-target zip packaging and 
 
 inputs:
   kind:
-    description: Toolchain kind - msys2, linux-native, linux-cross, macos, freebsd, openbsd, netbsd, haiku-native, haiku-cross, serenity, riscos, freedos or bare (bootable Linux ISO).
+    description: Toolchain kind - msys2, linux-native, linux-cross, win-cross, macos, freebsd, openbsd, netbsd, haiku-native, haiku-cross, serenity, riscos, freedos or bare (bootable Linux ISO).
     required: true
   pkg_tag:
     description: Release zip target tag (e.g. win-x64, mac-arm64, linux-x64, freebsd-x64, openbsd-x64, netbsd-x64, iso-any).
@@ -496,103 +499,119 @@ runs:
         key: sdl-linux-${{ inputs.pkg_tag }}-${{ inputs.sdl_source_ref }}-v1
 
     # ======================================================================
-    # SDL from source - MSYS2 (cached across runs)
+    # SDL3 static from source - Windows i686 cross build (cached across runs)
     # ======================================================================
-    # MSYS2 no longer packages SDL3 for MINGW32 (the 32-bit environments
-    # are being phased out), so that row builds the library itself and
-    # installs it into $MINGW_PREFIX, where the Makefile's detection finds
-    # it. SDL_STATIC=ON is mandatory because Windows links with -static.
-    - name: Restore SDL build cache (MSYS2)
-      id: sdl-cache
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != ''
+    # See the win-x86 matrix row in make-release.yml for the long version of
+    # why this exists; the short one is that MSYS2 retired its 32-bit
+    # repository, so the 32-bit Windows release is now produced on a Linux
+    # runner by Ubuntu's mingw-w64 cross toolchain. No MSYS2 involvement.
+    #
+    # Two things differ from the Linux cross rows above:
+    #   * there is no sysroot to assemble. The i686 mingw-w64 headers and
+    #     Win32 import libraries ship with the cross GCC, and SDL's Windows
+    #     backend only needs the system libraries every mingw toolchain has;
+    #   * C++ is not optional. SDL3 does enable_language(CXX) under WINDOWS
+    #     (src/core/windows/*.cpp), so without g++-mingw-w64-i686-win32 the
+    #     configure dies there even though the game itself is plain C.
+    - name: Restore SDL3 static cache (Windows cross)
+      id: wincross-sdl-cache
+      if: inputs.kind == 'win-cross'
       uses: actions/cache/restore@v4
       with:
-        path: sdl
-        key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}-v2
+        path: sdl-install
+        key: sdl-wincross-${{ inputs.pkg_tag }}-${{ inputs.sdl_source_ref }}-v1
 
-    - name: Build SDL from source (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
-      shell: msys2 {0}
+    - name: Install dependencies (Windows cross)
+      if: inputs.kind == 'win-cross'
+      shell: bash
       run: |
         set -euo pipefail
-
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          gcc-mingw-w64-i686-win32 \
+          g++-mingw-w64-i686-win32 \
+          binutils-mingw-w64-i686 \
+          ninja-build \
+          ${{ inputs.apt }}
+        echo "=== toolchain ==="
+        i686-w64-mingw32-gcc-win32 --version | head -1
+        i686-w64-mingw32-g++-win32 --version | head -1
+        i686-w64-mingw32-windres --version | head -1
         #
-        # Win-x86 (MINGW32) is the only row that gets here: MSYS2 stopped
-        # shipping SDL3 for the 32-bit x86 subsystem, so it has to be built
-        # from source. Everything below is about making that build explain
-        # itself when it fails, because a cmake or compiler failure inside
-        # this step used to reach the job log as a bare exit code.
+        # The C++ driver existing proves nothing - Debian has shipped a g++
+        # whose cc1plus was a separate package and simply absent. Compile one
+        # trivial translation unit here so that a broken C++ frontend fails
+        # in ten seconds with a readable message instead of two hundred lines
+        # into SDL's configure.
         #
-        echo "=== environment ==="
-        echo "MSYSTEM=${MSYSTEM:-<unset>}"
-        echo "MINGW_PREFIX=${MINGW_PREFIX:-<unset>}"
-        echo "MSYSTEM_CARCH=${MSYSTEM_CARCH:-unset} MSYSTEM_CHOST=${MSYSTEM_CHOST:-unset}"
-        echo "nproc=$(nproc)"
-        cc --version | head -1 || { echo "::error::No C compiler on PATH in the MSYS2 environment"; exit 1; }
-        cmake --version | head -1 || {
-          echo "::error::No cmake on PATH."
-          echo "  On MINGW32 it has to come from the msys repository ('cmake' in the row's"
-          echo "  package list): MSYS2 retired most of the 32-bit mingw repository on"
-          echo "  2026-12-15, so mingw-w64-i686-cmake no longer exists - 'target not found'."
-          exit 1;
-        }
+        printf 'int main(void) { return 0; }\n' > /tmp/cxxprobe.cpp
+        i686-w64-mingw32-g++-win32 -O2 /tmp/cxxprobe.cpp -o /tmp/cxxprobe.exe
+        file /tmp/cxxprobe.exe
 
-        # A compiler that cannot produce an i686 object will waste minutes
-        # inside cmake and then fail with an unrelated-looking error.
-        #
-        # No -m32 here: inside MINGW32 the toolchain is already 32-bit, and
-        # asking an i686-target built gcc for -m32 is at best a no-op and at
-        # worst an error depending on how it was configured. Compiling the
-        # trivial file plain is the honest test - if cc works at all in this
-        # shell, it produces the target object cmake is about to need.
-        tmpc="$(mktemp -d)"
-        printf 'int main(void){return 0;}\n' > "$tmpc/t.c"
-        if ! cc "$tmpc/t.c" -o "$tmpc/t.exe" 2>"$tmpc/err"; then
-          echo "::error::The MSYS2 compiler cannot build anything; MINGW32 is misconfigured"
-          cat "$tmpc/err"
-          exit 1
-        fi
-        echo "toolchain OK: compiled a test binary ($(wc -c < "$tmpc/t.exe") bytes)"
-        rm -rf "$tmpc"
-
-        echo "=== cloning SDL ${{ inputs.sdl_source_ref }} ==="
-        if ! git clone --depth 1 --branch "${{ inputs.sdl_source_ref }}" https://github.com/libsdl-org/SDL.git sdl; then
-          echo "::error::Could not clone SDL at ${{ inputs.sdl_source_ref }} - check the tag and the mirror state"
-          exit 1
-        fi
-
-        echo "=== configuring ==="
-        # The flags are the ones this row already used, plus the two that
-        # only skip work a game does not need (docs, examples) and the one
-        # that stops a warning in SDL's own sources from failing the build
-        # on a compiler that grew a new diagnostic. No subsystem is disabled:
-        # changing what SDL contains would be a behaviour change, and this
-        # step is here to fix a red build, not to alter one.
-        cmake -S sdl -B sdl/build \
+    - name: Build SDL3 static from source (Windows cross)
+      if: inputs.kind == 'win-cross' && steps.wincross-sdl-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        SDL_REF: ${{ inputs.sdl_source_ref }}
+      run: |
+        set -euo pipefail
+        SDL_PREFIX="${GITHUB_WORKSPACE}/sdl-install"
+        git clone --depth 1 --branch "$SDL_REF" https://github.com/libsdl-org/SDL.git sdl
+        cmake -G Ninja -S sdl -B sdl/build \
+          -DCMAKE_SYSTEM_NAME=Windows \
+          -DCMAKE_SYSTEM_PROCESSOR=i686 \
+          -DCMAKE_C_COMPILER=i686-w64-mingw32-gcc-win32 \
+          -DCMAKE_CXX_COMPILER=i686-w64-mingw32-g++-win32 \
+          -DCMAKE_RC_COMPILER=i686-w64-mingw32-windres \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_INSTALL_PREFIX="$MINGW_PREFIX" \
-          -DSDL_SHARED=ON -DSDL_STATIC=ON -DSDL_TESTS=OFF \
+          -DCMAKE_INSTALL_PREFIX="$SDL_PREFIX" \
+          -DCMAKE_INSTALL_LIBDIR=lib \
+          -DSDL_SHARED=OFF \
+          -DSDL_STATIC=ON \
+          -DSDL_TESTS=OFF \
+          -DSDL_TEST_LIBRARY=OFF \
           -DSDL_EXAMPLES=OFF \
           -DSDL_INSTALL_DOCS=OFF \
-          -DSDL_WERROR=OFF
-        echo "=== building (this is the multi-minute part on MINGW32) ==="
-        cmake --build sdl/build --parallel "$(nproc)"
-
-    - name: Install SDL into the prefix (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != ''
-      shell: msys2 {0}
-      run: |
-        set -euo pipefail
+          -DSDL_WERROR=OFF 2>&1 | tee sdl-configure.log
+        #
+        # Refuse to continue unless SDL configured itself as a WINDOWS build.
+        #
+        # This is the exact trap that killed the MSYS2-32 row: a cmake that
+        # believes it is running under MSYS takes the Unix branch, turns the
+        # multimedia backends into "dummy offscreen" and then dies asking for
+        # X11 and Wayland on a machine that has neither. Checking the backend
+        # summary here converts that into one readable line.
+        #
+        if ! grep -qiE '^-- +Video drivers:.*windows' sdl-configure.log; then
+          echo "::error::SDL3 did not configure as a Windows build (no windows video driver in the backend summary)"
+          sed -n '/Enabled backends/,$p' sdl-configure.log || true
+          exit 1
+        fi
+        grep -iE '^-- +(Platform|Video drivers|Audio drivers|Joystick drivers):' sdl-configure.log || true
         cmake --build sdl/build --parallel "$(nproc)"
         cmake --install sdl/build
+        #
+        # The archive is about to be cached for a couple of dozen runs, so
+        # check it is the 32-bit Windows one while it is cheap to redo.
+        #
+        i686-w64-mingw32-objdump -f "${SDL_PREFIX}/lib/libSDL3.a" | grep -m1 'file format'
+        i686-w64-mingw32-objdump -f "${SDL_PREFIX}/lib/libSDL3.a" | grep -q 'pe-i386' || {
+          echo "::error::libSDL3.a is not a pe-i386 archive"
+          exit 1
+        }
+        rm -rf sdl
 
-    - name: Save SDL build cache (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
+    - name: Save SDL3 static cache (Windows cross)
+      if: inputs.kind == 'win-cross' && steps.wincross-sdl-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:
-        path: sdl
-        key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}-v2
+        path: sdl-install
+        key: sdl-wincross-${{ inputs.pkg_tag }}-${{ inputs.sdl_source_ref }}-v1
 
+    # The MSYS2 SDL3-from-source steps (restore / build / install / save)
+    # used to sit here. They existed for one caller, the win-x86 row, and
+    # that row is cross-compiled on Linux now, so nothing sets
+    # sdl_source_ref together with kind=msys2 any more.
     # SDL 1.2 from official source tarball (retained for future targets).
     - name: Restore SDL 1.2 build cache (MSYS2)
       id: sdl12-cache
@@ -733,6 +752,53 @@ runs:
           echo "::error::Linux binary has unexpected shared library dependency: ${BAD_NEEDED}"
           exit 1
         fi
+
+    - name: Build (Windows cross)
+      if: inputs.kind == 'win-cross'
+      shell: bash
+      env:
+        TARGET_CC: ${{ inputs.cc }}
+      run: |
+        set -euo pipefail
+        SDL_PREFIX="${GITHUB_WORKSPACE}/sdl-install"
+        sed -i "s|^prefix=.*|prefix=${SDL_PREFIX}|" "${SDL_PREFIX}/lib/pkgconfig/sdl3.pc"
+        export PKG_CONFIG_LIBDIR="${SDL_PREFIX}/lib/pkgconfig"
+        export PKG_CONFIG_PATH="${PKG_CONFIG_LIBDIR}"
+        echo "sdl3.pc libs: $(pkg-config --libs --static sdl3)"
+        # The Makefile detects Windows from `$(CC) -dumpmachine` containing
+        # "mingw", so CC has to be the cross compiler itself, not plain gcc
+        # with a --target flag bolted on: that is what turns OUTPUT into
+        # game.exe and adds -static -static-libgcc and the Win32 libraries.
+        make CC="$TARGET_CC" ${{ inputs.make_args }} -j"$(nproc)"
+        ls -l game.exe
+
+    # Verify the PE header says 32-bit x86 and that nothing from the cross
+    # toolchain is imported dynamically - the release zip is one bare exe,
+    # so a missing libstdc++-6.dll on the user's machine would be fatal.
+    - name: Verify Windows cross binary
+      if: inputs.kind == 'win-cross'
+      shell: bash
+      run: |
+        set -euo pipefail
+        OBJDUMP=i686-w64-mingw32-objdump
+        file game.exe
+
+        if ! "$OBJDUMP" -f game.exe | grep -q 'pei-i386'; then
+          echo "::error::game.exe is not a pei-i386 image"
+          "$OBJDUMP" -f game.exe
+          exit 1
+        fi
+
+        DEPS="$("$OBJDUMP" -p game.exe | awk -F': ' '/DLL Name/ { print $2 }')"
+        echo "DLL imports:"
+        printf '  %s\n' $DEPS
+        BAD="$(printf '%s\n' "$DEPS" | grep -iE '^lib' || true)"
+        if [ -n "$BAD" ]; then
+          echo "::error::game.exe imports a mingw runtime DLL that the zip does not ship: $BAD"
+          exit 1
+        fi
+
+        "$OBJDUMP" -p game.exe | grep -iE '^(Magic|Subsystem)' || true
 
     - name: Build (MSYS2)
       if: inputs.kind == 'msys2' && runner.arch != 'ARM64'
@@ -1208,6 +1274,9 @@ runs:
           fi
           cp "${isos[0]}" "$PKG_NAME/minicraft-${FILE_VERSION}-linux.iso"
           zip -r -q "${PKG_NAME}.zip" "$PKG_NAME"
+        elif [ "$KIND" = "win-cross" ]; then
+          cp game.exe "$PKG_NAME/minicraft.exe"
+          zip -r -q -X "${PKG_NAME}.zip" "$PKG_NAME"
         elif [[ "$KIND" == haiku-* || "$KIND" == serenity || "$KIND" == riscos || "$KIND" == freedos ]]; then
           PLATFORM="${TARGET%-*}"
           cp -a "dist/$PLATFORM/$TARGET/." "$PKG_NAME/"

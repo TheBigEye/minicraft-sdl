@@ -18,7 +18,7 @@
 #
 #  Release zips (one per target: minicraft_<v>_<target>.zip):
 #    Windows   minicraft_<v>_win-x64.zip     (UCRT64, SDL3)
-#              minicraft_<v>_win-x86.zip     (MINGW32, SDL3)
+#              minicraft_<v>_win-x86.zip     (mingw-w64 cross, SDL3)
 #              minicraft_<v>_win-arm64.zip   (CLANGARM64, SDL3)
 #    macOS     minicraft_<v>_mac-arm64.zip   (Apple Silicon, static SDL3 .app)
 #              minicraft_<v>_mac-intel.zip   (Intel x86_64,  static SDL3 .app)
@@ -206,11 +206,11 @@ jobs:
       matrix:
         include:
           # ---- Windows (SDL3 only, static exe with sound) -------------------
-          # 64-bit x86 uses MSYS2 UCRT64 (packages SDL3). 32-bit x86 uses
-          # MINGW32 and builds SDL3 from source via CMake (cached across runs).
-          # ARM64 runs natively on GitHub's windows-11-arm runner using MSYS2
-          # CLANGARM64 (which ships prebuilt mingw-w64-clang-aarch64-sdl3 with
-          # static libSDL3.a).
+          # 64-bit x86 uses MSYS2 UCRT64 (packages SDL3). 32-bit x86 is
+          # cross-compiled on ubuntu-24.04 (MSYS2 has no usable 32-bit
+          # toolchain left - the row itself explains why). ARM64 runs natively
+          # on GitHub's windows-11-arm runner using MSYS2 CLANGARM64 (which
+          # ships prebuilt mingw-w64-clang-aarch64-sdl3 with static libSDL3.a).
           - os: windows-latest
             os_name: Windows
             kind: msys2
@@ -219,23 +219,19 @@ jobs:
             packages: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-sdl3
             cc: gcc
             make_args: SDL=3
-          - os: windows-latest
+
+          # ---- win-x86: built on Linux, because Windows gave up on it ------
+          # The long, annoyed explanation is on this same row in
+          # make-release.yml - read it there before touching these keys. The
+          # short version: MSYS2 retired 32-bit Windows on 2026-12-15, so the
+          # i686 binary is cross-compiled on ubuntu-24.04 with mingw-w64.
+          # Keep this row identical to the one in make-release.yml.
+          - os: ubuntu-24.04
             os_name: Windows
-            kind: msys2
+            kind: win-cross
             pkg_tag: win-x86
-            msystem: MINGW32
-            #
-            # Careful with what this row asks for. MSYS2 retired most of the
-            # 32-bit mingw repository on 2026-12-15: mingw32.db went from the
-            # full set to 62 packages - enough to build software (gcc,
-            # binutils, headers, python, meson, ninja) and nothing else.
-            # mingw-w64-i686-cmake and mingw-w64-i686-sdl3 are gone from it
-            # (their .pkg.tar.zst files are still in the directory, but not in
-            # the database, so pacman answers "target not found"). cmake
-            # therefore comes from the msys repository, and SDL3 is compiled
-            # from sdl_source_ref below, which is what this row always did.
-            packages: mingw-w64-i686-gcc cmake
-            cc: gcc
+            apt: gcc-mingw-w64-i686-win32 g++-mingw-w64-i686-win32
+            cc: i686-w64-mingw32-gcc-win32
             make_args: SDL=3
             sdl_source_ref: release-3.4.20
           - os: windows-11-arm

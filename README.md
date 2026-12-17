@@ -24,7 +24,7 @@ The build needs **one** of SDL 1.2, SDL2 or SDL3. Which one is picked is describ
 | NetBSD | `pkg_add -uu gmake pkgconf SDL3` (build with `gmake CC=cc SDL=3`, `/usr/pkg/bin` in `PATH`) |
 | macOS (Homebrew) | Xcode command line tools (Apple clang, `make`), then `brew install pkgconf sdl3`. Homebrew does not package SDL 1.2, so SDL3 is the supported flavor on macOS. |
 | Windows x64 (MSYS2 UCRT64) | `mingw-w64-ucrt-x86_64-gcc`, `make`, `mingw-w64-ucrt-x86_64-sdl3` |
-| Windows x86 (MSYS2 MINGW32) | `mingw-w64-i686-gcc`, `make`, `mingw-w64-i686-cmake` (MSYS2 has no 32-bit SDL3 package, so SDL3 on i686 Windows is built from source) |
+| Windows x86 (32-bit) | MSYS2 no longer provides a usable 32-bit toolchain, so the 32-bit release is cross-compiled on Linux: `gcc-mingw-w64-i686-win32`, `g++-mingw-w64-i686-win32`, then `make CC=i686-w64-mingw32-gcc-win32 SDL=3` with a static SDL3 built by CMake for `-DCMAKE_SYSTEM_NAME=Windows` |
 | Windows ARM64 (MSYS2 CLANGARM64) | `mingw-w64-clang-aarch64-clang`, `mingw-w64-clang-aarch64-pkgconf`, `mingw-w64-clang-aarch64-sdl3` (or `llvm-mingw` cross-compiler) |
 | Embedded / cross | any GCC cross toolchain via `CC=...`; add `NO_AUDIO=1` / `FB=1` as needed |
 
