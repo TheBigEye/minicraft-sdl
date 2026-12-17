@@ -2822,6 +2822,40 @@ PRIVATE int sprite_facing_for_camera(const Mob* mob) {
 }
 
 
+/*
+ * A dropped item spends the last two seconds of its life blinking: the flat
+ * game's ItemEntity.render() returns early on alternate six-tick stretches to
+ * warn that it is about to go. This view paints the item's icon itself - it
+ * wants the icon without the flat game's drop shadow - so that early return
+ * never runs, and the item vanished in one frame instead of blinking.
+ *
+ * The rule is restated here rather than exported from the entity: nothing in
+ * this module reaches into the flat game for a 3D reason. Harness check 15
+ * keeps the two in step by drawing the same stretches through both renderers
+ * and comparing what they hide.
+ */
+PRIVATE boolean item_blinking_out(const ItemEntity* ie) {
+    if (ie->time < ie->lifeTime - 6 * 20) return false;
+
+    return ie->time / 6 % 2 == 0;
+}
+
+
+/*
+ * Entity cutouts are not tight around the art, so a quad whose bottom edge is
+ * pinned to the floor hangs the sprite in the air. The zombie's art stops one
+ * row above its 16x16 cell, and the old window sampled three more empty rows
+ * under that: the feet stood 0.18 blocks off the ground. Over bare floor the
+ * gap just looks like unlit ground, but with a lit rock wall behind the mob it
+ * reads as the mob hovering.
+ *
+ * The windows below are the rows the art actually inks, the union over every
+ * facing and walk frame, so the feet land on y = 0. The heights keep the
+ * blocks-per-row each sprite was already drawn at, except the zombie: it was
+ * squeezed 15% vertically relative to its own width, and with its feet on the
+ * floor that read as a shrunken mob, so it now uses one scale for both axes -
+ * 0.86 blocks over the 16 columns it samples, i.e. 0.75 for its 14 rows.
+ */
 PRIVATE void draw_entity_sprite(Entity* e) {
     clear_scratch();
 
@@ -2833,7 +2867,9 @@ PRIVATE void draw_entity_sprite(Entity* e) {
         s->set_offset(s, e->x - 24, e->y - 28);
         e->render(e, s);
         s->set_offset(s, 0, 0);
-        render_crossed(wx, wz, 0.95, 0.0, 0.98, 16, 15, 32, 33, 0);
+        /* art rows 16..31: every furniture cutout ends on row 30, the lantern
+         * on 29, inside the 15..33 window that used to be sampled */
+        render_crossed(wx, wz, 0.95, 0.0, 0.82, 16, 16, 32, 31, 0);
         return;
     }
 
@@ -2850,10 +2886,13 @@ PRIVATE void draw_entity_sprite(Entity* e) {
             s->set_offset(s, 0, 0);
             mob->dir = savedDir;
 
+            /* art rows 18..32: 14 rows of the 20 (wizard) and 22 (zombie)
+             * sampled before, so the head drops by exactly the empty margin */
             if (wizard) {
-                render_billboard(wx, wz, 1.06, 0.15, 1.31, 16, 14, 32, 34, 0);
+                render_billboard(wx, wz, 1.06, 0.15, 0.96, 16, 18, 32, 32, 0);
             } else {
-                render_billboard(wx, wz, 0.86, 0.0, 1.00, 16, 14, 32, 36, 0);
+                /* square pixels: the same 0.86/16 blocks per row as per column */
+                render_billboard(wx, wz, 0.86, 0.0, 0.75, 16, 18, 32, 32, 0);
             }
             break;
         }
@@ -2861,12 +2900,21 @@ PRIVATE void draw_entity_sprite(Entity* e) {
             s->set_offset(s, e->x - 24, e->y - 28);
             e->render(e, s);
             s->set_offset(s, 0, 0);
-            render_billboard(wx, wz, 0.78, 0.0, 0.80, 16, 12, 32, 34, 0);
+            /* The slime has two draw states and they do not share a baseline:
+             * resting it inks rows 23..31, and while jumping it moves four rows
+             * up and stretches, inking 17..27. The window has to hold both, or
+             * the jump frame gets its head cut off, so it ends on the resting
+             * baseline and starts high enough for the jump. */
+            render_billboard(wx, wz, 0.78, 0.0, 0.51, 16, 17, 32, 31, 0);
             break;
         }
         case ENTITY_ITEMENTITY: {
             /* No 2D drop shadow: just the item icon, hovering with zz. */
             ItemEntity* ie = (ItemEntity*) e;
+
+            /* A dying item blinks in the flat game; skip the same frames here,
+             * or it vanishes in one go and the warning is lost. */
+            if (item_blinking_out(ie)) break;
 
             s->render(s, 20, 16, item_get_sprite(&ie->item), item_get_color(&ie->item), 0);
 
