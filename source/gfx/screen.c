@@ -5,6 +5,8 @@
  * 8x8 spritesheet tiles blitted into a buffer of palette indices, with
  * per-pixel transparency and optional mirroring.
  */
+#include <string.h>
+
 #include "screen.h"
 
 #include "../log.h"
@@ -64,26 +66,32 @@ PUBLIC void screen_render(Screen* this, int xp, int yp, int tile, int colors, in
     boolean mirrorX = bits & BIT_MIRROR_X;
     boolean mirrorY = bits & BIT_MIRROR_Y;
 
+    /* The part of the 8x8 sprite that lands inside the screen, clipped once. */
+    int x0 = math_max(0, -xp);
+    int x1 = math_min(8, this->w - xp);
+    int y0 = math_max(0, -yp);
+    int y1 = math_min(8, this->h - yp);
+
+    if (x0 >= x1 || y0 >= y1) return;
+
+    /* The four colours of the sprite, one per tone of the sheet (0-3). */
+    byte palette[4] = {
+        (byte) (colors & 255), (byte) ((colors >> 8) & 255),
+        (byte) ((colors >> 16) & 255), (byte) ((colors >> 24) & 255)
+    };
+
     /* Coordinates of the sprite inside the 32x32 tile sheet. */
-    int xTile = tile % 32;
-    int yTile = tile / 32;
-    int toffs = xTile * 8 + yTile * 8 * this->sheet->width;
+    int sheetWidth = this->sheet->width;
+    const byte* sheetPixels = this->sheet->pixels + (tile % 32) * 8 + (tile / 32) * 8 * sheetWidth;
 
-    for (int y = 0; y < 8; ++y) {
-        int ys = mirrorY ? 7 - y : y;
+    for (int y = y0; y < y1; ++y) {
+        const byte* row = sheetPixels + (mirrorY ? 7 - y : y) * sheetWidth;
+        byte* out = this->pixels + (y + yp) * this->w + xp;
 
-        if (y + yp < 0 || y + yp >= this->h) continue;
+        for (int x = x0; x < x1; ++x) {
+            byte col = palette[row[mirrorX ? 7 - x : x] & 3];
 
-        for (int x = 0; x < 8; ++x) {
-            if (x + xp < 0 || x + xp >= this->w) continue;
-
-            int xs = mirrorX ? 7 - x : x;
-
-            byte col = (colors >> (this->sheet->pixels[xs + ys * this->sheet->width + toffs] * 8)) & 255;
-
-            if (col < 255) {
-                this->pixels[(x + xp) + (y + yp) * this->w] = col;
-            }
+            if (col < 255) out[x] = col;
         }
     }
 }
@@ -91,9 +99,7 @@ PUBLIC void screen_render(Screen* this, int xp, int yp, int tile, int colors, in
 
 /* Fills the whole buffer with the low byte of `color`, a palette index. */
 PUBLIC void screen_clear(Screen* this, int color) {
-    for (int i = 0; i < this->pixelsSize; ++i) {
-        this->pixels[i] = color & 255;
-    }
+    memset(this->pixels, color & 255, (size_t) this->pixelsSize);
 }
 
 
@@ -115,8 +121,10 @@ PUBLIC void screen_overlay(Screen* this, Screen* other, int xa, int ya) {
     byte* oPixels = other->pixels;
 
     for (int y = 0; y < this->h; ++y) {
+        const int* ditherRow = screen_dither + ((y + ya) & 3) * 4;
+
         for (int x = 0; x < this->w; ++x) {
-            if (oPixels[i] / 10 <= screen_dither[((x + xa) & 3) + ((y + ya) & 3) * 4]) {
+            if (oPixels[i] / 10 <= ditherRow[(x + xa) & 3]) {
                 this->pixels[i] = 0;
             }
 

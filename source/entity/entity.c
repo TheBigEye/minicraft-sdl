@@ -16,6 +16,10 @@
 #include "../log.h"
 
 
+/* C-only: counter mixed into every entity's Random seed, see entity_create(). */
+STATIC unsigned long long int entity_seedUniquifier = 0;
+
+
 /*
  * Constructor: installs the base class methods, that is, Java's Entity
  * ones, and sets the common fields. Subclasses call this first, their
@@ -50,8 +54,14 @@ PUBLIC void entity_create(Entity* this) {
     this->level = null;
     this->type = ENTITY_NONE;
 
+    /*
+     * C-only: Java's `new Random()` mixes a counter into every seed, so two
+     * Randoms built in the same instant still differ. The clock alone does not
+     * have that: every entity made within one millisecond got the same seed and
+     * so picked the same spawn spot, which left the worlds almost empty.
+     */
     random_create(&this->random);
-    this->random.set_seed(&this->random, utils_get_time_ms());
+    this->random.set_seed(&this->random, utils_get_time_ms() + (++entity_seedUniquifier) * 7919);
 }
 
 

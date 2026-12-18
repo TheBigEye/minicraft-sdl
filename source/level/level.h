@@ -97,7 +97,7 @@ struct Level {
     /* Grid of per-tile data. Java: public byte[] data */
     byte* data;
     /* One entity bucket per tile. Java: public List<Entity>[] entitiesInTiles */
-    ArrayList* entitiesInTiles;
+    ArrayList** entitiesInTiles;
     /* Palette index of grass here. Java: public int grassColor = 141 */
     int grassColor;
     /* Palette index of dirt here. Java: public int dirtColor = 322 */

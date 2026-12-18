@@ -84,9 +84,7 @@ PUBLIC OVERRIDE void mob_do_hurt(Mob* this, int damage, int attackDir) {
     }
 
     TextParticle* text_particle = new(TextParticle);
-    String text = new_array(char, 16);
-
-    sprintf(text, "%d", damage);
+    String text = string_value_of(damage);
     textparticle_create(text_particle, text, this->entity.x, this->entity.y, color_get4(-1, 500, 500, 500));
     this->entity.level->add(this->entity.level, &text_particle->entity);
 
@@ -246,9 +244,7 @@ PUBLIC void mob_heal(Mob* this, int heal) {
         return;
     }
 
-    String text = new_array(char, 16);
-
-    sprintf(text, "%d", heal);
+    String text = string_value_of(heal);
 
     TextParticle* text_particle = new(TextParticle);
 

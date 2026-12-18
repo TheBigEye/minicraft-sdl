@@ -185,7 +185,7 @@ PUBLIC void tile_init(Tile* this, TileId id) {
     );
 
     random_create(&this->random);
-    random_set_seed(&this->random, utils_get_time_us() / 1000);
+    random_set_seed(&this->random, utils_get_time_ms());
 
     this->id                 = id;
     this->connects_to_grass  = false;

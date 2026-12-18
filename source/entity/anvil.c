@@ -21,12 +21,9 @@
  * crafting stations share.
  */
 PUBLIC void anvil_create(Anvil* this) {
-    /* XXX ew: the name has to outlive this call, so it is heap-allocated. */
-    String name = new_array(char, strlen("Anvil") + 1);
-
-    strcpy(name, "Anvil");
-
-    furniture_create(this, name);
+    /* The name has to outlive this call: Furniture owns a heap copy of it
+     * (Java: `super("Anvil")`). */
+    furniture_create(this, string_new("Anvil"));
 
     /* Java: class Anvil extends Furniture */
     override_all(this->entity, anvil, use);

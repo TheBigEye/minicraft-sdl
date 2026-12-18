@@ -681,13 +681,13 @@ PUBLIC int main(int argc, char** argv) {
     boolean refresh_surface = true;
     boolean full_redraw = false;
 
-    #if !defined(__DJGPP__) && SCALE <= 2
+    #if !defined(__DJGPP__)
         boolean surface_32bpp = false;
     #endif
         /* The 256 palette indices mapped once for the current surface format. */
         Uint32 mapped_colors[256];
 
-    // SDL window and surface pointers
+    /* SDL window and surface pointers. */
     #ifdef USE_SDL1
         /* In SDL1 the "window" is the video surface itself. */
         SDL_Surface* window = null;
@@ -902,11 +902,15 @@ PUBLIC int main(int argc, char** argv) {
     game_hasFocus = true;
 
     while (game_running) {
+        /* C-only: whether this pass ran a tick, to decide below if it is worth a frame. */
+        boolean ticked = false;
+
         now = utils_get_time_us();
         unprocessed += (now - lastTime) / usPerTick;
 
         while (unprocessed >= 1) {
             ++ticks;
+            ticked = true;
             game_tick();
             /*
              * The first-person camera and walk advance here, on the
@@ -964,6 +968,18 @@ PUBLIC int main(int argc, char** argv) {
         flipYMin = surface->h;
         flipYMax = 0;
 
+        /*
+         * C-only: nothing on screen changes between two ticks, so a pass without
+         * one gives the CPU back for a millisecond instead of redrawing the same
+         * frame. Java's loop does the same with Thread.sleep(2). Without it the
+         * loop spun a whole core at thousands of frames per second. A pending
+         * surface refresh still draws at once.
+         */
+        if (!ticked && !refresh_surface) {
+            SDL_Delay(1);
+            goto SKIP_RENDER;
+        }
+
         if (GAME_MAX_FPS >= 30) {
             if (now < nextExceptedFrameRenderTime) {
                 goto SKIP_RENDER;
@@ -1000,7 +1016,7 @@ PUBLIC int main(int argc, char** argv) {
                 mapped_colors[i] = SDL_MAP_RGB(surface, game_sdlColors[i].r, game_sdlColors[i].g, game_sdlColors[i].b);
             }
 
-            #if !defined(__DJGPP__) && SCALE <= 2
+            #if !defined(__DJGPP__)
                 surface_32bpp = GAME_SURFACE_BPP(surface) == 4 && (surface->pitch & 3) == 0;
             #endif
 
@@ -1103,7 +1119,7 @@ PUBLIC int main(int argc, char** argv) {
                      * surfaces; the direct Uint32 writes below are only valid
                      * on a 32-bpp surface with 4-byte-aligned rows.
                      */
-                    #if !defined(__DJGPP__) && SCALE <= 2
+                    #if !defined(__DJGPP__)
                         if (surface_32bpp) {
                             for (int sub_y = 0; sub_y < pixel.h; ++sub_y) {
                                 Uint32* row = (Uint32*) ((Uint8*) surface->pixels
@@ -1168,6 +1184,7 @@ PUBLIC int main(int argc, char** argv) {
 
 QUIT:
     delete(prevBuf);
+    delete(prevRGB);
 
     /* Shut SDL down and release everything. */
     sound_quit();

@@ -71,9 +71,7 @@ PUBLIC void hardrocktile_hurt_dmg(Tile* this, Level* level, int x, int y, int dm
     level->add(level, &smash_particle->entity);
 
     TextParticle* text_particle = new(TextParticle);
-    String text = new_array(char, 16);
-
-    sprintf(text, "%d", dmg);
+    String text = string_value_of(dmg);
     textparticle_create(text_particle, text, x * 16 + 8, y * 16 + 8, color_get4(-1, 500, 500, 500));
     level->add(level, &text_particle->entity);
 

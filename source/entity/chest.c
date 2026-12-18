@@ -19,12 +19,9 @@
 
 /* Constructor: spawns a chest and creates the empty inventory it stores. */
 PUBLIC void chest_create(Chest* this) {
-    /* XXX ew: the name has to outlive this call, so it is heap-allocated. */
-    String name = new_array(char, strlen("Chest") + 1);
-
-    strcpy(name, "Chest");
-
-    furniture_create(&this->furniture, name);
+    /* The name has to outlive this call: Furniture owns a heap copy of it
+     * (Java: `super("Chest")`). */
+    furniture_create(&this->furniture, string_new("Chest"));
 
     /* Java: class Chest extends Furniture, plus its own destructor, which
      * releases the inventory. */

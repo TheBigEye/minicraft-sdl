@@ -39,7 +39,7 @@ extern byte tex3d_crack_tex[3][TEX3D_TEX_PIXELS];
  * This is display only. level_get_tile() still answers TILE_ROCK out of bounds,
  * which is what keeps the player and mobs inside the map.
  */
-static inline TileId tex3d_far_tile_id(const Level* level) {
+PRIVATE inline TileId tex3d_far_tile_id(const Level* level) {
     if (level->depth == 0) return TILE_WATER;
     if (level->depth > 0) return TILE_INFINITE_FALL;
     return TILE_ROCK;
@@ -50,7 +50,7 @@ static inline TileId tex3d_far_tile_id(const Level* level) {
  * Bounds-checked tile lookup identical to level_get_tile() (out of bounds
  * is TILE_ROCK) without a virtual call per raycast pixel.
  */
-static inline TileId tex3d_tile_id(const Level* level, int x, int z) {
+PRIVATE inline TileId tex3d_tile_id(const Level* level, int x, int z) {
     if (x < 0 || z < 0 || x >= level->w || z >= level->h) return TILE_ROCK;
     return (TileId) level->tiles[x + z * level->w];
 }
@@ -58,19 +58,19 @@ static inline TileId tex3d_tile_id(const Level* level, int x, int z) {
 
 /* Same lookup, but the outside of the map reads as open water, cloud or rock
  * depending on the level: what the camera should see, not what blocks. */
-static inline TileId tex3d_vis_tile_id(const Level* level, int x, int z) {
+PRIVATE inline TileId tex3d_vis_tile_id(const Level* level, int x, int z) {
     if (x < 0 || z < 0 || x >= level->w || z >= level->h) return tex3d_far_tile_id(level);
     return (TileId) level->tiles[x + z * level->w];
 }
 
 
 /* And the same for a whole tile pointer, for the texture builders. */
-static inline Tile* tex3d_vis_tile_at(const Level* level, int x, int z) {
+PRIVATE inline Tile* tex3d_vis_tile_at(const Level* level, int x, int z) {
     return tile_tiles[tex3d_vis_tile_id(level, x, z)];
 }
 
 
-static inline Tile* tex3d_tile_at(const Level* level, int x, int z) {
+PRIVATE inline Tile* tex3d_tile_at(const Level* level, int x, int z) {
     return tile_tiles[tex3d_tile_id(level, x, z)];
 }
 

@@ -85,6 +85,7 @@
 #include <stdio.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* ---- Access modifiers -------------------------------------------------- */
 
@@ -390,6 +391,40 @@ STATIC inline int math_clamp(int v, int lo, int hi)  { v = v < lo ? lo : v; retu
 
 /** Frees `obj` and clears the pointer, so a second delete is harmless. */
 #define delete(obj)         do { free((void*) (obj)); (obj) = null; } while (0)
+
+/* ---- java.lang.String, owned copies ------------------------------------- */
+
+/*
+ * String.valueOf(int) / `"" + n`: a new heap String holding the number, for the
+ * callers that hand it to an owner (TextParticle frees its message). The buffer
+ * is 16 bytes, which holds any int (-2147483648 is 11 characters plus the NUL),
+ * so the bounded snprintf() below cannot truncate. The caller owns the result.
+ *
+ *     String text = string_value_of(damage);
+ */
+STATIC inline String string_value_of(int value) {
+    String text = new_array(char, 16);
+
+    snprintf(text, 16, "%d", value);
+
+    return text;
+}
+
+/*
+ * `new String(value)`: a new heap copy of a C string, for the callers that need
+ * a String they own, as Furniture owns its name. Replaces the allocate-and-
+ * strcpy pair, which had to repeat the length. The caller owns the result.
+ *
+ *     furniture_create(this, string_new("Lantern"));
+ */
+STATIC inline String string_new(const char* value) {
+    size_t length = strlen(value) + 1;
+    String copy = new_array(char, length);
+
+    memcpy(copy, value, length);
+
+    return copy;
+}
 
 /* ---- java.util loops --------------------------------------------------- */
 

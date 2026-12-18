@@ -114,11 +114,8 @@ PUBLIC void level_create(Level* this, int w, int h, int depth, Level* parent) {
         }
     }
 
-    this->entitiesInTiles = new_array(ArrayList, tiles_count);
-
-    for (int i = 0; i < tiles_count; ++i) {
-        arraylist_create(this->entitiesInTiles + i);
-    }
+    /* Buckets are created the first time an entity stands on a tile. */
+    this->entitiesInTiles = new_array(ArrayList*, tiles_count);
 
     /* The Air Wizard lives in the sky. Java: if (level == 1) add(new AirWizard()) */
     if (depth == 1) {
@@ -185,7 +182,9 @@ PUBLIC void level_render_sprites(Level* this, Screen* screen, int xScroll, int y
         for (int x = xo; x <= w + xo; ++x) {
             if (x < 0 || y < 0 || x >= this->w || y >= this->h) continue;
 
-            ArrayList* ents = &this->entitiesInTiles[x + y * this->w];
+            ArrayList* ents = this->entitiesInTiles[x + y * this->w];
+
+            if (!ents) continue;
 
             for (int i = 0; i < ents->size; ++i) {
                 rowSprites.add(&rowSprites, ents->elements[i]);
@@ -223,12 +222,14 @@ PUBLIC void level_render_light(Level* this, Screen* screen, int xScroll, int ySc
         for (int x = xo - r; x <= w + xo + r; ++x) {
             if (x < 0 || y < 0 || x >= this->w || y >= this->h) continue;
 
-            ArrayList* entities = &this->entitiesInTiles[x + y * this->w];
+            ArrayList* entities = this->entitiesInTiles[x + y * this->w];
 
-            for_each(Entity*, e, entities) {
-                int     lr = e->get_light_radius(e);
+            if (entities) {
+                for_each(Entity*, e, entities) {
+                    int     lr = e->get_light_radius(e);
 
-                if (lr > 0) screen->render_light(screen, e->x - 1, e->y - 4, lr * 8);
+                    if (lr > 0) screen->render_light(screen, e->x - 1, e->y - 4, lr * 8);
+                }
             }
 
             Tile* tile = this->get_tile(this, x, y);
@@ -293,8 +294,14 @@ PUBLIC void level_insert_entity(Level* this, int x, int y, Entity* entity) {
         return;
     }
 
-    ArrayList* bucket = &this->entitiesInTiles[x + y * this->w];
-    bucket->add(bucket, entity);
+    ArrayList** slot = &this->entitiesInTiles[x + y * this->w];
+
+    if (!*slot) {
+        *slot = new(ArrayList);
+        arraylist_create(*slot);
+    }
+
+    (*slot)->add(*slot, entity);
 
     /* The entity remembers this: it is how it knows which bucket to leave. */
     entity->tileX = x;
@@ -337,8 +344,9 @@ PUBLIC void level_remove(Level* this, Entity* e) {
 PUBLIC void level_remove_entity(Level* this, int x, int y, Entity* entity) {
     if (x < 0 || y < 0 || x >= this->w || y >= this->h) return;
 
-    ArrayList* bucket = &this->entitiesInTiles[x + y * this->w];
-    bucket->remove_element(bucket, entity);
+    ArrayList* bucket = this->entitiesInTiles[x + y * this->w];
+
+    if (bucket) bucket->remove_element(bucket, entity);
 }
 
 
@@ -353,7 +361,9 @@ PUBLIC void level_get_entities(Level* this, ArrayList* list, int x0, int y0, int
         for (int x = xt0; x <= xt1; ++x) {
             if (x < 0 || y < 0 || x >= this->w || y >= this->h) continue;
 
-            ArrayList* entities = &this->entitiesInTiles[x + y * this->w];
+            ArrayList* entities = this->entitiesInTiles[x + y * this->w];
+
+            if (!entities) continue;
 
             for_each(Entity*, e, entities) {
 
@@ -475,7 +485,9 @@ PUBLIC void level_free(Level* this) {
 
     if (this->entitiesInTiles) {
         for (int i = 0; i < this->w * this->h; ++i) {
-            ArrayList* list = this->entitiesInTiles + i;
+            ArrayList* list = this->entitiesInTiles[i];
+
+            if (!list) continue;
 
             for_each(Entity*, e, list) {
 
@@ -486,6 +498,7 @@ PUBLIC void level_free(Level* this) {
             }
 
             list->free(list);
+            delete(list);
         }
 
         delete(this->entitiesInTiles);

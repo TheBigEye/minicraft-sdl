@@ -171,8 +171,7 @@ PUBLIC Furniture* furniture_create_copy(Furniture* old) {
     if (old->name) {
         delete(copy->name);
 
-        copy->name = new_array(char, strlen(old->name) + 1);
-        strcpy(copy->name, old->name);
+        copy->name = string_new(old->name);
     }
 
     /*

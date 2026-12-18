@@ -18,6 +18,8 @@
 #ifndef GFX_3D_M7MATH_H_
 #define GFX_3D_M7MATH_H_ 1
 
+#include "../../utils/javalang.h"
+
 typedef struct Vec2 {
     double x, z;
 } Vec2;
@@ -28,7 +30,7 @@ typedef struct Vec3 {
 } Vec3;
 
 
-static inline Vec2 vec2_make(double x, double z) {
+PRIVATE inline Vec2 vec2_make(double x, double z) {
     Vec2 v;
 
     v.x = x;
@@ -38,7 +40,7 @@ static inline Vec2 vec2_make(double x, double z) {
 }
 
 
-static inline Vec3 vec3_make(double x, double y, double z) {
+PRIVATE inline Vec3 vec3_make(double x, double y, double z) {
     Vec3 v;
 
     v.x = x;
@@ -49,35 +51,35 @@ static inline Vec3 vec3_make(double x, double y, double z) {
 }
 
 
-static inline Vec3 vec3_add(Vec3 a, Vec3 b) {
+PRIVATE inline Vec3 vec3_add(Vec3 a, Vec3 b) {
     return vec3_make(a.x + b.x, a.y + b.y, a.z + b.z);
 }
 
 
-static inline Vec3 vec3_sub(Vec3 a, Vec3 b) {
+PRIVATE inline Vec3 vec3_sub(Vec3 a, Vec3 b) {
     return vec3_make(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
 
-static inline Vec3 vec3_scale(Vec3 a, double s) {
+PRIVATE inline Vec3 vec3_scale(Vec3 a, double s) {
     return vec3_make(a.x * s, a.y * s, a.z * s);
 }
 
 
-static inline double vec3_dot(Vec3 a, Vec3 b) {
+PRIVATE inline double vec3_dot(Vec3 a, Vec3 b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
 
 /* Cross product, used for the cloud domes' and cave ceilings' normals. */
-static inline Vec3 vec3_cross(Vec3 a, Vec3 b) {
+PRIVATE inline Vec3 vec3_cross(Vec3 a, Vec3 b) {
     return vec3_make(a.y * b.z - a.z * b.y,
                      a.z * b.x - a.x * b.z,
                      a.x * b.y - a.y * b.x);
 }
 
 
-static inline Vec3 vec3_normalize(Vec3 a) {
+PRIVATE inline Vec3 vec3_normalize(Vec3 a) {
     double len = a.x * a.x + a.y * a.y + a.z * a.z;
 
     if (len < 1e-12) return vec3_make(0.0, 1.0, 0.0);

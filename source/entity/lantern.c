@@ -27,12 +27,9 @@ PUBLIC OVERRIDE int lantern_get_light_radius(Lantern* this) {
  * from the override above.
  */
 PUBLIC void lantern_create(Lantern* this) {
-    /* XXX ew: the name has to outlive this call, so it is heap-allocated. */
-    String name = new_array(char, strlen("Lantern") + 1);
-
-    strcpy(name, "Lantern");
-
-    furniture_create(this, name);
+    /* The name has to outlive this call: Furniture owns a heap copy of it
+     * (Java: `super("Lantern")`). */
+    furniture_create(this, string_new("Lantern"));
 
     /* Java: class Lantern extends Furniture */
     override_all(this->entity, lantern, get_light_radius);

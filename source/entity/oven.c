@@ -22,12 +22,9 @@
  * crafting stations.
  */
 PUBLIC void oven_create(Oven* this) {
-    /* XXX ew: the name has to outlive this call, so it is heap-allocated. */
-    String name = new_array(char, strlen("Oven") + 1);
-
-    strcpy(name, "Oven");
-
-    furniture_create(this, name);
+    /* The name has to outlive this call: Furniture owns a heap copy of it
+     * (Java: `super("Oven")`). */
+    furniture_create(this, string_new("Oven"));
 
     /* Java: class Oven extends Furniture */
     override_all(this->entity, oven, use);

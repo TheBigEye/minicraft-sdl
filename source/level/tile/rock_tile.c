@@ -41,9 +41,7 @@ PUBLIC void rocktile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg) {
     level->add(level, &smash->entity);
 
     TextParticle* text = new(TextParticle);
-    String txt = new_array(char, 16);
-
-    sprintf(txt, "%d", dmg);
+    String txt = string_value_of(dmg);
     textparticle_create(text, txt, x * 16 + 8, y * 16 + 8, color_get4(-1, 500, 500, 500));
     level->add(level, &text->entity);
 

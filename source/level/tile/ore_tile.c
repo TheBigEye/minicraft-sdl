@@ -78,9 +78,7 @@ PUBLIC void oretile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg) {
     level->add(level, &smash->entity);
 
     TextParticle* txt = new(TextParticle);
-    String tx_ = new_array(char, 16);
-
-    sprintf(tx_, "%d", dmg);
+    String tx_ = string_value_of(dmg);
     textparticle_create(txt, tx_, x * 16 + 8, y * 16 + 8, color_get4(-1, 500, 500, 500));
     level->add(level, &txt->entity);
 

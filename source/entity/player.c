@@ -783,9 +783,7 @@ PUBLIC OVERRIDE void player_do_hurt(Player* this, int damage, int attackDir) {
     sound_play(SOUND_PLAYERHURT);   /* Java: Sound.playerHurt.play() */
 
     TextParticle* text_particle = new(TextParticle);
-    String text = new_array(char, 16);
-
-    sprintf(text, "%d", damage);
+    String text = string_value_of(damage);
     textparticle_create(text_particle, text, this->mob.entity.x, this->mob.entity.y, color_get4(-1, 504, 504, 504));
     this->mob.entity.level->add(this->mob.entity.level, &text_particle->entity);
 

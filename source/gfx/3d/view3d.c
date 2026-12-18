@@ -1950,7 +1950,7 @@ PRIVATE double cave_ceiling_shade(const Level* level, double wx, double wz, doub
  * texture requests has to be copied first; a 16x16 RGB tile is 1 KB, which is
  * a fair price for not needing a megabyte of cache.
  */
-static uint32_t heldTex[TEX3D_TEX_PIXELS];
+STATIC uint32_t heldTex[TEX3D_TEX_PIXELS];
 
 PRIVATE const uint32_t* hold_texture(const uint32_t* src) {
     memcpy(heldTex, src, sizeof(heldTex));
@@ -3670,7 +3670,13 @@ PUBLIC void view3d_create(void) {
  * through the singleton.
  */
 PUBLIC void view3d_init(void)                      { firstPersonView.init(&firstPersonView); }
-PUBLIC void view3d_free(void)                      { firstPersonView.free(&firstPersonView); }
+/*
+ * Like view3d_is_enabled() this runs at shutdown in sessions that never pressed
+ * F7, when view3d_create() has not installed the method yet, so it checks.
+ */
+PUBLIC void view3d_free(void) {
+    if (firstPersonView.free) firstPersonView.free(&firstPersonView);
+}
 PUBLIC size_t view3d_buffer_bytes(void)            { return firstPersonView.buffer_bytes(&firstPersonView); }
 /*
  * True only when the view is on. The method pointer is installed by

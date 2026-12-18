@@ -41,6 +41,6 @@
 PUBLIC int color_get(int d);
 
 /* Function form of GETCOLOR4. */
-PUBLIC int color_get4(int a, int b, int c, int d);
+STATIC inline int color_get4(int a, int b, int c, int d) { return GETCOLOR4(a, b, c, d); }
 
 #endif /* GFX_COLOR_H_ */
