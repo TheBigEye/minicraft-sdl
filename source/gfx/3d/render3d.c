@@ -36,6 +36,7 @@
 #include "../../utils/utils.h"
 #include "texture3d.h"
 #include "view3d.h"
+#include "vignette.h"
 #include "camera.h"
 #include "world3d.h"
 
@@ -334,4 +335,5 @@ PUBLIC void render3d_free(void) {
 
     view3d_free();
     tex3d_art_free();
+    vignette_free();
 }

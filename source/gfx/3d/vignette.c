@@ -46,12 +46,16 @@ PUBLIC int vignette_strength = 0;
 PRIVATE int vignette_alphaScale = 0;
 
 /* How far into the darkening each pixel of the world area is, 0..255. */
-PRIVATE byte vignette_edge[VIGNETTE_VIEW_W * VIGNETTE_VIEW_H];
-PRIVATE boolean vignette_edgeReady = false;
+/* C-only: allocated on first use (about 50 KB), released by vignette_free(). */
+PRIVATE byte* vignette_edge = null;
 
 
 /* Fills vignette_edge on first use: a smooth oval from the centre outwards. */
 PRIVATE void vignette_build_edge(void) {
+    vignette_edge = new_array(byte, VIGNETTE_VIEW_W * VIGNETTE_VIEW_H);
+
+    if (!vignette_edge) return;
+
     const double halfW = VIGNETTE_VIEW_W / 2.0;
     const double halfH = VIGNETTE_VIEW_H / 2.0;
 
@@ -71,7 +75,11 @@ PRIVATE void vignette_build_edge(void) {
         }
     }
 
-    vignette_edgeReady = true;
+}
+
+
+PUBLIC void vignette_free(void) {
+    delete(vignette_edge);
 }
 
 
@@ -137,7 +145,8 @@ PUBLIC void vignette_tick(Level* level, Player* player) {
 PUBLIC uint32_t vignette_apply_rgb(uint32_t rgb, int x, int y) {
     if (vignette_alphaScale <= 0) return rgb;
     if (x < 0 || y < 0 || x >= VIGNETTE_VIEW_W || y >= VIGNETTE_VIEW_H) return rgb;
-    if (!vignette_edgeReady) vignette_build_edge();
+    if (!vignette_edge) vignette_build_edge();
+    if (!vignette_edge) return rgb;
 
     int edge = vignette_edge[x + y * VIGNETTE_VIEW_W];
 

@@ -53,7 +53,19 @@ PUBLIC OVERRIDE int lavatile_get_light_radius(Tile* this, Level* level, int x, i
 PUBLIC OVERRIDE void lavatile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
     (void) this;
 
-    wRandom.set_seed(&wRandom, (tile_tickCount + (x / 2 - y) * 4311) / 10 * 54687121 + x * 3271612 + y * 3412987161);
+    /*
+     * Java: wRandom.setSeed((tickCount + (x / 2 - y) * 4311) / 10 * 54687121l
+     *                       + x * 3271612l + y * 3412987161l);
+     *
+     * Java does this in 64-bit long and keeps the low 32 bits. The same
+     * expression in C int overflows, which is undefined behaviour, so it is done
+     * in long long and truncated at the end, exactly as water_tile.c does.
+     */
+    long long lavaSeed = (long long) (tile_tickCount + (x / 2 - y) * 4311) / 10 * 54687121LL
+                       + (long long) x * 3271612LL
+                       + (long long) y * 3412987161LL;
+
+    wRandom.set_seed(&wRandom, (int) lavaSeed);
 
     int col = color_get4(500, 500, 520, 550);
     int transitionColor1 = color_get4(3, 500, level->dirtColor - 111, level->dirtColor);

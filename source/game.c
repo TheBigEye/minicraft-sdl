@@ -664,13 +664,21 @@ PUBLIC int main(int argc, char** argv) {
     unsigned long long int now = 0;
     int ticks = 0, frames = 0;
 
-    int* prevBuf = null;
+    /*
+     * The last palette index written for each pixel, one byte each: the blit
+     * only redraws what changed. 255 is not a colour that is ever stored (a
+     * transparent pixel is drawn as 0), so it marks a pixel of the first-person
+     * picture, whose colour is in prevRGB.
+     */
+    byte* prevBuf = null;
     /*
      * The last truecolor value written for each pixel, for the same reason as
-     * prevBuf: the incremental blit only redraws what changed, and in the
-     * first-person view what changed is a 24-bit colour, not a palette index.
+     * prevBuf: in the first-person view what changed is a 24-bit colour, not a
+     * palette index. C-only: it is only reserved when 3D is first drawn.
      */
     Uint32* prevRGB = null;
+    /* Whether the previous frame had a first-person picture in it. */
+    boolean prevFrame3d = false;
     int prev_buf_count = 0;   /* game_screen.w * game_screen.h, set later */
     int ret = 0;
     int winHeight = HEIGHT * SCALE;
@@ -873,14 +881,8 @@ PUBLIC int main(int argc, char** argv) {
         goto QUIT;
     }
 
-    prevBuf = new_array(int, prev_buf_count);
-    prevRGB = new_array(Uint32, prev_buf_count);
+    prevBuf = new_array(byte, prev_buf_count);
 
-    if (!prevRGB) {
-        LOG_ERROR("failed to allocate the 3D colour cache");
-        ret = 1;
-        goto QUIT;
-    }
     if (!prevBuf) {
         LOG_ERROR("failed to allocate prevBuf memory");
         ret = 1;
@@ -888,16 +890,14 @@ PUBLIC int main(int argc, char** argv) {
     }
 
     /*
-     * -1 is outside the 0..255 palette range. 0 is a real colour (near black),
-     * so seeding prevBuf with it made every black pixel of the first frame look
-     * already drawn and left SDL's uninitialised surface pixels untouched (heap
-     * garbage, boot console text, or pure #000000 instead of
-     * game_sdlColors[0]), which showed up as ghosting on KMSDRM and
-     * framebuffer.
+     * prevBuf needs no initial value: the first frame, and every frame after the
+     * surface was lost, runs with refresh_surface set, which repaints every pixel
+     * whatever prevBuf says. (0 is a real colour, so seeding with it would have
+     * made every black pixel of the first frame look already drawn and left SDL's
+     * uninitialised surface pixels untouched: heap garbage, boot console text, or
+     * pure #000000 instead of game_sdlColors[0], ghosting on KMSDRM and
+     * framebuffer.)
      */
-    for (int i = 0; i < prev_buf_count; ++i) {
-        prevBuf[i] = -1;
-    }
 
     game_hasFocus = true;
 
@@ -1037,10 +1037,6 @@ PUBLIC int main(int argc, char** argv) {
                 }
             #endif
 
-            for (int i = 0; i < prev_buf_count; ++i) {
-                prevBuf[i] = -1;
-            }
-
             flipXMin = surface->w;
             flipYMin = surface->h;
             refresh_surface = false;
@@ -1050,7 +1046,32 @@ PUBLIC int main(int argc, char** argv) {
         ++frames;
         game_render();
 
+        if (game_3dFrame && !prevRGB) {
+            prevRGB = new_array(Uint32, prev_buf_count);
+
+            if (!prevRGB) {
+                LOG_ERROR("failed to allocate the 3D colour cache");
+                ret = 1;
+                goto QUIT;
+            }
+        }
+
         for (int y = 0; y < game_screen.h; ++y) {
+            const byte* screenRow = game_screen.pixels + y * game_screen.w;
+            byte* prevRow = prevBuf + y * game_screen.w;
+
+            /*
+             * C-only: a row that is byte for byte the one drawn last time has
+             * nothing to repaint, and one memcmp tells so for the whole row. It is
+             * not used when the surface was just refreshed, or when this or the
+             * previous frame had a first-person picture, whose pixels are compared
+             * through prevRGB instead.
+             */
+            if (!full_redraw && !game_3dFrame && !prevFrame3d
+                    && memcmp(screenRow, prevRow, (size_t) game_screen.w) == 0) {
+                continue;
+            }
+
             #ifdef DOS_VIEWPORT
                 pixel.y = dos_y[y];
                 pixel.h = dos_y[y + 1] - pixel.y;
@@ -1069,12 +1090,12 @@ PUBLIC int main(int argc, char** argv) {
                 #endif
 
                 int index = y * game_screen.w + x;
-                int screen_px = game_screen.pixels[index];
+                int screen_px = screenRow[x];
 
                 /*
                  * In the first-person view the palette screen holds 255
                  * wherever the 3D picture is, and the HUD on top of it is
-                 * ordinary palette indices. prevBuf carries -2 for the
+                 * ordinary palette indices. prevBuf carries 255 for the
                  * former so that both a truecolor change and a switch back
                  * to two dimensions force a repaint of that pixel.
                  */
@@ -1089,15 +1110,15 @@ PUBLIC int main(int argc, char** argv) {
                             (int) ((rgb >> 16) & 255u),
                             (int) ((rgb >> 8) & 255u),
                             (int) (rgb & 255u));
-                    pixel_changed = prevBuf[index] != -2
+                    pixel_changed = full_redraw || prevRow[x] != 255
                                     || prevRGB[index] != mapped_color;
                     prevRGB[index] = mapped_color;
-                    prevBuf[index] = -2;
+                    prevRow[x] = 255;
                 } else {
                     if (screen_px == 255) screen_px = 0;
                     mapped_color = mapped_colors[screen_px];
-                    pixel_changed = screen_px != prevBuf[index];
-                    prevBuf[index] = screen_px;
+                    pixel_changed = full_redraw || screen_px != prevRow[x];
+                    prevRow[x] = (byte) screen_px;
                 }
 
                 if (pixel_changed) {
@@ -1137,6 +1158,8 @@ PUBLIC int main(int argc, char** argv) {
                 }
             }
         }
+
+        prevFrame3d = game_3dFrame;
 
     SKIP_RENDER:
         /*

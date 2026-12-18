@@ -115,7 +115,8 @@ typedef struct View3dVert {
     boolean valid;
 } View3dVert;
 
-PRIVATE View3dVert vertCache[VIEW3D_VERT_DIM * VIEW3D_VERT_DIM];
+/* C-only: about 173 KB, allocated by view3d_init() and freed with the view. */
+PRIVATE View3dVert* vertCache = null;
 PRIVATE int vertOrgX, vertOrgZ;
 
 /*
@@ -309,7 +310,9 @@ PRIVATE void view3d_init_impl(FirstPersonView* this) {
     v3.lightStack = new(M7LightStack);
     v3.refs = new_array(struct ViewSprRef, VIEW3D_MAX_REFS);
 
-    if (!v3.lightStack || !v3.refs) {
+    vertCache = new_array(View3dVert, VIEW3D_VERT_DIM * VIEW3D_VERT_DIM);
+
+    if (!v3.lightStack || !v3.refs || !vertCache) {
         view3d_free();
         return;
     }
@@ -341,6 +344,7 @@ PRIVATE void view3d_free_impl(FirstPersonView* this) {
 
     delete(v3.lightStack);
     delete(v3.refs);
+    delete(vertCache);
 
     v3.initialized = false;
 }
@@ -1104,7 +1108,7 @@ PRIVATE const View3dVert* project_vert(int vx, int vz) {
     int ix = vx - vertOrgX;
     int iz = vz - vertOrgZ;
 
-    if (ix < 0 || ix >= VIEW3D_VERT_DIM || iz < 0 || iz >= VIEW3D_VERT_DIM) {
+    if (!vertCache || ix < 0 || ix >= VIEW3D_VERT_DIM || iz < 0 || iz >= VIEW3D_VERT_DIM) {
         STATIC View3dVert fallback;
 
         fallback.r = (vx - v3.cam.x) * v3.cam.cos + (vz - v3.cam.z) * v3.cam.sin;
@@ -1131,7 +1135,8 @@ PRIVATE const View3dVert* project_vert(int vx, int vz) {
 PRIVATE void reset_vert_cache(void) {
     vertOrgX = (int) floor(v3.cam.x) - (VIEW3D_WALL_RADIUS + 2);
     vertOrgZ = (int) floor(v3.cam.z) - (VIEW3D_WALL_RADIUS + 2);
-    memset(vertCache, 0, sizeof(vertCache));
+
+    if (vertCache) memset(vertCache, 0, VIEW3D_VERT_DIM * VIEW3D_VERT_DIM * sizeof(View3dVert));
 }
 
 

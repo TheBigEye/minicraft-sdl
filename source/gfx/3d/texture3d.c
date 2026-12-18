@@ -113,8 +113,30 @@ typedef struct Tex3dCacheEntry {
     uint32_t rgb[TEX3D_TEX_PIXELS];
 } Tex3dCacheEntry;
 
-PRIVATE Tex3dCacheEntry texCache[2][TEX3D_CACHE_PER_ROLE];
-PRIVATE boolean texCacheReady = false;
+/*
+ * One run of TEX3D_CACHE_PER_ROLE entries per role (floor first, then wall),
+ * about 263 KB. C-only: it is allocated by tex3d_art_init() and released by
+ * tex3d_art_free(), so a session that never switches to 3D does not carry it.
+ * Null means no cache, and every lookup then builds its texture again.
+ */
+PRIVATE Tex3dCacheEntry* texCache = null;
+
+/* The cache entry of `key` for a role. Needs texCache to be allocated. */
+PRIVATE inline Tex3dCacheEntry* tex3d_cache_entry(Tex3dRole role, uint32_t key) {
+    return texCache + (int) role * TEX3D_CACHE_PER_ROLE + (key & (TEX3D_CACHE_PER_ROLE - 1));
+}
+
+
+/* Empties every entry of the cache. Keys are 32-bit hashes and 0 is a legal one,
+ * so an empty slot is marked with a value the mixer never produces. */
+PRIVATE void tex3d_cache_clear(void) {
+    if (!texCache) return;
+
+    for (int i = 0; i < 2 * TEX3D_CACHE_PER_ROLE; ++i) texCache[i].key = 0xFFFFFFFFu;
+}
+
+/* The cloud noise cache lives further down, next to the code that fills it. */
+PRIVATE void cloud_cache_free(void);
 
 
 /* FNV-1a over an int, cheap and well mixed for small keys. */
@@ -229,17 +251,13 @@ PUBLIC void tex3d_art_init(void) {
     workSlotNext = 0;
 
     /*
-     * Keys are 32-bit hashes and 0 is a legal one, so a zeroed cache would
-     * answer the first request for key 0 with pixels of black. Clearing the
-     * keys to a value the mixer never produces is enough to make every slot
-     * start empty; the pixels can stay as they are.
+     * A zeroed cache would answer the first request for key 0 with pixels of
+     * black, so every slot starts empty (see tex3d_cache_clear). If the
+     * allocation fails the textures are simply built again on every lookup.
      */
-    memset(texCache, 0, sizeof(texCache));
-    for (int r = 0; r < 2; ++r) {
-        for (int i = 0; i < TEX3D_CACHE_PER_ROLE; ++i) texCache[r][i].key = 0xFFFFFFFFu;
-    }
+    if (!texCache) texCache = new_array(Tex3dCacheEntry, 2 * TEX3D_CACHE_PER_ROLE);
 
-    texCacheReady = true;
+    tex3d_cache_clear();
 
     if (!scrReady) {
         screen_create(&tileScr, TEX3D_TEX_SIZE, TEX3D_TEX_SIZE, &icons_spritesheet);
@@ -252,7 +270,7 @@ PUBLIC void tex3d_art_init(void) {
  * Releases everything this module owns: the texture cache and the 64x64
  * scratch screen. Neither used to be freed, so they survived every switch back
  * to the flat game and every shutdown. The screen holds 4096 bytes of pixels,
- * the cache is a fixed array of slots.
+ * the cache is an array of slots.
  *
  * Called from render3d_free(). The flags are cleared, so switching the mode
  * back on rebuilds what was freed instead of using a dangling screen.
@@ -264,7 +282,10 @@ PUBLIC void tex3d_art_free(void) {
         scrReady = false;
     }
 
-    /* The slots are static; invalidating them is enough. */
+    delete(texCache);
+    cloud_cache_free();
+
+    /* The work slots are static; invalidating them is enough. */
     memset(workSlots, 0, sizeof(workSlots));
     workSlotNext = 0;
 }
@@ -277,11 +298,7 @@ PUBLIC void tex3d_art_invalidate(void) {
     /* Every key includes the Level pointer, so a new world cannot collide with
      * these, but a new level at a recycled address could. Clearing is cheaper
      * than reasoning about that. */
-    if (texCacheReady) {
-        for (int r = 0; r < 2; ++r) {
-        for (int i = 0; i < TEX3D_CACHE_PER_ROLE; ++i) texCache[r][i].key = 0xFFFFFFFFu;
-    }
-    }
+    tex3d_cache_clear();
 }
 
 
@@ -420,7 +437,7 @@ PRIVATE TileId ground_under(Level* level, TileId id) {
 
 
 PUBLIC size_t tex3d_work_bytes(void) {
-    return sizeof(workSlots) + (texCacheReady ? sizeof(texCache) : 0);
+    return sizeof(workSlots) + (texCache ? 2 * TEX3D_CACHE_PER_ROLE * sizeof(Tex3dCacheEntry) : 0);
 }
 
 
@@ -604,13 +621,13 @@ PUBLIC const uint32_t* tex3d_floor_texture(Level* level, int tx, int tz, TileId 
     if (!scrReady) return fallbackTex;
 
     uint32_t key = floor_texture_key(level, tx, tz, id);
-    Tex3dCacheEntry* e = &texCache[TEX3D_ROLE_FLOOR][key & (TEX3D_CACHE_PER_ROLE - 1)];
+    Tex3dCacheEntry* e = texCache ? tex3d_cache_entry(TEX3D_ROLE_FLOOR, key) : null;
 
-    if (texCacheReady && e->key == key) return e->rgb;
+    if (e && e->key == key) return e->rgb;
 
     const uint32_t* built = build_floor_texture(level, tx, tz, id);
 
-    if (built == fallbackTex) return built;
+    if (built == fallbackTex || !e) return built;
 
     e->key = key;
     tex3d_copy_out(e->rgb, built);
@@ -907,7 +924,13 @@ typedef struct CloudCell {
     boolean valid;
 } CloudCell;
 
-PRIVATE CloudCell cloudCells[CLOUD_CACHE_SLOTS];
+/* C-only: allocated the first time a cloud is drawn, released with the rest. */
+PRIVATE CloudCell* cloudCells = null;
+
+
+PRIVATE void cloud_cache_free(void) {
+    delete(cloudCells);
+}
 
 
 PRIVATE void cloudCell_fetch(int ix, int iy, CloudCell* out) {
@@ -930,8 +953,14 @@ PRIVATE double cloud_noise(double x, double y) {
     double sy = fy * fy * (3.0 - 2.0 * fy);
     /* Unsigned: the products overflow int, which is undefined behaviour. */
     unsigned int slot = ((unsigned int) ix * 73856093u ^ (unsigned int) iy * 19349663u) & (CLOUD_CACHE_SLOTS - 1);
-    CloudCell* c = &cloudCells[slot];
+    CloudCell scratch = { 0 };
+    CloudCell* c = &scratch;
     double n00, n10, n01, n11;
+
+    if (!cloudCells) cloudCells = new_array(CloudCell, CLOUD_CACHE_SLOTS);
+
+    /* Without the cache (allocation failed) the cell is computed into scratch. */
+    if (cloudCells) c = &cloudCells[slot];
 
     if (c->valid && c->ix == ix && c->iy == iy) {
         n00 = c->n00;

@@ -55,4 +55,7 @@ PUBLIC void vignette_tick(Level* level, Player* player);
  */
 PUBLIC uint32_t vignette_apply_rgb(uint32_t rgb, int x, int y);
 
+/* Releases the edge table built on first use. Safe to call when it never was. */
+PUBLIC void vignette_free(void);
+
 #endif /* GFX_3D_VIGNETTE_H_ */
