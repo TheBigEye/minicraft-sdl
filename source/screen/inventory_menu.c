@@ -80,6 +80,6 @@ PUBLIC OVERRIDE void inventorymenu_render(Menu* this, Screen* screen) {
 
     char invLabel[] = "inventory";
 
-    font_render_frame(screen, invLabel, strlen(invLabel), 1, 1, 14, 11);
-    menu_render_item_list(screen, 1, 1, 14, 11, &game_player->inventory.items, inv->selected, item_render_inventory);
+    font_render_frame(screen, invLabel, strlen(invLabel), 1, 1, 16, 11);
+    menu_render_item_list(screen, 1, 1, 16, 11, &game_player->inventory.items, inv->selected, item_render_inventory);
 }

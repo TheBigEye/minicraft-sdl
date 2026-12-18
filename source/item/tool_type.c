@@ -17,7 +17,7 @@ PUBLIC const char* tooltype_get_name(ToolType type) {
         case TOOL_SWORD:
             return "Sword";
         case TOOL_PICKAXE:
-            return "Pick";
+            return "Pickaxe";
         case TOOL_AXE:
             return "Axe";
         default:

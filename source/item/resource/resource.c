@@ -56,13 +56,15 @@ PRIVATE TileId cloud_sources[] = {TILE_INFINITE_FALL};
  * Java throws a RuntimeException when the name is longer than six
  * characters; the port logs the same condition and truncates instead, so
  * that a bad name cannot take the game down at startup.
+ *
+ * But here, the limit is 12 characters, because i CAN and because I WANT TO, LOL
  */
 PUBLIC void resource_init(Resource* this, const char* name, int sprite, int color) {
     size_t len = strlen(name);
 
-    if (len > 6) {
-        LOG_ERROR("resource name '%s' cannot be longer than six characters", name);
-        len = 6;
+    if (len > 12) {
+        LOG_ERROR("resource name '%s' cannot be longer than 12 characters", name);
+        len = 12;
     }
 
     memset(this->name, 0, sizeof(this->name));
@@ -92,10 +94,10 @@ PUBLIC void resource_init_all(void) {
     foodresource_init(&resource_apple, "Apple", 9 + 4 * 32, color_get4(-1, 100, 300, 500), 1, 5);
 
     resource_init(&resource_coal, "COAL", 10 + 4 * 32, color_get4(-1, 000, 111, 111));
-    resource_init(&resource_ironOre, "I.ORE", 10 + 4 * 32, color_get4(-1, 100, 322, 544));
-    resource_init(&resource_goldOre, "G.ORE", 10 + 4 * 32, color_get4(-1, 110, 440, 553));
-    resource_init(&resource_ironIngot, "IRON", 11 + 4 * 32, color_get4(-1, 100, 322, 544));
-    resource_init(&resource_goldIngot, "GOLD", 11 + 4 * 32, color_get4(-1, 110, 330, 553));
+    resource_init(&resource_ironOre, "IRON ORE", 10 + 4 * 32, color_get4(-1, 100, 322, 544));
+    resource_init(&resource_goldOre, "GOLD ORE", 10 + 4 * 32, color_get4(-1, 110, 440, 553));
+    resource_init(&resource_ironIngot, "IRON INGOT", 11 + 4 * 32, color_get4(-1, 100, 322, 544));
+    resource_init(&resource_goldIngot, "GOLD INGOT", 11 + 4 * 32, color_get4(-1, 110, 330, 553));
 
     resource_init(&resource_slime, "SLIME", 10 + 4 * 32, color_get4(-1, 10, 30, 50));
     resource_init(&resource_glass, "glass", 12 + 4 * 32, color_get4(-1, 555, 555, 555));

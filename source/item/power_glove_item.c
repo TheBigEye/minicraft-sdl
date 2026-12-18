@@ -14,7 +14,7 @@
 
 
 /* The glove has no per-instance state, so its name is shared. C-only. */
-PRIVATE char name[] = "Pow glove";
+PRIVATE char name[] = "Power glove";
 
 
 /* Constructor. Java: PowerGloveItem() */

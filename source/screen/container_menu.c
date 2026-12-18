@@ -115,15 +115,16 @@ PUBLIC void containermenu_init(Menu* this) {
 PUBLIC OVERRIDE void containermenu_render(Menu* this, Screen* screen) {
     ContainerMenu* cont = (ContainerMenu*) this;
 
-    if (cont->window == 1) screen_set_offset(screen, 8 * 8, 0);
+    /* Wihout this is better visually :D */
+    // if (cont->window == 1) screen_set_offset(screen, 8 * 8, 0);
 
-    font_render_frame(screen, containermenu_title, strlen(containermenu_title), 1, 1, 14, 11);
-    menu_render_item_list(screen, 1, 1, 14, 11, &containermenu_container->items, cont->window == 0 ? cont->selected : -cont->oSelected - 1, item_render_inventory);
+    font_render_frame(screen, containermenu_title, strlen(containermenu_title), 1, 1, 16, 11);
+    menu_render_item_list(screen, 1, 1, 16, 11, &containermenu_container->items, cont->window == 0 ? cont->selected : -cont->oSelected - 1, item_render_inventory);
 
     char s[] = "inventory";
 
-    font_render_frame(screen, s, strlen(s), 15, 1, 15 + 11, 11);
-    menu_render_item_list(screen, 15, 1, 15 + 11, 11, &game_player->inventory.items, cont->window == 1 ? cont->selected : -cont->oSelected - 1, item_render_inventory);
+    font_render_frame(screen, s, strlen(s), 17, 1, 18 + 12, 11);
+    menu_render_item_list(screen, 17, 1, 18 + 12, 11, &game_player->inventory.items, cont->window == 1 ? cont->selected : -cont->oSelected - 1, item_render_inventory);
 
     screen_set_offset(screen, 0, 0);
 }

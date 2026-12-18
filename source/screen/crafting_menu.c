@@ -115,17 +115,17 @@ PUBLIC OVERRIDE void craftingmenu_render(Menu* this, Screen* screen) {
     char s3[] = "Crafting";
     char buf[64] = {0};
 
-    font_render_frame(screen, s1, strlen(s1), 14, 1, 21, 3);
-    font_render_frame(screen, s2, strlen(s2), 14, 4, 21, 11);
-    font_render_frame(screen, s3, strlen(s3), 0, 1, 13, 11);
+    font_render_frame(screen, s1, strlen(s1), 16, 1, 23, 3);
+    font_render_frame(screen, s2, strlen(s2), 16, 4, 23, 11);
+    font_render_frame(screen, s3, strlen(s3), 0, 1, 15, 11);
 
-    menu_render_item_list(screen, 0, 1, 13, 11, craftingmenu_recipes, craft->selected, recipe_render_inventory);
+    menu_render_item_list(screen, 0, 1, 15, 11, craftingmenu_recipes, craft->selected, recipe_render_inventory);
 
     if (craftingmenu_recipes->size > 0) {
         Recipe* recipe = craftingmenu_recipes->elements[craft->selected];
         Item* result = &recipe->resultTemplate;
         int hasResultItems = inventory_count(&game_player->inventory, result);
-        int xo = 15 * 8;
+        int xo = 17 * 8;
 
         screen->render(screen, xo, 2 * 8, item_get_sprite(result), item_get_color(result), 0);
 

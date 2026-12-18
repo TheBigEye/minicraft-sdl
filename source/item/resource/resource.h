@@ -24,9 +24,9 @@ struct Resource {
     /*
      * Fixed buffer, not a String: the singletons are static and their
      * names are set once. Java: `public final String name`, and the
-     * constructor rejects anything longer than six characters.
+     * constructor rejects anything longer than 12 characters.
      */
-    char name[7];
+    char name[13];
     /* Item-row sprite index. Java: `public final int sprite` */
     int sprite;
     /* Sprite palette. Java: `public final int color` */
