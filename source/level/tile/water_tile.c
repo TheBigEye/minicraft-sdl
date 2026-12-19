@@ -84,27 +84,27 @@ PUBLIC OVERRIDE void watertile_render(Tile* this, Screen* screen, Level* level, 
     boolean sr = r && right->connects_to_sand;
 
     if (!u && !l) {
-        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(wRandom.next_int(&wRandom, 4), 0), col, wRandom.next_int(&wRandom, 4));
+        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(wRandom.next_int(&wRandom, 4), 6), col, wRandom.next_int(&wRandom, 4));
     } else {
-        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(l ? 14 : 15, u ? 0 : 1), (su || sl) ? transitionColor2 : transitionColor1, 0);
+        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(l ? 26 : 27, u ? 6 : 7), (su || sl) ? transitionColor2 : transitionColor1, 0);
     }
 
     if (!u && !r) {
-        screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(wRandom.next_int(&wRandom, 4), 0), col, wRandom.next_int(&wRandom, 4));
+        screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(wRandom.next_int(&wRandom, 4), 6), col, wRandom.next_int(&wRandom, 4));
     } else {
-        screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(r ? 16 : 15, u ? 0 : 1), (su || sr) ? transitionColor2 : transitionColor1, 0);
+        screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(r ? 28 : 27, u ? 6 : 7), (su || sr) ? transitionColor2 : transitionColor1, 0);
     }
 
     if (!d && !l) {
-        screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(wRandom.next_int(&wRandom, 4), 0), col, wRandom.next_int(&wRandom, 4));
+        screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(wRandom.next_int(&wRandom, 4), 6), col, wRandom.next_int(&wRandom, 4));
     } else {
-        screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(l ? 14 : 15, d ? 2 : 1), (sd || sl) ? transitionColor2 : transitionColor1, 0);
+        screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(l ? 26 : 27, d ? 8 : 7), (sd || sl) ? transitionColor2 : transitionColor1, 0);
     }
 
     if (!d && !r) {
-        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(wRandom.next_int(&wRandom, 4), 0), col, wRandom.next_int(&wRandom, 4));
+        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(wRandom.next_int(&wRandom, 4), 6), col, wRandom.next_int(&wRandom, 4));
     } else {
-        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(r ? 16 : 15, d ? 2 : 1), (sd || sr) ? transitionColor2 : transitionColor1, 0);
+        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(r ? 28 : 27, d ? 8 : 7), (sd || sr) ? transitionColor2 : transitionColor1, 0);
     }
 }
 

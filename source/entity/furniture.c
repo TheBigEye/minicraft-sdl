@@ -241,15 +241,16 @@ PUBLIC OVERRIDE void furniture_tick(Furniture* this) {
 
 /* Draws the furniture's single sprite at its position. */
 PUBLIC OVERRIDE void furniture_render(Furniture* this, Screen* screen) {
+    
     int x = this->entity.x;
     int y = this->entity.y;
     int sprite = this->sprite;
     int col = this->col;
 
-    screen->render(screen, x - 8, y - 8 - 4, SPRITE(sprite * 2, 8), col, 0);
-    screen->render(screen, x - 0, y - 8 - 4, SPRITE(sprite * 2 + 1, 8), col, 0);
-    screen->render(screen, x - 8, y - 0 - 4, SPRITE(sprite * 2, 9), col, 0);
-    screen->render(screen, x - 0, y - 0 - 4, SPRITE(sprite * 2 + 1, 9), col, 0);
+    screen->render(screen, x - 8, y - 8 - 4, SPRITE(sprite * 2, 13), col, 0);
+    screen->render(screen, x - 0, y - 8 - 4, SPRITE(sprite * 2 + 1, 13), col, 0);
+    screen->render(screen, x - 8, y - 0 - 4, SPRITE(sprite * 2, 14), col, 0);
+    screen->render(screen, x - 0, y - 0 - 4, SPRITE(sprite * 2 + 1, 14), col, 0);
 }
 
 

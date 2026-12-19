@@ -10,7 +10,12 @@
 #include "screen.h"
 
 /* Characters in glyph-sheet order; the first entry is never drawn. */
-const char font_chars[] = "AABCDEFGHIJKLMNOPQRSTUVWXYZ      0123456789.,!?'\"-+=/\\%()<>:;     ";
+const char font_chars[] = " "
+    " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_"
+    "`abcdefghijklmnopqrstuvwxyz{|}~∞ÇÜÉÂÄÀÅÇÊËÈÏÎÌÄÅÉæÆÔÖÒÛÙŸÖÜ¢£¥₧Ƒ"
+    "ÁÍÓÚñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀"
+    "αβΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
+    "абвгдеёжзийклмнопрстуфхцчшщъыьэюяÁÍíÓÚÀÂÈÊËÌÎÏÒÔŒœÙÛÝýŸÃãÕõ";
 
 /*
  * The glyphs are laid out along rows 30 and 31 of the sheet, 32 to a row. Java
@@ -18,11 +23,11 @@ const char font_chars[] = "AABCDEFGHIJKLMNOPQRSTUVWXYZ      0123456789.,!?'\"-+=
  * into row 31 on its own; with the column and the row kept apart the second
  * row has to be asked for.
  */
-#define FONT_GLYPHS_PER_ROW 32
-#define FONT_FIRST_ROW      30
+#define FONT_GLYPHS_PER_ROW 64
+#define FONT_FIRST_ROW      59
 
 /* ASCII -> glyph index, filled in by font_pre_init(). */
-byte font_charsLookup[256];
+unsigned short font_charsLookup[600];
 
 
 /* Fills the reverse lookup table, so drawing needs no linear search. */
@@ -30,7 +35,7 @@ PUBLIC void font_pre_init() {
     size_t d = strlen(font_chars);
 
     for (size_t i = d - 1; i > 0; --i) {
-        font_charsLookup[(int) font_chars[i]] = (byte) i;
+        font_charsLookup[(int) font_chars[i]] = (unsigned short) i;
     }
 
     font_charsLookup[0] = 0;
@@ -47,7 +52,7 @@ PUBLIC void font_draw(char* msg, int msgLen, Screen* screen, int x, int y, int c
     utils_str_to_upper(msg, msgLen);
 
     for (int i = 0; i < msgLen; ++i) {
-        int ix = font_charsLookup[(byte) msg[i]];
+        int ix = font_charsLookup[(unsigned short) msg[i]];
 
         if (ix > 0) {
             int glyph = ix - 1;
@@ -68,31 +73,31 @@ PUBLIC void font_render_frame(Screen* screen, char* title, int titleLength, int 
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
             if (x == x0 && y == y0) {
-                screen->render(screen, (x * 8), (y * 8), SPRITE(0, 13), color_get4(-1, 1, 5, 445), 0);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(2, 3), color_get4(-1, 1, 5, 445), 0);
 
             } else if (x == x1 && y == y0) {
-                screen->render(screen, (x * 8), (y * 8), SPRITE(0, 13), color_get4(-1, 1, 5, 445), 1);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(2, 3), color_get4(-1, 1, 5, 445), 1);
 
             } else if (x == x0 && y == y1) {
-                screen->render(screen, (x * 8), (y * 8), SPRITE(0, 13), color_get4(-1, 1, 5, 445), 2);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(2, 3), color_get4(-1, 1, 5, 445), 2);
 
             } else if (x == x1 && y == y1) {
-                screen->render(screen, (x * 8), (y * 8), SPRITE(0, 13), color_get4(-1, 1, 5, 445), 3);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(2, 3), color_get4(-1, 1, 5, 445), 3);
 
             } else if (y == y0) {
-                screen->render(screen, (x * 8), (y * 8), SPRITE(1, 13), color_get4(-1, 1, 5, 445), 0);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(3, 3), color_get4(-1, 1, 5, 445), 0);
 
             } else if (y == y1) {
-                screen->render(screen, (x * 8), (y * 8), SPRITE(1, 13), color_get4(-1, 1, 5, 445), 2);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(3, 3), color_get4(-1, 1, 5, 445), 2);
 
             } else if (x == x0) {
-                screen->render(screen, (x * 8), (y * 8), SPRITE(2, 13), color_get4(-1, 1, 5, 445), 0);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(4, 3), color_get4(-1, 1, 5, 445), 0);
 
             } else if (x == x1) {
-                screen->render(screen, (x * 8), (y * 8), SPRITE(2, 13), color_get4(-1, 1, 5, 445), 1);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(4, 3), color_get4(-1, 1, 5, 445), 1);
 
             } else {
-                screen->render(screen, (x * 8), (y * 8), SPRITE(2, 13), color_get4(5, 5, 5, 5), 1);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(4, 3), color_get4(5, 5, 5, 5), 1);
             }
         }
     }

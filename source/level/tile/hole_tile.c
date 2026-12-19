@@ -56,15 +56,15 @@ PUBLIC OVERRIDE void holetile_render(Tile* this, Screen* screen, Level* level, i
     boolean sl = l && left->connects_to_sand;
     boolean sr = r && right->connects_to_sand;
 
-    if (!u && !l) screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(0, 0), col, 0);
-    else screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(l ? 14 : 15, u ? 0 : 1), (su || sl) ? transitionColor2 : transitionColor1, 0);
+    if (!u && !l) screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(0, 6), col, 0);
+    else screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(l ? 26 : 27, u ? 6 : 7), (su || sl) ? transitionColor2 : transitionColor1, 0);
 
-    if (!u && !r) screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 0), col, 0);
-    else screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(r ? 16 : 15, u ? 0 : 1), (su || sr) ? transitionColor2 : transitionColor1, 0);
+    if (!u && !r) screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 6), col, 0);
+    else screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(r ? 28 : 27, u ? 6 : 7), (su || sr) ? transitionColor2 : transitionColor1, 0);
 
-    if (!d && !l) screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(2, 0), col, 0);
-    else screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(l ? 14 : 15, d ? 2 : 1), (sd || sl) ? transitionColor2 : transitionColor1, 0);
+    if (!d && !l) screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(2, 6), col, 0);
+    else screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(l ? 26 : 27, d ? 8 : 7), (sd || sl) ? transitionColor2 : transitionColor1, 0);
 
-    if (!d && !r) screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 0), col, 0);
-    else screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(r ? 16 : 15, d ? 2 : 1), (sd || sr) ? transitionColor2 : transitionColor1, 0);
+    if (!d && !r) screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 6), col, 0);
+    else screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(r ? 28 : 27, d ? 8 : 7), (sd || sr) ? transitionColor2 : transitionColor1, 0);
 }

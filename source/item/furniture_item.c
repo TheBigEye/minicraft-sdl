@@ -33,7 +33,7 @@ PUBLIC int furnitureitem_get_color(Item* this) {
 /* Java: FurnitureItem.getSprite(). The icon sprite is the furniture sprite
  * offset into the item row. */
 PUBLIC SpritePx furnitureitem_get_sprite(Item* this) {
-    return SPRITE(this->add.furniture.furniture->sprite, 10);
+    return SPRITE(this->add.furniture.furniture->sprite, 15);
 }
 
 

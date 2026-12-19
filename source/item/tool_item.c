@@ -63,7 +63,7 @@ PUBLIC int toolitem_get_color(Item* this) {
 /* Java: ToolItem.getSprite(). Each tool type occupies one sprite in the
  * tool row. */
 PUBLIC SpritePx toolitem_get_sprite(Item* this) {
-    return SPRITE(this->add.tool.type, 5);
+    return SPRITE(this->add.tool.type, 18);
 }
 
 

@@ -15,7 +15,7 @@
 extern const char font_chars[];
 
 /* Reverse table: ASCII code -> index in font_chars[] (0 = not drawable). */
-extern byte font_charsLookup[256];
+extern unsigned short font_charsLookup[600];
 
 /* Builds font_charsLookup[]; called once at startup. */
 PUBLIC void font_pre_init();

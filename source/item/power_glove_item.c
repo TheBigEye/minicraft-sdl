@@ -35,7 +35,7 @@ PUBLIC int powergloveitem_get_color(Item* this) {
 PUBLIC SpritePx powergloveitem_get_sprite(Item* this) {
     (void) this;
 
-    return SPRITE(7, 4);
+    return SPRITE(7, 17);
 }
 
 

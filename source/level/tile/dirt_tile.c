@@ -67,8 +67,8 @@ PUBLIC OVERRIDE void dirttile_render(Tile* this, Screen* screen, Level* level, i
 
     int col = color_get4(level->dirtColor, level->dirtColor, level->dirtColor - 111, level->dirtColor - 111);
 
-    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(0, 0), col, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 0), col, 0);
-    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(2, 0), col, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 0), col, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(0, 6), col, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 6), col, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(2, 6), col, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 6), col, 0);
 }

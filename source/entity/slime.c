@@ -118,8 +118,8 @@ PUBLIC OVERRIDE void slime_die(Slime* this) {
 
 /* Draws the slime body, squashed while a jump is in progress. */
 PUBLIC OVERRIDE void slime_render(Slime* this, Screen* screen) {
-    int xt = 0;
-    int yt = 18;
+    int xt = 20;
+    int yt = 20;
 
     int xo = this->mob.entity.x - 8;
     int yo = this->mob.entity.y - 11;

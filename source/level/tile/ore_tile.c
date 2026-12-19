@@ -60,10 +60,10 @@ PUBLIC OVERRIDE void oretile_bumped_into(Tile* this, Level* level, int xt, int y
 PUBLIC OVERRIDE void oretile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
     this->add.ore.color = (this->add.ore.toDrop->color & 0xffffff00) + color_get(level->dirtColor);
 
-    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(17, 1), this->add.ore.color, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(18, 1), this->add.ore.color, 0);
-    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(17, 2), this->add.ore.color, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(18, 2), this->add.ore.color, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(15, 8), this->add.ore.color, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(16, 8), this->add.ore.color, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(15, 9), this->add.ore.color, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(16, 9), this->add.ore.color, 0);
 }
 
 

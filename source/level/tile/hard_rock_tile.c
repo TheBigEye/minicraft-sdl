@@ -168,41 +168,41 @@ PUBLIC OVERRIDE void hardrocktile_render(Tile* this, Screen* screen, Level* leve
 
     if (!u && !l) {
         if (!ul) {
-            screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(0, 0), col, 0);
+            screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(0, 6), col, 0);
         } else {
-            screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(7, 0), transitionColor, 3);
+            screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(15, 6), transitionColor, 3);
         }
     } else {
-        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(l ? 6 : 5, u ? 2 : 1), transitionColor, 3);
+        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(l ? 14 : 13, u ? 8 : 7), transitionColor, 3);
     }
 
     if (!u && !r) {
         if (!ur) {
-            screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 0), col, 0);
+            screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 6), col, 0);
         } else {
-            screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(8, 0), transitionColor, 3);
+            screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(16, 6), transitionColor, 3);
         }
     } else {
-        screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(r ? 4 : 5, u ? 2 : 1), transitionColor, 3);
+        screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(r ? 12 : 13, u ? 8 : 7), transitionColor, 3);
     }
 
     if (!d && !l) {
         if (!dl) {
-            screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(2, 0), col, 0);
+            screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(2, 6), col, 0);
         } else {
-            screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(7, 1), transitionColor, 3);
+            screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(15, 7), transitionColor, 3);
         }
     } else {
-        screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(l ? 6 : 5, d ? 0 : 1), transitionColor, 3);
+        screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(l ? 14 : 13, d ? 6 : 7), transitionColor, 3);
     }
 
     if (!d && !r) {
         if (!dr) {
-            screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 0), col, 0);
+            screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 6), col, 0);
         } else {
-            screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(8, 1), transitionColor, 3);
+            screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(16, 7), transitionColor, 3);
         }
     } else {
-        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(r ? 4 : 5, d ? 0 : 1), transitionColor, 3);
+        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(r ? 12 : 13, d ? 6 : 7), transitionColor, 3);
     }
 }

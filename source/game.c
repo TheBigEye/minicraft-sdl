@@ -512,7 +512,7 @@ PRIVATE void game_render_gui(void) {
 
     for (int y = 0; y < 2; ++y) {
         for (int x = 0; x < 36; ++x) {
-            game_screen.render(&game_screen, x * 8, game_screen.h - 16 + (y * 8), SPRITE(0, 12), color_get4(0, 0, 0, 0), 0);
+            game_screen.render(&game_screen, x * 8, game_screen.h - 16 + (y * 8), SPRITE(0, 3), color_get4(0, 0, 0, 0), 0);
         }
     }
 
@@ -520,22 +520,22 @@ PRIVATE void game_render_gui(void) {
         /* The HUD: health on top, stamina below it. */
         for (int i = 0; i < 10; ++i) {
             if (i < game_player->mob.health) {
-                game_screen.render(&game_screen, i * 8, game_screen.h - 16, SPRITE(0, 12), color_get4(000, 200, 500, 533), 0);
+                game_screen.render(&game_screen, i * 8, game_screen.h - 16, SPRITE(0, 3), color_get4(000, 200, 500, 533), 0);
             } else {
-                game_screen.render(&game_screen, i * 8, game_screen.h - 16, SPRITE(0, 12), color_get4(000, 100, 000, 000), 0);
+                game_screen.render(&game_screen, i * 8, game_screen.h - 16, SPRITE(0, 3), color_get4(000, 100, 000, 000), 0);
             }
 
             if (game_player->staminaRechargeDelay > 0) {
                 if (game_player->staminaRechargeDelay / 4 % 2 == 0) {
-                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, SPRITE(1, 12), color_get4(000, 555, 000, 000), 0);
+                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, SPRITE(1, 3), color_get4(000, 555, 000, 000), 0);
                 } else {
-                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, SPRITE(1, 12), color_get4(000, 110, 000, 000), 0);
+                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, SPRITE(1, 3), color_get4(000, 110, 000, 000), 0);
                 }
             } else {
                 if (i < game_player->stamina) {
-                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, SPRITE(1, 12), color_get4(000, 220, 550, 553), 0);
+                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, SPRITE(1, 3), color_get4(000, 220, 550, 553), 0);
                 } else {
-                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, SPRITE(1, 12), color_get4(000, 110, 000, 000), 0);
+                    game_screen.render(&game_screen, i * 8, game_screen.h - 8, SPRITE(1, 3), color_get4(000, 110, 000, 000), 0);
                 }
             }
         }
@@ -566,19 +566,19 @@ PRIVATE void game_render_focus_nagger(void) {
     int w = c2fLen;
     int h = 1;
 
-    game_screen.render(&game_screen, xx - 8, yy - 8, SPRITE(0, 13), color_get4(-1, 1, 5, 445), 0);
-    game_screen.render(&game_screen, xx + w * 8, yy - 8, SPRITE(0, 13), color_get4(-1, 1, 5, 445), 1);
-    game_screen.render(&game_screen, xx - 8, yy + 8, SPRITE(0, 13), color_get4(-1, 1, 5, 445), 2);
-    game_screen.render(&game_screen, xx + w * 8, yy + 8, SPRITE(0, 13), color_get4(-1, 1, 5, 445), 3);
+    game_screen.render(&game_screen, xx - 8, yy - 8, SPRITE(2, 3), color_get4(-1, 1, 5, 445), 0);
+    game_screen.render(&game_screen, xx + w * 8, yy - 8, SPRITE(2, 3), color_get4(-1, 1, 5, 445), 1);
+    game_screen.render(&game_screen, xx - 8, yy + 8, SPRITE(2, 3), color_get4(-1, 1, 5, 445), 2);
+    game_screen.render(&game_screen, xx + w * 8, yy + 8, SPRITE(2, 3), color_get4(-1, 1, 5, 445), 3);
 
     for (int x = 0; x < w; ++x) {
-        game_screen.render(&game_screen, xx + x * 8, yy - 8, SPRITE(1, 13), color_get4(-1, 1, 5, 445), 0);
-        game_screen.render(&game_screen, xx + x * 8, yy + 8, SPRITE(1, 13), color_get4(-1, 1, 5, 445), 2);
+        game_screen.render(&game_screen, xx + x * 8, yy - 8, SPRITE(3, 3), color_get4(-1, 1, 5, 445), 0);
+        game_screen.render(&game_screen, xx + x * 8, yy + 8, SPRITE(3, 3), color_get4(-1, 1, 5, 445), 2);
     }
 
     for (int y = 0; y < h; ++y) {
-        game_screen.render(&game_screen, xx - 8, yy + y * 8, SPRITE(2, 13), color_get4(-1, 1, 5, 445), 0);
-        game_screen.render(&game_screen, xx + w * 8, yy + y * 8, SPRITE(2, 13), color_get4(-1, 1, 5, 445), 1);
+        game_screen.render(&game_screen, xx - 8, yy + y * 8, SPRITE(4, 3), color_get4(-1, 1, 5, 445), 0);
+        game_screen.render(&game_screen, xx + w * 8, yy + y * 8, SPRITE(4, 3), color_get4(-1, 1, 5, 445), 1);
     }
 
     if ((game_tickCount / 20) % 2 == 0) {
@@ -621,7 +621,7 @@ PRIVATE void game_render(void) {
 
             for (int y = 0; y < 28; ++y) {
                 for (int x = 0; x < 38; ++x) {
-                    game_screen.render(&game_screen, x * 8 - ((xScroll / 4) & 7), y * 8 - ((yScroll / 4) & 7), SPRITE(0, 0), col, 0);
+                    game_screen.render(&game_screen, x * 8 - ((xScroll / 4) & 7), y * 8 - ((yScroll / 4) & 7), SPRITE(0, 6), col, 0);
                 }
             }
         }

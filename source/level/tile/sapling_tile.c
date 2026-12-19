@@ -36,7 +36,7 @@ PUBLIC OVERRIDE void saplingtile_render(Tile* this, Screen* screen, Level* level
 
     int col = color_get4(10, 40, 50, -1);
 
-    screen->render(screen, x * 16 + 4, y * 16 + 4, SPRITE(11, 3), col, 0);
+    screen->render(screen, x * 16 + 4, y * 16 + 4, SPRITE(23, 9), col, 0);
 }
 
 

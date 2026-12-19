@@ -34,10 +34,10 @@ PUBLIC OVERRIDE void cactustile_render(Tile* this, Screen* screen, Level* level,
 
     int col = color_get4(20, 40, 50, level->sandColor);
 
-    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(8, 2), col, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(9, 2), col, 0);
-    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(8, 3), col, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(9, 3), col, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(8, 8), col, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(9, 8), col, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(8, 9), col, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(9, 9), col, 0);
 }
 
 

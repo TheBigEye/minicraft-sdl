@@ -92,7 +92,7 @@ PUBLIC OVERRIDE void spark_render(Spark* this, Screen* screen) {
     }
 
     int xt = 8;
-    int yt = 13;
+    int yt = 3;
     int x = this->entity.x;
     int y = this->entity.y;
 

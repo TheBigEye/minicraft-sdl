@@ -580,7 +580,7 @@ PRIVATE int player_get_attack_damage(Player* this, Entity* e) {
  */
 PUBLIC OVERRIDE void player_render(Player* this, Screen* screen) {
     int xt = 0;
-    int yt = 14;
+    int yt = 20;
 
     int flip1 = (this->mob.walkDist >> 3) & 1;
     int flip2 = (this->mob.walkDist >> 3) & 1;
@@ -612,13 +612,13 @@ PUBLIC OVERRIDE void player_render(Player* this, Screen* screen) {
             waterColor = color_get4(-1, 335, 5, 115);
         }
 
-        screen->render(screen, xo + 0, yo + 3, SPRITE(5, 13), waterColor, 0);
-        screen->render(screen, xo + 8, yo + 3, SPRITE(5, 13), waterColor, 1);
+        screen->render(screen, xo + 0, yo + 3, SPRITE(9, 3), waterColor, 0);
+        screen->render(screen, xo + 8, yo + 3, SPRITE(9, 3), waterColor, 1);
     }
 
     if (this->attackTime > 0 && this->attackDir == 1) {
-        screen->render(screen, xo + 0, yo - 4, SPRITE(6, 13), color_get4(-1, 555, 555, 555), 0);
-        screen->render(screen, xo + 8, yo - 4, SPRITE(6, 13), color_get4(-1, 555, 555, 555), 1);
+        screen->render(screen, xo + 0, yo - 4, SPRITE(6, 3), color_get4(-1, 555, 555, 555), 0);
+        screen->render(screen, xo + 8, yo - 4, SPRITE(6, 3), color_get4(-1, 555, 555, 555), 1);
 
         if (this->attackItem) {
             item_render_icon(this->attackItem, screen, xo + 4, yo - 4);
@@ -644,8 +644,8 @@ PUBLIC OVERRIDE void player_render(Player* this, Screen* screen) {
     }
 
     if (this->attackTime > 0 && this->attackDir == 2) {
-        screen->render(screen, xo - 4, yo, SPRITE(7, 13), color_get4(-1, 555, 555, 555), 1);
-        screen->render(screen, xo - 4, yo + 8, SPRITE(7, 13), color_get4(-1, 555, 555, 555), 3);
+        screen->render(screen, xo - 4, yo, SPRITE(7, 3), color_get4(-1, 555, 555, 555), 1);
+        screen->render(screen, xo - 4, yo + 8, SPRITE(7, 3), color_get4(-1, 555, 555, 555), 3);
 
         if (this->attackItem) {
             item_render_icon(this->attackItem, screen, xo - 4, yo + 4);
@@ -653,8 +653,8 @@ PUBLIC OVERRIDE void player_render(Player* this, Screen* screen) {
     }
 
     if (this->attackTime > 0 && this->attackDir == 3) {
-        screen->render(screen, xo + 8 + 4, yo, SPRITE(7, 13), color_get4(-1, 555, 555, 555), 0);
-        screen->render(screen, xo + 8 + 4, yo + 8, SPRITE(7, 13), color_get4(-1, 555, 555, 555), 2);
+        screen->render(screen, xo + 8 + 4, yo, SPRITE(7, 3), color_get4(-1, 555, 555, 555), 0);
+        screen->render(screen, xo + 8 + 4, yo + 8, SPRITE(7, 3), color_get4(-1, 555, 555, 555), 2);
 
         if (this->attackItem) {
             item_render_icon(this->attackItem, screen, xo + 8 + 4, yo + 4);
@@ -662,8 +662,8 @@ PUBLIC OVERRIDE void player_render(Player* this, Screen* screen) {
     }
 
     if (this->attackTime > 0 && this->attackDir == 0) {
-        screen->render(screen, xo + 0, yo + 8 + 4, SPRITE(6, 13), color_get4(-1, 555, 555, 555), 2);
-        screen->render(screen, xo + 8, yo + 8 + 4, SPRITE(6, 13), color_get4(-1, 555, 555, 555), 3);
+        screen->render(screen, xo + 0, yo + 8 + 4, SPRITE(6, 3), color_get4(-1, 555, 555, 555), 2);
+        screen->render(screen, xo + 8, yo + 8 + 4, SPRITE(6, 3), color_get4(-1, 555, 555, 555), 3);
 
         if (this->attackItem) {
             item_render_icon(this->attackItem, screen, xo + 4, yo + 8 + 4);

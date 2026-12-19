@@ -151,8 +151,8 @@ PUBLIC OVERRIDE void airwizard_do_hurt(AirWizard* this, int damage, int attackDi
 
 /* Draws the wizard sprite with its walk animation and facing. */
 PUBLIC OVERRIDE void airwizard_render(AirWizard* this, Screen* screen) {
-    int xt = 8;
-    int yt = 14;
+    int xt = 10;
+    int yt = 20;
 
     int flip1 = (this->mob.walkDist >> 3) & 1;
     int flip2 = (this->mob.walkDist >> 3) & 1;

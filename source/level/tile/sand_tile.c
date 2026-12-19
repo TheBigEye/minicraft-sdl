@@ -93,22 +93,22 @@ PUBLIC OVERRIDE void sandtile_render(Tile* this, Screen* screen, Level* level, i
     boolean steppedOn = level->get_data(level, x, y) > 0;
 
     if (!u && !l) {
-        if (!steppedOn) screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(0, 0), col, 0);
-        else screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(3, 1), col, 0);
+        if (!steppedOn) screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(0, 6), col, 0);
+        else screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(3, 7), col, 0);
     } else {
-        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(l ? 11 : 12, u ? 0 : 1), transitionColor, 0);
+        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(l ? 19 : 20, u ? 6 : 7), transitionColor, 0);
     }
 
-    if (!u && !r) screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 0), col, 0);
-    else screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(r ? 13 : 12, u ? 0 : 1), transitionColor, 0);
+    if (!u && !r) screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 6), col, 0);
+    else screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(r ? 21 : 20, u ? 6 : 7), transitionColor, 0);
 
-    if (!d && !l) screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(2, 0), col, 0);
-    else screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(l ? 11 : 12, d ? 2 : 1), transitionColor, 0);
+    if (!d && !l) screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(2, 6), col, 0);
+    else screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(l ? 19 : 20, d ? 8 : 7), transitionColor, 0);
 
     if (!d && !r) {
-        if (!steppedOn) screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 0), col, 0);
-        else screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 1), col, 0);
+        if (!steppedOn) screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 6), col, 0);
+        else screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 7), col, 0);
     } else {
-        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(r ? 13 : 12, d ? 2 : 1), transitionColor, 0);
+        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(r ? 21 : 20, d ? 8 : 7), transitionColor, 0);
     }
 }

@@ -32,10 +32,10 @@ PUBLIC OVERRIDE void cloudcactustile_render(Tile* this, Screen* screen, Level* l
 
     int col = color_get4(444, 111, 333, 555);
 
-    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(17, 1), col, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(18, 1), col, 0);
-    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(17, 2), col, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(18, 2), col, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(15, 8), col, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(16, 8), col, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(15, 9), col, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(16, 9), col, 0);
 }
 
 

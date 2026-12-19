@@ -128,10 +128,10 @@ PUBLIC OVERRIDE void wheattile_render(Tile* this, Screen* screen, Level* level, 
         icon = 3;
     }
 
-    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(4 + icon, 3), col, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(4 + icon, 3), col, 0);
-    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(4 + icon, 3), col, 1);
-    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(4 + icon, 3), col, 1);
+    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(6 + icon, 10), col, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(6 + icon, 10), col, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(6 + icon, 10), col, 1);
+    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(6 + icon, 10), col, 1);
 }
 
 

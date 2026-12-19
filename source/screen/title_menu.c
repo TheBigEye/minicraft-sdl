@@ -74,7 +74,7 @@ PUBLIC OVERRIDE void titlemenu_render(Menu* this, Screen* screen) {
 
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            screen->render(screen, xo + x * 8, yo + y * 8, SPRITE(x, y + 6), titleColor, 0);
+            screen->render(screen, xo + x * 8, yo + y * 8, SPRITE(x, y + 0), titleColor, 0);
         }
     }
 

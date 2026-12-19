@@ -70,7 +70,7 @@ PUBLIC OVERRIDE void zombie_tick(Zombie* this) {
 /* Draws the zombie sprite with its walk animation and facing. */
 PUBLIC OVERRIDE void zombie_render(Zombie* this, Screen* screen) {
     int xt = 0;
-    int yt = 14;
+    int yt = 20;
 
     int flip1 = (this->mob.walkDist >> 3) & 1;
     int flip2 = (this->mob.walkDist >> 3) & 1;
