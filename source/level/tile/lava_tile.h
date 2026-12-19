@@ -1,7 +1,7 @@
 /*
  * lava_tile.h - The lava tile (Java: tile.LavaTile).
  *
- * An animated, glowing surface (light radius 6) crossable only by
+ * An animated, glowing surface (light radius 5) crossable only by
  * swimming; it slowly spreads into neighbouring holes.
  */
 #ifndef LEVEL_TILE_LAVA_TILE_H_
@@ -26,5 +26,8 @@ PUBLIC OVERRIDE boolean lavatile_may_pass(Tile* this, Level* level, int x, int y
 
 /* Java: LavaTile.getLightRadius(Level, int, int) */
 PUBLIC OVERRIDE int lavatile_get_light_radius(Tile* this, Level* level, int x, int y);
+
+/* Java: LavaTile.getLightIntensReduce(Level, int, int) (Minicraft Delux) */
+PUBLIC OVERRIDE int lavatile_get_light_intens_reduce(Tile* this, Level* level, int x, int y);
 
 #endif /* LEVEL_TILE_LAVA_TILE_H_ */

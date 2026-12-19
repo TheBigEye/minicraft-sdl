@@ -35,7 +35,7 @@ PUBLIC void toolitem_render_icon(Item* this, Screen* screen, int x, int y);
 PUBLIC void toolitem_render_inventory(Item* this, Screen* screen, int x, int y);
 
 /*
- * Composes "Material Type", for example "Iron Pick".
+ * Composes "Material Type", for example "Iron Pickaxe".
  * Java: ToolItem.getName(), which returns a String; the port writes into
  * `buf` instead, so that no caller has to free it.
  */

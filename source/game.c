@@ -15,6 +15,7 @@
 #include "extern/icons_data.h"
 #include "game.h"
 #include "gfx/color.h"
+#include "gfx/daylight.h"
 #include "gfx/font.h"
 #include "gfx/3d/render3d.h"
 #include "gfx/3d/vignette.h"
@@ -131,7 +132,7 @@ PRIVATE void set_video_driver_hint(void) {
 
 /* Main framebuffer the world and the HUD draw into. */
 Screen game_screen;
-/* Light map overlaid on the underground levels. */
+/* Light map overlaid on the caves, and above ground at night. */
 Screen game_lightScreen;
 
 /* Frames and ticks of the last second, for the FPS counter. */
@@ -160,6 +161,9 @@ PRIVATE int game_playerDeadTime = 0;
 PRIVATE int game_wonTimer = 0;
 /* Ticks played this run. */
 int game_gameTime = 0;
+/* Ticks of the day and night cycle, and the phase they are in. Java: `tickCount`, `dayTime` */
+unsigned long game_dayTicks = 0;
+int game_dayTime = 0;
 /* Index into game_levels. */
 PRIVATE int game_currentLevel;
 /* Set once the air wizard is down. Java: `private boolean hasWon` */
@@ -322,6 +326,11 @@ PUBLIC void game_reset(void) {
     memset(game_levels, 0, sizeof(game_levels));
 
     game_currentLevel = 3;
+
+    /* Every run starts at the first tick of a full day. */
+    game_dayTicks = 0;
+    game_dayTime = 0;
+
     level_create(game_levels + 4, 128, 128, 1, 0);
     level_create(game_levels + 3, 128, 128, 0, game_levels + 4);
     level_create(game_levels + 2, 128, 128, -1, game_levels + 3);
@@ -412,6 +421,10 @@ PRIVATE void game_tick(void) {
         if (game_menu) {
             game_menu->tick(game_menu);
         } else {
+            /* The day goes on while the game does, and only then. */
+            ++game_dayTicks;
+            game_dayTime = daylight_phase(game_dayTicks);
+
             if (game_player->mob.entity.removed) {
                 ++game_playerDeadTime;
 
@@ -508,6 +521,10 @@ PRIVATE void game_render_gui(void) {
 
         string_format(fpsticks, "%dfps %dticks", game_frames, game_ticks);
         font_draw(fpsticks, strlen(fpsticks), &game_screen, 2, 2, color_get4(000, 200, 500, 533));
+
+        /* The phase of the day, 0 to 9. Java: Font.drawTextSprites("time" + dayTime, ...) in debug mode */
+        string_format(fpsticks, "time %d", game_dayTime);
+        font_draw(fpsticks, strlen(fpsticks), &game_screen, 2, 10, color_get4(000, 200, 500, 533));
     #endif
 
     for (int y = 0; y < 2; ++y) {
@@ -594,7 +611,8 @@ PRIVATE void game_render_focus_nagger(void) {
  *
  * Renders one frame: clamps the camera around the player, paints the sky
  * background above ground, then the background, the sprites and the light
- * overlay, and finishes with the GUI.
+ * overlay (in the caves, and above ground from dusk to dawn), and finishes
+ * with the GUI.
  */
 PRIVATE void game_render(void) {
     game_3dFrame = false;
@@ -630,9 +648,15 @@ PRIVATE void game_render(void) {
         game_level->render_sprites(game_level, &game_screen, xScroll, yScroll);
 
         if (game_currentLevel < 3) {
+            /* The caves: always dark, lit by what is in them. */
             game_lightScreen.clear(&game_lightScreen, 0);
-            game_level->render_light(game_level, &game_lightScreen, xScroll, yScroll);
-            screen_overlay(&game_screen, &game_lightScreen, xScroll, yScroll);
+            game_level->render_light(game_level, &game_lightScreen, xScroll, yScroll, 0);
+            screen_overlay(&game_screen, &game_lightScreen, 0);
+        } else if (daylight_is_dark(game_dayTime)) {
+            /* Above ground, the same pass, but only from dusk to dawn, and tinted by the hour. */
+            game_lightScreen.clear(&game_lightScreen, 0);
+            game_level->render_light(game_level, &game_lightScreen, xScroll, yScroll, daylight_extra_radius(game_dayTime));
+            screen_overlay(&game_screen, &game_lightScreen, daylight_overlay(game_dayTime));
         }
     }
 

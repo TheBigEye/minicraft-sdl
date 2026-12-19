@@ -27,6 +27,7 @@ STATIC unsigned long long int entity_seedUniquifier = 0;
  * collision radius is 6 pixels, as in the original.
  */
 PUBLIC void entity_create(Entity* this) {
+    /* Two calls: implement_all() takes up to sixteen methods and Entity has seventeen. */
     implement_all(
         this,
         entity,
@@ -39,8 +40,14 @@ PUBLIC void entity_create(Entity* this) {
         is_blockable_by,
         touch_item,
         can_swim,
-        use,
+        use
+    );
+    implement_all(
+        this,
+        entity,
         get_light_radius,
+        get_light_intens_reduce,
+        get_light_y_shift,
         die, do_hurt,
         is_swimming,
         free
@@ -202,12 +209,30 @@ PUBLIC boolean entity_use(Entity* this, Player* player, int attackDir) {
 }
 
 
-/* Base get_light_radius(): emits no light; Lantern overrides with 8. */
+/* Base get_light_radius(): emits no light; the player and the lantern override it. */
 PUBLIC int entity_get_light_radius(Entity* this) {
     /* public int getLightRadius() { return 0; } */
     (void) this;
 
     return 0;
+}
+
+
+/* Base get_light_intens_reduce(): a light at full strength. */
+PUBLIC int entity_get_light_intens_reduce(Entity* this) {
+    /* public int getLightIntensReduce() { return 0; } */
+    (void) this;
+
+    return 0;
+}
+
+
+/* Base get_light_y_shift(): the light sits half a sprite below the position (SpriteSheet.halfSpriteSize). */
+PUBLIC int entity_get_light_y_shift(Entity* this) {
+    /* public int getLightYShift() { return SpriteSheet.halfSpriteSize; } */
+    (void) this;
+
+    return 4;
 }
 
 

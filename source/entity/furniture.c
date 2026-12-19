@@ -239,9 +239,8 @@ PUBLIC OVERRIDE void furniture_tick(Furniture* this) {
 }
 
 
-/* Draws the furniture's single sprite at its position. */
+/* Draws the furniture at its position: one 16x16 sprite, made of four 8x8 tiles. */
 PUBLIC OVERRIDE void furniture_render(Furniture* this, Screen* screen) {
-    
     int x = this->entity.x;
     int y = this->entity.y;
     int sprite = this->sprite;

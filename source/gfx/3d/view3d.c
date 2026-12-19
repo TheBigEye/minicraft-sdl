@@ -22,6 +22,7 @@
 #include "texture3d.h"
 #include "world3d.h"
 #include "../color.h"
+#include "../daylight.h"
 #include "../../entity/entity_id.h"
 #include "../../entity/furniture.h"
 #include "../../entity/item_entity.h"
@@ -200,6 +201,31 @@ PRIVATE uint32_t scale_color(uint32_t c, int num, int den) {
     int b = ((int) (c & 255u)) * num / den;
 
     return VIEW3D_RGB(clamp_int(r, 0, 255), clamp_int(g, 0, 255), clamp_int(b, 0, 255));
+}
+
+
+/*
+ * The colour of the light of the world this frame, one multiplier per channel
+ * (0..255, 255 = untouched). Above ground it follows the day and night cycle
+ * (see daylight.h); underground there is no day, and it stays at 255 because the
+ * caves have no daylight to take away.
+ *
+ * It is read where the surface gets its light (the light grid's base), where the
+ * sky is painted, and where the fog and the sea take their colour from the sky,
+ * so that all four go dark and orange together.
+ */
+PRIVATE int view3d_ambientR = 255;
+PRIVATE int view3d_ambientG = 255;
+PRIVATE int view3d_ambientB = 255;
+
+
+/* `c` with the ambient light of the frame applied. */
+PRIVATE uint32_t tint_ambient(uint32_t c) {
+    int r = ((int) ((c >> 16) & 255u)) * view3d_ambientR / 255;
+    int g = ((int) ((c >> 8) & 255u)) * view3d_ambientG / 255;
+    int b = ((int) (c & 255u)) * view3d_ambientB / 255;
+
+    return VIEW3D_RGB(r, g, b);
 }
 
 
@@ -835,7 +861,12 @@ PRIVATE void collect_lights(Level* level, Player* player) {
     int plr = player->mob.entity.get_light_radius(&player->mob.entity);
     double torchR = plr > 2 ? (double) plr + 1.5 : 4.6;
 
-    if (level->depth >= 0) torchR = 0.0;   /* daylight / sky need no torch */
+    /*
+     * Daylight and the sky need no torch, and a bare hand lights nothing at night
+     * either, as in the flat game. A lantern in the hand does, and it shows from
+     * dusk on: by day the world is already as bright as light gets.
+     */
+    if (level->depth >= 0 && plr <= 2) torchR = 0.0;
 
     if (torchR > 0.0) {
         /* Held slightly ahead of the eyes, like POTC's hand torch. */
@@ -979,6 +1010,13 @@ PRIVATE void build_light_grid(Level* level) {
         baseR = 255.0 * 4.0;
         baseG = 255.0 * 4.0;
         baseB = 255.0 * 4.0;
+    }
+
+    /* Above ground the base is the light of the sky, which the hour takes away from. */
+    if (level->depth >= 0) {
+        baseR = baseR * view3d_ambientR / 255.0;
+        baseG = baseG * view3d_ambientG / 255.0;
+        baseB = baseB * view3d_ambientB / 255.0;
     }
 
     for (int gz = 0; gz < LG_DIM; ++gz) {
@@ -3049,7 +3087,7 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
     uint32_t horizonCol = 0;
 
     if (!cave) {
-        horizonCol = tex3d_sky_color(level->depth, v3.cam.yaw, 0.0, v3.cam.x, v3.cam.z, tile_tickCount);
+        horizonCol = tint_ambient(tex3d_sky_color(level->depth, v3.cam.yaw, 0.0, v3.cam.x, v3.cam.z, tile_tickCount));
     }
 
     int fogR = (int) ((horizonCol >> 16) & 255u);
@@ -3198,6 +3236,9 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                     /* Fallback haze when no surface level exists (title/tests). */
                     c = scale_color(c, 80, 100);
                 }
+
+                /* Everything seen through the sky is lit by the hour. */
+                if (!cave) c = tint_ambient(c);
             } else {
                 double d = zl;
                 double xd = (x + 0.5 - v3.cam.xCenter) / v3.cam.fov;
@@ -3358,7 +3399,9 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                      * lamp. The cave's darkness should swallow it like everything
                      * else down there.
                      */
-                    const int wr = 82, wg = 104, wb = 140;
+                    const int wr = 82 * view3d_ambientR / 255;
+                    const int wg = 104 * view3d_ambientG / 255;
+                    const int wb = 140 * view3d_ambientB / 255;
 
                     /*
                      * Two-stage fade, and the second stage is the one that
@@ -3475,7 +3518,8 @@ PRIVATE void draw_held_item(Player* player) {
 
         lightFloor = clamp_int(m, 115, 255);
     } else {
-        lightFloor = 245;
+        /* Above ground the hand is in the hour's light, never below the same ~45% the caves use. */
+        lightFloor = clamp_int(245 * (view3d_ambientR + view3d_ambientG + view3d_ambientB) / 765, 115, 245);
     }
 
     int atkMax = player->attackItem ? 10 : 5;
@@ -3582,6 +3626,13 @@ PRIVATE void view3d_render_impl(FirstPersonView* this, Level* level, Player* pla
     for (int i = 0; i < VIEW3D_PIXELS; ++i) {
         v3.fb.depth[i] = VIEW3D_FAR;
         v3.fb.tex[i] = 0;
+    }
+
+    /* The hour of the day, for everything above ground. */
+    if (level->depth >= 0) {
+        daylight_ambient(game_dayTicks, &view3d_ambientR, &view3d_ambientG, &view3d_ambientB);
+    } else {
+        view3d_ambientR = view3d_ambientG = view3d_ambientB = 255;
     }
 
     reset_vert_cache();

@@ -24,11 +24,12 @@ typedef struct Resource Resource;
 struct Resource {
     /*
      * Fixed buffer, not a String: the singletons are static and their
-     * names are set once. Java: `public final String name`, and the
-     * constructor rejects anything longer than 12 characters.
+     * names are set once. Java: `public final String name`, whose
+     * constructor rejects anything longer than six characters; this port
+     * allows 12 (see resource_init()).
      */
     char name[13];
-    /* Where the icon is on the sheet. Java: `public final int sprite` (x + y * 32) */
+    /* Where the icon is on the sheet. Java: `public final int sprite`, an `x + y * 32` int */
     SpritePx sprite;
     /* Sprite palette. Java: `public final int color` */
     int color;

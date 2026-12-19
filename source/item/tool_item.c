@@ -82,8 +82,9 @@ PUBLIC void toolitem_render_icon(Item* this, Screen* screen, int x, int y) {
  *
  * 32 bytes is more than enough: toolitem_get_name() writes
  * "<level> <type>", and the longest pairing of the two tables is
- * "Rock Workbench", 15 bytes including the terminator. The getter is the
- * only writer and reads nothing else.
+ * "Wood Pickaxe" (and the other four-letter materials with "Pickaxe"),
+ * 13 bytes including the terminator. The getter is the only writer and
+ * reads nothing else.
  */
 PUBLIC void toolitem_render_inventory(Item* this, Screen* screen, int x, int y) {
     screen->render(screen, x, y, toolitem_get_sprite(this), toolitem_get_color(this), 0);
@@ -95,7 +96,7 @@ PUBLIC void toolitem_render_inventory(Item* this, Screen* screen, int x, int y) 
 }
 
 
-/* Java: ToolItem.getName(). Composes "Material Type", e.g. "Iron Pick". */
+/* Java: ToolItem.getName(). Composes "Material Type", e.g. "Iron Pickaxe". */
 PUBLIC void toolitem_get_name(Item* this, char* buf, size_t size) {
     snprintf(buf, size, "%s %s", TOOLITEM_LEVEL_NAMES[this->add.tool.level], tooltype_get_name(this->add.tool.type));
 }

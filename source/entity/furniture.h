@@ -20,7 +20,7 @@ struct Furniture {
     /* Ticks left before it can be pushed again, and the direction of the
      * push. Java: `protected int pushTime` and pushDir. */
     int pushTime, pushDir;
-    /* Packed colour and sprite index it is drawn with. */
+    /* Packed colour it is drawn with, and which of the six furniture sprites it is (0..5). */
     int col, sprite;
     /* Display name; the furniture owns it. Java: `protected String name` */
     String name;

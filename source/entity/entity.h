@@ -65,6 +65,8 @@ PUBLIC void    entity_touch_item(Entity* this, struct ItemEntity* item);
 PUBLIC boolean entity_can_swim(Entity* this);
 PUBLIC boolean entity_use(Entity* this, struct Player* player, int attackDir);
 PUBLIC int     entity_get_light_radius(Entity* this);
+PUBLIC int     entity_get_light_intens_reduce(Entity* this);
+PUBLIC int     entity_get_light_y_shift(Entity* this);
 PUBLIC void    entity_die(Entity* this);
 PUBLIC void    entity_do_hurt(Entity* this, int damage, int attackDir);
 PUBLIC boolean entity_is_swimming(Entity* this);
@@ -102,6 +104,12 @@ struct Entity {
     method(entity_use) use;
     /* Java: Entity.getLightRadius() */
     method(entity_get_light_radius) get_light_radius;
+    /* How much weaker than full the light is at its centre, 0..255.
+     * Java: Entity.getLightIntensReduce() (Minicraft Delux) */
+    method(entity_get_light_intens_reduce) get_light_intens_reduce;
+    /* Pixels the light's centre sits below the entity's position.
+     * Java: Entity.getLightYShift() (Minicraft Delux) */
+    method(entity_get_light_y_shift) get_light_y_shift;
     /* Java: Mob.die() */
     method(entity_die) die;
     /* Java: Mob.doHurt(int, int) */

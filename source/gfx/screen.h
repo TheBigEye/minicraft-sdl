@@ -26,8 +26,9 @@
 #define BIT_MIRROR_Y 0x02
 
 /*
- * The 4x4 Bayer threshold matrix used to screen_dither darkness. In Java this was
- * a static field of Screen.
+ * The 4x4 Bayer threshold matrix, from the dithered darkness of the original's
+ * caves. The caves' overlay no longer uses it (see screen_overlay()); the first-person
+ * view's border still does. In Java this was a static field of Screen.
  */
 extern const int screen_dither[16];
 
@@ -38,8 +39,8 @@ typedef struct Screen Screen;
 PUBLIC void screen_render(Screen* this, int xp, int yp, SpritePx tile, int colors, int bits);
 PUBLIC void screen_clear(Screen* this, int color);
 PUBLIC void screen_set_offset(Screen* this, int x, int y);
-PUBLIC void screen_overlay(Screen* this, Screen* other, int xa, int ya);
-PUBLIC void screen_render_light(Screen* this, int x, int y, int r);
+PUBLIC void screen_overlay(Screen* this, Screen* other, int intens);
+PUBLIC void screen_render_light(Screen* this, int x, int y, int r, int intensReduce);
 PUBLIC void screen_free(Screen* this);
 
 struct Screen {
@@ -52,9 +53,11 @@ struct Screen {
     method(screen_clear) clear;
     /* Moves the camera: every blit is shifted by (-x, -y). Java: setOffset */
     method(screen_set_offset) set_offset;
-    /* Applies the light map on top, with dithering. Java: overlay */
+    /* Applies the light map on top, darkening or tinting what it does not light.
+     * Java: overlay(Screen, int, int, int) */
     method(screen_overlay) overlay;
-    /* Adds a circular light to the light map. Java: renderLight */
+    /* Adds a circular light to the light map, weakened by intensReduce.
+     * Java: renderLight(int, int, int, int) */
     method(screen_render_light) render_light;
     /* C destructor: frees the pixel buffer. */
     method(screen_free) free;

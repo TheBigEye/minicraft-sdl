@@ -1,7 +1,7 @@
 /*
  * lava_tile.c - Behaviour of lava (Java: tile.LavaTile).
  *
- * It glows (radius 6), is crossable only by swimming, and is drawn animated
+ * It glows (radius 5), is crossable only by swimming, and is drawn animated
  * with a Random seeded from the position and the tick, just like water.
  */
 #include "tile.h"
@@ -18,7 +18,7 @@ STATIC Random wRandom;
 PUBLIC void lavatile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    override_all(this, lavatile, render, tick, may_pass, get_light_radius);
+    override_all(this, lavatile, render, tick, may_pass, get_light_radius, get_light_intens_reduce);
 
     this->connects_to_sand = true;
     this->connects_to_lava = true;
@@ -38,14 +38,25 @@ PUBLIC OVERRIDE boolean lavatile_may_pass(Tile* this, Level* level, int x, int y
 }
 
 
-/* Lava glows: it is the only light source in the game. */
+/* Lava glows. Java: LavaTile.getLightRadius() { return 5; } (Minicraft Delux; the original has 6) */
 PUBLIC OVERRIDE int lavatile_get_light_radius(Tile* this, Level* level, int x, int y) {
     (void) this;
     (void) level;
     (void) x;
     (void) y;
 
-    return 6;
+    return 5;
+}
+
+
+/* A little dimmer than a torch. Java: LavaTile.getLightIntensReduce() { return 51; } (Minicraft Delux) */
+PUBLIC OVERRIDE int lavatile_get_light_intens_reduce(Tile* this, Level* level, int x, int y) {
+    (void) this;
+    (void) level;
+    (void) x;
+    (void) y;
+
+    return 51;
 }
 
 

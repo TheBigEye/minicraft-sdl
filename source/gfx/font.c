@@ -18,10 +18,10 @@ const char font_chars[] = " "
     "абвгдеёжзийклмнопрстуфхцчшщъыьэюяÁÍíÓÚÀÂÈÊËÌÎÏÒÔŒœÙÛÝýŸÃãÕõ";
 
 /*
- * The glyphs are laid out along rows 30 and 31 of the sheet, 32 to a row. Java
- * gets there by writing `(index) + 30 * 32`, which runs off the end of row 30
- * into row 31 on its own; with the column and the row kept apart the second
- * row has to be asked for.
+ * The glyphs are laid out from row 59 of the sheet down, 64 to a row (the sheet
+ * is 64 tiles wide). Java gets there by writing `(index) + 30 * 32`, which runs
+ * off the end of row 30 into the next row on its own; with the column and the
+ * row kept apart, the row a glyph is in has to be worked out.
  */
 #define FONT_GLYPHS_PER_ROW 64
 #define FONT_FIRST_ROW      59
@@ -35,7 +35,16 @@ PUBLIC void font_pre_init() {
     size_t d = strlen(font_chars);
 
     for (size_t i = d - 1; i > 0; --i) {
-        font_charsLookup[(int) font_chars[i]] = (unsigned short) i;
+        /*
+         * C-only: `char` is signed, so the bytes of a multi-byte UTF-8 glyph name
+         * (the ones at 128 and above) used to come out as negative indexes and
+         * wrote before the table. Only the ASCII entries are looked up by
+         * character, and all of them come before the first non-ASCII one, so
+         * their glyph index is still the position in the string.
+         */
+        unsigned char c = (unsigned char) font_chars[i];
+
+        if (c < 128) font_charsLookup[c] = (unsigned short) i;
     }
 
     font_charsLookup[0] = 0;
@@ -44,15 +53,16 @@ PUBLIC void font_pre_init() {
 
 /*
  * Draws `msg` at pixel (x, y) in color `col`. The message is upper-cased in
- * place, because the sheet only holds capitals; each character blits the
- * 8x8 glyph at its place in rows 30 and 31 of the sheet. Characters without
- * a glyph are skipped, leaving a blank space.
+ * place, as in the original, whose sheet only held capitals (this sheet has
+ * lowercase glyphs too, which this function never asks for); each character
+ * blits the 8x8 glyph at its place in the glyph rows of the sheet. Characters
+ * without a glyph are skipped, leaving a blank space.
  */
 PUBLIC void font_draw(char* msg, int msgLen, Screen* screen, int x, int y, int col) {
     utils_str_to_upper(msg, msgLen);
 
     for (int i = 0; i < msgLen; ++i) {
-        int ix = font_charsLookup[(unsigned short) msg[i]];
+        int ix = font_charsLookup[(unsigned char) msg[i]];
 
         if (ix > 0) {
             int glyph = ix - 1;

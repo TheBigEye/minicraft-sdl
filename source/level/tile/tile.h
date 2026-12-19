@@ -37,6 +37,7 @@ typedef struct Tile Tile;
 PUBLIC void    tile_render(Tile* this, Screen* screen, struct Level* level, int x, int y);
 PUBLIC boolean tile_may_pass(Tile* this, struct Level* level, int x, int y, struct Entity* e);
 PUBLIC int     tile_get_light_radius(Tile* this, struct Level* level, int x, int y);
+PUBLIC int     tile_get_light_intens_reduce(Tile* this, struct Level* level, int x, int y);
 PUBLIC void    tile_hurt(Tile* this, struct Level* level, int x, int y, struct Mob* source, int dmg, int attackDir);
 PUBLIC void    tile_bumped_into(Tile* this, struct Level* level, int xt, int yt, struct Entity* entity);
 PUBLIC void    tile_tick(Tile* this, struct Level* level, int xt, int yt);
@@ -52,8 +53,12 @@ struct Tile {
     method(tile_render) render;
     /* Can it be walked or swum onto? Java: mayPass(Level, int, int, Entity) */
     method(tile_may_pass) may_pass;
-    /* Light it gives off; lava glows. Java: getLightRadius(Level, int, int) */
+    /* Light it gives off; lava, ore and the stairs to the surface glow.
+     * Java: getLightRadius(Level, int, int) */
     method(tile_get_light_radius) get_light_radius;
+    /* How much weaker than full that light is, 0..255.
+     * Java: getLightIntensReduce(Level, int, int) (Minicraft Delux) */
+    method(tile_get_light_intens_reduce) get_light_intens_reduce;
     /* Mining or hitting damage. Java: hurt(Level, int, int, Mob, int, int) */
     method(tile_hurt) hurt;
     /* Something walked into the square. Java: bumpedInto(Level, int, int, Entity) */

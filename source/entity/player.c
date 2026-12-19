@@ -75,7 +75,7 @@ PUBLIC void player_create(Player* this) {
 
     /* What the class Player overrides. Java: class Player extends Mob */
     override_all(this->mob.entity, player, tick, render, touched_by, touch_item, can_swim,
-                 get_light_radius, die, do_hurt, free);
+                 get_light_radius, get_light_intens_reduce, get_light_y_shift, die, do_hurt, free);
 
     this->mob.entity.type = ENTITY_PLAYER;
     this->mob.entity.x = 24;
@@ -747,6 +747,41 @@ PUBLIC OVERRIDE int player_get_light_radius(Player* this) {
     }
 
     return r;
+}
+
+
+/*
+ * How much weaker than full the player's own light is (Java:
+ * Player.getLightIntensReduce() of Minicraft Delux): 51 by itself, so a bare
+ * hand glows dimly, and the carried furniture's when that is stronger, which
+ * makes a lantern in the hand light at full strength.
+ *
+ * Java takes the furniture's value for any furniture, a workbench included,
+ * so carrying a chest brightens the player. This only does it for furniture
+ * that shines, the ones whose radius is above the player's own 2.
+ */
+PUBLIC OVERRIDE int player_get_light_intens_reduce(Player* this) {
+    int intens = 51;
+
+    if (this->activeItem && this->activeItem->id == ITEM_FURNITURE) {
+        Furniture* furniture = this->activeItem->add.furniture.furniture;
+
+        if (furniture->entity.get_light_radius(&furniture->entity) > 2) {
+            int intens2 = furniture->entity.get_light_intens_reduce(&furniture->entity);
+
+            if (intens2 < intens) intens = intens2;
+        }
+    }
+
+    return intens;
+}
+
+
+/* Java: Player.getLightYShift() { return -SpriteSheet.halfSpriteSize; } (Minicraft Delux) */
+PUBLIC OVERRIDE int player_get_light_y_shift(Player* this) {
+    (void) this;
+
+    return -4;
 }
 
 

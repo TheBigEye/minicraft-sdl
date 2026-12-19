@@ -7,7 +7,7 @@
 
 
 /* Java: ToolType.getName(). The short name shown after the material, so
- * that a level 2 pickaxe reads "Iron Pick". */
+ * that a level 2 pickaxe reads "Iron Pickaxe". */
 PUBLIC const char* tooltype_get_name(ToolType type) {
     switch (type) {
         case TOOL_SHOVEL:

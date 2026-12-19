@@ -42,6 +42,12 @@ PUBLIC OVERRIDE boolean oretile_interact(Tile* this, Level* level, int xt, int y
 /* Java: OreTile.mayPass(Level, int, int, Entity) */
 PUBLIC OVERRIDE boolean oretile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
 
+/* Java: OreTile.getLightRadius(Level, int, int) (Minicraft Delux) */
+PUBLIC OVERRIDE int oretile_get_light_radius(Tile* this, Level* level, int x, int y);
+
+/* Java: OreTile.getLightIntensReduce(Level, int, int) (Minicraft Delux) */
+PUBLIC OVERRIDE int oretile_get_light_intens_reduce(Tile* this, Level* level, int x, int y);
+
 /* One swing of the pickaxe: the shared body of both hurt() overloads. */
 PUBLIC void oretile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg);
 

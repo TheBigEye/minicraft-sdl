@@ -74,6 +74,10 @@ PUBLIC boolean player_pay_stamina(Player* this, int cost);
 
 /* 2, or the carried furniture's radius. Java: Player.getLightRadius() */
 PUBLIC OVERRIDE int player_get_light_radius(Player* this);
+/* 51, or the carried light's. Java: Player.getLightIntensReduce() (Minicraft Delux) */
+PUBLIC OVERRIDE int player_get_light_intens_reduce(Player* this);
+/* Java: Player.getLightYShift() (Minicraft Delux) */
+PUBLIC OVERRIDE int player_get_light_y_shift(Player* this);
 
 /* Java: Player.die() */
 PUBLIC OVERRIDE void player_die(Player* this);

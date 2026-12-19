@@ -10,10 +10,11 @@
 #include "screen.h"
 
 #include "../log.h"
+#include "daylight.h"
 
 #include <stdlib.h>
 
-/* The 4x4 threshold matrix used to screen_dither darkness. */
+/* The 4x4 threshold matrix of the first-person view's border (vignette.c). */
 const int screen_dither[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 
 
@@ -119,24 +120,92 @@ PUBLIC void screen_set_offset(Screen* this, int x, int y) {
 
 
 /*
- * Applies the light map (`other`) on top of this screen: wherever the light
- * is low, pixels are dithered to black with an ordered 4x4 pattern, shifted
- * by xa/ya so the screen_dither does not crawl as the camera moves. This is what
- * gives caves their soft darkness.
+ * The shades that one tint code gives every palette colour, by how dark the light
+ * map is at the pixel: shadeLut[darkness][colour] is the colour darkened.
+ * Rebuilt only when the code changes, which is a few times in a whole day.
+ *
+ * C-only: Java works the three channels of every pixel out again for every
+ * frame (Color.createShadowCol). The answer depends on nothing but the colour
+ * and the six levels of darkness, so it is looked up in a table of 6 x 256 bytes.
  */
-PUBLIC void screen_overlay(Screen* this, Screen* other, int xa, int ya) {
-    int i = 0;
-    byte* oPixels = other->pixels;
+PRIVATE byte screen_shadeLut[6][256];
+PRIVATE int  screen_shadeLutCode = -100;   /* no code built yet */
 
-    for (int y = 0; y < this->h; ++y) {
-        const int* ditherRow = screen_dither + ((y + ya) & 3) * 4;
+/* Palette index -> darkened palette index, taking `rr`, `gg` and `bb` shades off each channel. */
+PRIVATE byte screen_shade(int col, int rr, int gg, int bb) {
+    if (col >= 216) return (byte) col;   /* not a colour of the cube: 255, transparent */
 
-        for (int x = 0; x < this->w; ++x) {
-            if (oPixels[i] / 10 <= ditherRow[(x + xa) & 3]) {
-                this->pixels[i] = 0;
-            }
+    int r = col / 36;
+    int g = (col - r * 36) / 6;
+    int b = col - r * 36 - g * 6;
 
-            ++i;
+    r -= rr;
+    g -= gg;
+    b -= bb;
+
+    if (r < 0) r = 0;
+    if (g < 0) g = 0;
+    if (b < 0) b = 0;
+
+    return (byte) (r * 36 + g * 6 + b);
+}
+
+PRIVATE void screen_build_shade_lut(int intens) {
+    for (int dark = 0; dark < 6; ++dark) {
+        int rr, gg, bb;
+
+        if (intens == 0) {
+            /* The caves: red is held back one shade behind green and blue, so what is
+             * barely lit keeps a warm, torch-like colour. */
+            rr = dark > 0 ? dark - 1 : 0;
+            gg = dark;
+            bb = dark;
+        } else {
+            int rc = daylight_tint_cap(intens, 0);
+            int gc = daylight_tint_cap(intens, 1);
+            int bc = daylight_tint_cap(intens, 2);
+
+            rr = dark < rc ? dark : rc;
+            gg = dark < gc ? dark : gc;
+            bb = dark < bc ? dark : bc;
+        }
+
+        for (int col = 0; col < 256; ++col) {
+            screen_shadeLut[dark][col] = screen_shade(col, rr, gg, bb);
+        }
+    }
+
+    screen_shadeLutCode = intens;
+}
+
+
+/*
+ * Applies the light map (`other`) on top of this screen: the darker the map is at a
+ * pixel, the more shades come off the colour there, so light fades out smoothly
+ * instead of cutting to black. Java: Screen.overlay(Screen, int, int, int) of
+ * Minicraft Delux.
+ *
+ * `intens` says what the dark means:
+ *
+ *   0       a cave: a pixel the map never lit is black, and the rest lose one
+ *           shade of red per step of darkness and one of green and blue
+ *   others  the night's tints (see daylight.h): nothing goes black, and each
+ *           channel gives up shades only up to its cap. Codes 1 to 3 are dusk,
+ *           -4 to -1 are the night
+ */
+PUBLIC void screen_overlay(Screen* this, Screen* other, int intens) {
+    if (screen_shadeLutCode != intens) screen_build_shade_lut(intens);
+
+    const byte* oPixels = other->pixels;
+    int count = this->w * this->h;
+
+    for (int i = 0; i < count; ++i) {
+        int light = oPixels[i];
+
+        if (intens == 0 && light == 0) {
+            this->pixels[i] = 0;
+        } else {
+            this->pixels[i] = screen_shadeLut[(255 - light) / 51][this->pixels[i]];
         }
     }
 }
@@ -144,10 +213,12 @@ PUBLIC void screen_overlay(Screen* this, Screen* other, int xa, int ya) {
 
 /*
  * Adds a circular light of radius r centred on (x, y) to a light map.
- * Brightness falls off with the square of the distance, and light only ever
- * accumulates: it never lowers a value that is already there.
+ * Brightness falls off with the square of the distance, minus `intensReduce`
+ * (0 for a light at full strength, up to 255 for one that is barely there), and
+ * light only ever accumulates: it never lowers a value that is already there.
+ * Java: Screen.renderLight(int, int, int, int) of Minicraft Delux.
  */
-PUBLIC void screen_render_light(Screen* this, int x, int y, int r) {
+PUBLIC void screen_render_light(Screen* this, int x, int y, int r, int intensReduce) {
     x -= this->xOffset;
     y -= this->yOffset;
 
@@ -170,10 +241,10 @@ PUBLIC void screen_render_light(Screen* this, int x, int y, int r) {
             int dist = xd * xd + yd;
 
             if (dist <= r * r) {
-                int br = 255 - dist * 255 / (r * r);
+                int br = 255 - dist * 255 / (r * r) - intensReduce;
 
                 if (this->pixels[xx + yy * this->w] < br) {
-                    this->pixels[xx + yy * this->w] = br;
+                    this->pixels[xx + yy * this->w] = (byte) br;
                 }
             }
         }

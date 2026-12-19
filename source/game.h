@@ -25,6 +25,15 @@
 extern Player* game_player;
 /* Ticks played this run. Java: `public int gameTime` */
 extern int game_gameTime;
+/*
+ * Ticks of the day and night cycle played this run: they only count while no menu
+ * is open, so the clock stops with the game. Java: `tickCount` of Minicraft
+ * Delux's GameState
+ */
+extern unsigned long game_dayTicks;
+/* The phase of the day those ticks are in, 0 to 9 (see daylight.h).
+ * Java: `public int dayTime` of Minicraft Delux's GameState */
+extern int game_dayTime;
 /* Depth change requested by the stairs. Java: `private int pendingLevelChange` */
 extern int game_pendingLevelChange;
 /*
@@ -36,7 +45,7 @@ extern boolean game_isInGame;
 /* Main framebuffer the world and the HUD draw into.
  * Java: `private Screen screen` */
 extern Screen game_screen;
-/* Light map overlaid on the underground levels.
+/* Light map overlaid on the caves, and above ground at night.
  * Java: `private Screen lightScreen` */
 extern Screen game_lightScreen;
 

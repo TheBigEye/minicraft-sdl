@@ -88,6 +88,17 @@ PUBLIC int tile_get_light_radius(Tile* this, struct Level* level, int x, int y) 
 }
 
 
+/* Base getLightIntensReduce(): a light, if it has one, at full strength. */
+PUBLIC int tile_get_light_intens_reduce(Tile* this, struct Level* level, int x, int y) {
+    (void) this;
+    (void) level;
+    (void) x;
+    (void) y;
+
+    return 0;
+}
+
+
 /* Base hurt(): by default damage does not affect it. */
 PUBLIC void tile_hurt(Tile* this, struct Level* level, int x, int y, struct Mob* source, int dmg, int attackDir) {
     (void) this;
@@ -176,6 +187,7 @@ PUBLIC void tile_init(Tile* this, TileId id) {
         render,
         may_pass,
         get_light_radius,
+        get_light_intens_reduce,
         hurt, bumped_into,
         tick,
         stepped_on,

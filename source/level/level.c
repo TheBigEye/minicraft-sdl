@@ -204,11 +204,22 @@ PUBLIC void level_render_sprites(Level* this, Screen* screen, int xScroll, int y
 
 
 /*
- * The light pass, which is the fog of war in caves: start from a dark map,
- * add the light radius of every entity and of the tile itself, and dither
- * the result over the finished screen.
+ * The light pass: start from a dark map and add the light of every entity and
+ * of every tile that shines. The caller darkens the finished screen with it
+ * (screen_overlay()): in the caves always, on the surface and in the sky at
+ * night.
+ *
+ * Each light has a radius, a strength that its source may hold back
+ * (get_light_intens_reduce) and a centre that sits a few pixels off the
+ * source's position (get_light_y_shift). `additionalRadius` widens all of them:
+ * the dusk and the dawn make the lights bigger, so the world does not go dark in
+ * one step.
+ *
+ * Above ground the player does not light up the world by themselves: only when
+ * they carry something that shines, which is a radius above their own 2.
+ * Java: Level.renderLight(Screen, int, int, int) of Minicraft Delux.
  */
-PUBLIC void level_render_light(Level* this, Screen* screen, int xScroll, int yScroll) {
+PUBLIC void level_render_light(Level* this, Screen* screen, int xScroll, int yScroll, int additionalRadius) {
     int xo = xScroll >> 4;
     int yo = yScroll >> 4;
 
@@ -226,16 +237,23 @@ PUBLIC void level_render_light(Level* this, Screen* screen, int xScroll, int ySc
 
             if (entities) {
                 for_each(Entity*, e, entities) {
-                    int     lr = e->get_light_radius(e);
+                    int lr = e->get_light_radius(e);
 
-                    if (lr > 0) screen->render_light(screen, e->x - 1, e->y - 4, lr * 8);
+                    if (lr <= 0) continue;
+                    if (this->depth >= 0 && instanceof(e, ENTITY_PLAYER) && lr <= 2) continue;
+
+                    screen->render_light(screen, e->x, e->y + e->get_light_y_shift(e), (lr + additionalRadius) * 8,
+                                         e->get_light_intens_reduce(e));
                 }
             }
 
             Tile* tile = this->get_tile(this, x, y);
             int   lr   = tile->get_light_radius(tile, this, x, y);
 
-            if (lr > 0) screen->render_light(screen, x * 16 + 8, y * 16 + 8, lr * 8);
+            if (lr > 0) {
+                screen->render_light(screen, x * 16 + 8, y * 16 + 8, (lr + additionalRadius) * 8,
+                                     tile->get_light_intens_reduce(tile, this, x, y));
+            }
         }
     }
 

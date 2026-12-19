@@ -3,7 +3,8 @@
  *
  * A single implementation for all three ores: the resource it drops, and
  * with it the colour of the vein, is decided when it is built. The pickaxe
- * wears it down until it turns into dirt.
+ * wears it down until it turns into dirt. Veins also glow a little, which
+ * is how they show in a dark cave.
  */
 #include "tile.h"
 #include "ore_tile.h"
@@ -24,10 +25,32 @@
 PUBLIC void oretile_init(Tile* this, TileId id, Resource* toDrop) {
     tile_init(this, id);
 
-    override_all(this, oretile, render, may_pass, hurt, bumped_into, interact);
+    override_all(this, oretile, render, may_pass, hurt, bumped_into, interact, get_light_radius, get_light_intens_reduce);
 
     this->add.ore.toDrop = toDrop;
     this->add.ore.color = toDrop->color & 0xffff00;
+}
+
+
+/* Veins glow faintly, enough to find one in the dark. Java: OreTile.getLightRadius() { return 3; } (Minicraft Delux) */
+PUBLIC OVERRIDE int oretile_get_light_radius(Tile* this, Level* level, int x, int y) {
+    (void) this;
+    (void) level;
+    (void) x;
+    (void) y;
+
+    return 3;
+}
+
+
+/* The glow is held far back, to a quarter of full. Java: OreTile.getLightIntensReduce() { return 180; } (Minicraft Delux) */
+PUBLIC OVERRIDE int oretile_get_light_intens_reduce(Tile* this, Level* level, int x, int y) {
+    (void) this;
+    (void) level;
+    (void) x;
+    (void) y;
+
+    return 180;
 }
 
 

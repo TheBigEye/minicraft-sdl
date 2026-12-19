@@ -34,7 +34,7 @@ PUBLIC int item_get_color(Item* this) {
 }
 
 
-/* Java: Item.getSprite(). Returns the item's sprite index. */
+/* Java: Item.getSprite(). Returns where the item's icon is on the sheet. */
 PUBLIC SpritePx item_get_sprite(Item* this) {
     switch (this->id) {
         case ITEM_POWERGLOVE:

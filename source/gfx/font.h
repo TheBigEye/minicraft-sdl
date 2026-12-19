@@ -1,7 +1,7 @@
 /*
  * font.h - 8x8 bitmap font and menu frame rendering.
  *
- * Glyphs live in the spritesheet starting at tile 30. font_chars[] maps a glyph
+ * Glyphs live in the spritesheet from row 59 down, 64 to a row. font_chars[] maps a glyph
  * index to its ASCII character, and font_charsLookup[] is the reverse table
  * (ASCII -> glyph index), built once by font_pre_init().
  */

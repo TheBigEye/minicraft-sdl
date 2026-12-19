@@ -30,7 +30,7 @@ typedef struct Level Level;
  * types from these prototypes (see method() in javalang.h). */
 PUBLIC void          level_render_background(Level* this, Screen* screen, int xScroll, int yScroll);
 PUBLIC void          level_render_sprites(Level* this, Screen* screen, int xScroll, int yScroll);
-PUBLIC void          level_render_light(Level* this, Screen* screen, int xScroll, int yScroll);
+PUBLIC void          level_render_light(Level* this, Screen* screen, int xScroll, int yScroll, int additionalRadius);
 PUBLIC void          level_sort_and_render(Level* this, Screen* screen, ArrayList* list);
 PUBLIC Tile*         level_get_tile(Level* this, int x, int y);
 PUBLIC void          level_set_tile(Level* this, int x, int y, Tile* t, int dataVal);
@@ -52,7 +52,8 @@ struct Level {
     method(level_render_background) render_background;
     /* Draws the visible entities, sorted by Y. Java: renderSprites */
     method(level_render_sprites) render_sprites;
-    /* Builds and applies the light map. Java: renderLight */
+    /* Builds the light map of what is on screen, every light widened by
+     * additionalRadius. Java: renderLight(Screen, int, int, int) */
     method(level_render_light) render_light;
     /* Sorts and draws one row of entities. Java: sortAndRender (private) */
     method(level_sort_and_render) sort_and_render;
