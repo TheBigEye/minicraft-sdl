@@ -59,7 +59,7 @@ PRIVATE TileId cloud_sources[] = {TILE_INFINITE_FALL};
  *
  * But here, the limit is 12 characters, because i CAN and because I WANT TO, LOL
  */
-PUBLIC void resource_init(Resource* this, const char* name, int sprite, int color) {
+PUBLIC void resource_init(Resource* this, const char* name, SpritePx sprite, int color) {
     size_t len = strlen(name);
 
     if (len > 12) {
@@ -78,34 +78,34 @@ PUBLIC void resource_init(Resource* this, const char* name, int sprite, int colo
 /* Fills every resource singleton with its name, sprite, color and food or
  * plantable extras. Java: the static initializers of class Resource. */
 PUBLIC void resource_init_all(void) {
-    resource_init(&resource_wood, "Wood", 1 + 4 * 32, color_get4(-1, 200, 531, 430));
-    resource_init(&resource_stone, "Stone", 2 + 4 * 32, color_get4(-1, 111, 333, 555));
+    resource_init(&resource_wood, "Wood", SPRITE(1, 4), color_get4(-1, 200, 531, 430));
+    resource_init(&resource_stone, "Stone", SPRITE(2, 4), color_get4(-1, 111, 333, 555));
 
-    plantableresource_init(&resource_flower, "Flower", 0 + 4 * 32, color_get4(-1, 10, 444, 330), TILE_FLOWER, flower_sources, array_length(flower_sources));
-    plantableresource_init(&resource_acorn, "Acorn", 3 + 4 * 32, color_get4(-1, 100, 531, 320), TILE_TREE_SAPLING, acorn_sources, array_length(acorn_sources));
-    plantableresource_init(&resource_dirt, "Dirt", 2 + 4 * 32, color_get4(-1, 100, 322, 432), TILE_DIRT, dirt_sources, array_length(dirt_sources));
-    plantableresource_init(&resource_sand, "Sand", 2 + 4 * 32, color_get4(-1, 110, 440, 550), TILE_SAND, sand_sources, array_length(sand_sources));
-    plantableresource_init(&resource_cactusFlower, "Cactus", 4 + 4 * 32, color_get4(-1, 10, 40, 50), TILE_CACTUS_SAPLING, cactus_sources, array_length(cactus_sources));
-    plantableresource_init(&resource_seeds, "Seeds", 5 + 4 * 32, color_get4(-1, 10, 40, 50), TILE_WHEAT, seeds_sources, array_length(seeds_sources));
+    plantableresource_init(&resource_flower, "Flower", SPRITE(0, 4), color_get4(-1, 10, 444, 330), TILE_FLOWER, flower_sources, array_length(flower_sources));
+    plantableresource_init(&resource_acorn, "Acorn", SPRITE(3, 4), color_get4(-1, 100, 531, 320), TILE_TREE_SAPLING, acorn_sources, array_length(acorn_sources));
+    plantableresource_init(&resource_dirt, "Dirt", SPRITE(2, 4), color_get4(-1, 100, 322, 432), TILE_DIRT, dirt_sources, array_length(dirt_sources));
+    plantableresource_init(&resource_sand, "Sand", SPRITE(2, 4), color_get4(-1, 110, 440, 550), TILE_SAND, sand_sources, array_length(sand_sources));
+    plantableresource_init(&resource_cactusFlower, "Cactus", SPRITE(4, 4), color_get4(-1, 10, 40, 50), TILE_CACTUS_SAPLING, cactus_sources, array_length(cactus_sources));
+    plantableresource_init(&resource_seeds, "Seeds", SPRITE(5, 4), color_get4(-1, 10, 40, 50), TILE_WHEAT, seeds_sources, array_length(seeds_sources));
 
-    resource_init(&resource_wheat, "Wheat", 6 + 4 * 32, color_get4(-1, 110, 330, 550));
+    resource_init(&resource_wheat, "Wheat", SPRITE(6, 4), color_get4(-1, 110, 330, 550));
 
-    foodresource_init(&resource_bread, "Bread", 8 + 4 * 32, color_get4(-1, 110, 330, 550), 2, 5);
-    foodresource_init(&resource_apple, "Apple", 9 + 4 * 32, color_get4(-1, 100, 300, 500), 1, 5);
+    foodresource_init(&resource_bread, "Bread", SPRITE(8, 4), color_get4(-1, 110, 330, 550), 2, 5);
+    foodresource_init(&resource_apple, "Apple", SPRITE(9, 4), color_get4(-1, 100, 300, 500), 1, 5);
 
-    resource_init(&resource_coal, "COAL", 10 + 4 * 32, color_get4(-1, 000, 111, 111));
-    resource_init(&resource_ironOre, "IRON ORE", 10 + 4 * 32, color_get4(-1, 100, 322, 544));
-    resource_init(&resource_goldOre, "GOLD ORE", 10 + 4 * 32, color_get4(-1, 110, 440, 553));
-    resource_init(&resource_ironIngot, "IRON INGOT", 11 + 4 * 32, color_get4(-1, 100, 322, 544));
-    resource_init(&resource_goldIngot, "GOLD INGOT", 11 + 4 * 32, color_get4(-1, 110, 330, 553));
+    resource_init(&resource_coal, "COAL", SPRITE(10, 4), color_get4(-1, 000, 111, 111));
+    resource_init(&resource_ironOre, "IRON ORE", SPRITE(10, 4), color_get4(-1, 100, 322, 544));
+    resource_init(&resource_goldOre, "GOLD ORE", SPRITE(10, 4), color_get4(-1, 110, 440, 553));
+    resource_init(&resource_ironIngot, "IRON INGOT", SPRITE(11, 4), color_get4(-1, 100, 322, 544));
+    resource_init(&resource_goldIngot, "GOLD INGOT", SPRITE(11, 4), color_get4(-1, 110, 330, 553));
 
-    resource_init(&resource_slime, "SLIME", 10 + 4 * 32, color_get4(-1, 10, 30, 50));
-    resource_init(&resource_glass, "glass", 12 + 4 * 32, color_get4(-1, 555, 555, 555));
-    resource_init(&resource_cloth, "cloth", 1 + 4 * 32, color_get4(-1, 25, 252, 141));
+    resource_init(&resource_slime, "SLIME", SPRITE(10, 4), color_get4(-1, 10, 30, 50));
+    resource_init(&resource_glass, "glass", SPRITE(12, 4), color_get4(-1, 555, 555, 555));
+    resource_init(&resource_cloth, "cloth", SPRITE(1, 4), color_get4(-1, 25, 252, 141));
 
-    plantableresource_init(&resource_cloud, "cloud", 2 + 4 * 32, color_get4(-1, 222, 555, 444), TILE_CLOUD, cloud_sources, array_length(cloud_sources));
+    plantableresource_init(&resource_cloud, "cloud", SPRITE(2, 4), color_get4(-1, 222, 555, 444), TILE_CLOUD, cloud_sources, array_length(cloud_sources));
 
-    resource_init(&resource_gem, "gem", 13 + 4 * 32, color_get4(-1, 101, 404, 545));
+    resource_init(&resource_gem, "gem", SPRITE(13, 4), color_get4(-1, 101, 404, 545));
 }
 
 

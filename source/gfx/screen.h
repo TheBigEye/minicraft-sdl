@@ -17,6 +17,7 @@
 #ifndef GFX_SCREEN_H_
 #define GFX_SCREEN_H_ 1
 
+#include "sprite.h"
 #include "sprite_sheet.h"
 #include "../utils/javalang.h"
 
@@ -34,7 +35,7 @@ typedef struct Screen Screen;
 
 /* The methods of Screen, declared once: the slots of the struct below take their
  * types from these prototypes (see method() in javalang.h). */
-PUBLIC void screen_render(Screen* this, int xp, int yp, int tile, int colors, int bits);
+PUBLIC void screen_render(Screen* this, int xp, int yp, SpritePx tile, int colors, int bits);
 PUBLIC void screen_clear(Screen* this, int color);
 PUBLIC void screen_set_offset(Screen* this, int x, int y);
 PUBLIC void screen_overlay(Screen* this, Screen* other, int xa, int ya);
@@ -44,7 +45,8 @@ PUBLIC void screen_free(Screen* this);
 struct Screen {
     /* --- methods, installed by screen_create() --- */
 
-    /* Blits one 8x8 sprite. Java: render(int, int, int, int, int) */
+    /* Blits one 8x8 sprite. Java: render(int, int, int, int, int), with the tile
+     * as a SpritePx (column, row) instead of `x + y * 32`. */
     method(screen_render) render;
     /* Fills the whole buffer with one color. Java: clear(int) */
     method(screen_clear) clear;

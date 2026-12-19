@@ -38,11 +38,11 @@ PUBLIC OVERRIDE void flowertile_render(Tile* this, Screen* screen, Level* level,
     int shape = (data / 16) % 2;
     int flowerCol = color_get4(10, level->grassColor, 555, 440);
 
-    if (shape == 0) screen->render(screen, x * 16 + 0, y * 16 + 0, 1 + 1 * 32, flowerCol, 0);
-    if (shape == 1) screen->render(screen, x * 16 + 8, y * 16 + 0, 1 + 1 * 32, flowerCol, 0);
+    if (shape == 0) screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(1, 1), flowerCol, 0);
+    if (shape == 1) screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 1), flowerCol, 0);
 
-    if (shape == 1) screen->render(screen, x * 16 + 0, y * 16 + 8, 1 + 1 * 32, flowerCol, 0);
-    if (shape == 0) screen->render(screen, x * 16 + 8, y * 16 + 8, 1 + 1 * 32, flowerCol, 0);
+    if (shape == 1) screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(1, 1), flowerCol, 0);
+    if (shape == 0) screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(1, 1), flowerCol, 0);
 }
 
 

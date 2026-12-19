@@ -17,7 +17,7 @@ PUBLIC void powergloveitem_create(Item* this);
 PUBLIC int powergloveitem_get_color(Item* this);
 
 /* Java: PowerGloveItem.getSprite() */
-PUBLIC int powergloveitem_get_sprite(Item* this);
+PUBLIC SpritePx powergloveitem_get_sprite(Item* this);
 
 /* Java: PowerGloveItem.renderIcon(Screen, int, int) */
 PUBLIC void powergloveitem_render_icon(Item* this, Screen* screen, int x, int y);

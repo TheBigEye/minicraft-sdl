@@ -26,7 +26,7 @@ PUBLIC void toolitem_create(Item* this, ToolType type, int level);
 PUBLIC int toolitem_get_color(Item* this);
 
 /* Java: ToolItem.getSprite() */
-PUBLIC int toolitem_get_sprite(Item* this);
+PUBLIC SpritePx toolitem_get_sprite(Item* this);
 
 /* Java: ToolItem.renderIcon(Screen, int, int) */
 PUBLIC void toolitem_render_icon(Item* this, Screen* screen, int x, int y);

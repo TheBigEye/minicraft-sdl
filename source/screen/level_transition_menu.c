@@ -44,9 +44,9 @@ PUBLIC OVERRIDE void leveltransitionmenu_render(Menu* this, Screen* screen) {
             int dd = (y + x % 2 * 2 + x / 3) - lt->time;
 
             if (dd < 0 && dd > -30) {
-                screen->render(screen, x * 8, y * 8, 0, 0, 0);
+                screen->render(screen, x * 8, y * 8, SPRITE(0, 0), 0, 0);
             } else {
-                screen->render(screen, x * 8, screen->h - y * 8 - 9, 0, 0, 0);
+                screen->render(screen, x * 8, screen->h - y * 8 - 9, SPRITE(0, 0), 0, 0);
             }
         }
     }

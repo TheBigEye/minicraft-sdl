@@ -28,7 +28,7 @@ PUBLIC void resourceitem_create_3(Item* this, Resource* resource, int count);
 PUBLIC int resourceitem_get_color(Item* this);
 
 /* Java: ResourceItem.getSprite() */
-PUBLIC int resourceitem_get_sprite(Item* this);
+PUBLIC SpritePx resourceitem_get_sprite(Item* this);
 
 /* Java: ResourceItem.renderIcon(Screen, int, int) */
 PUBLIC void resourceitem_render_icon(Item* this, Screen* screen, int x, int y);

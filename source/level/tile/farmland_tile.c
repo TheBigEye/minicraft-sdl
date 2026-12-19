@@ -26,10 +26,10 @@ PUBLIC OVERRIDE void farmlandtile_render(Tile* this, Screen* screen, Level* leve
 
     int col = color_get4(level->dirtColor - 121, level->dirtColor - 11, level->dirtColor, level->dirtColor + 111);
 
-    screen->render(screen, x * 16 + 0, y * 16 + 0, 2 + 32, col, 1);
-    screen->render(screen, x * 16 + 8, y * 16 + 0, 2 + 32, col, 0);
-    screen->render(screen, x * 16 + 0, y * 16 + 8, 2 + 32, col, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 8, 2 + 32, col, 1);
+    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(2, 1), col, 1);
+    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(2, 1), col, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(2, 1), col, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(2, 1), col, 1);
 }
 
 

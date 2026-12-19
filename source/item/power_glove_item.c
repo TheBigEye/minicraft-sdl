@@ -32,10 +32,10 @@ PUBLIC int powergloveitem_get_color(Item* this) {
 
 
 /* Java: PowerGloveItem.getSprite() */
-PUBLIC int powergloveitem_get_sprite(Item* this) {
+PUBLIC SpritePx powergloveitem_get_sprite(Item* this) {
     (void) this;
 
-    return 7 + 4 * 32;
+    return SPRITE(7, 4);
 }
 
 

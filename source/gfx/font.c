@@ -12,6 +12,15 @@
 /* Characters in glyph-sheet order; the first entry is never drawn. */
 const char font_chars[] = "AABCDEFGHIJKLMNOPQRSTUVWXYZ      0123456789.,!?'\"-+=/\\%()<>:;     ";
 
+/*
+ * The glyphs are laid out along rows 30 and 31 of the sheet, 32 to a row. Java
+ * gets there by writing `(index) + 30 * 32`, which runs off the end of row 30
+ * into row 31 on its own; with the column and the row kept apart the second
+ * row has to be asked for.
+ */
+#define FONT_GLYPHS_PER_ROW 32
+#define FONT_FIRST_ROW      30
+
 /* ASCII -> glyph index, filled in by font_pre_init(). */
 byte font_charsLookup[256];
 
@@ -31,8 +40,8 @@ PUBLIC void font_pre_init() {
 /*
  * Draws `msg` at pixel (x, y) in color `col`. The message is upper-cased in
  * place, because the sheet only holds capitals; each character blits the
- * 8x8 glyph at sheet tile 30 + index. Characters without a glyph are
- * skipped, leaving a blank space.
+ * 8x8 glyph at its place in rows 30 and 31 of the sheet. Characters without
+ * a glyph are skipped, leaving a blank space.
  */
 PUBLIC void font_draw(char* msg, int msgLen, Screen* screen, int x, int y, int col) {
     utils_str_to_upper(msg, msgLen);
@@ -41,7 +50,9 @@ PUBLIC void font_draw(char* msg, int msgLen, Screen* screen, int x, int y, int c
         int ix = font_charsLookup[(byte) msg[i]];
 
         if (ix > 0) {
-            screen->render(screen, x + (i * 8), y, (ix - 1) + 30 * 32, col, 0);
+            int glyph = ix - 1;
+
+            screen->render(screen, x + (i * 8), y, SPRITE(glyph % FONT_GLYPHS_PER_ROW, FONT_FIRST_ROW + glyph / FONT_GLYPHS_PER_ROW), col, 0);
         }
     }
 }
@@ -57,31 +68,31 @@ PUBLIC void font_render_frame(Screen* screen, char* title, int titleLength, int 
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
             if (x == x0 && y == y0) {
-                screen->render(screen, (x * 8), (y * 8), 0 + 13 * 32, color_get4(-1, 1, 5, 445), 0);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(0, 13), color_get4(-1, 1, 5, 445), 0);
 
             } else if (x == x1 && y == y0) {
-                screen->render(screen, (x * 8), (y * 8), 0 + 13 * 32, color_get4(-1, 1, 5, 445), 1);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(0, 13), color_get4(-1, 1, 5, 445), 1);
 
             } else if (x == x0 && y == y1) {
-                screen->render(screen, (x * 8), (y * 8), 0 + 13 * 32, color_get4(-1, 1, 5, 445), 2);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(0, 13), color_get4(-1, 1, 5, 445), 2);
 
             } else if (x == x1 && y == y1) {
-                screen->render(screen, (x * 8), (y * 8), 0 + 13 * 32, color_get4(-1, 1, 5, 445), 3);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(0, 13), color_get4(-1, 1, 5, 445), 3);
 
             } else if (y == y0) {
-                screen->render(screen, (x * 8), (y * 8), 1 + 13 * 32, color_get4(-1, 1, 5, 445), 0);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(1, 13), color_get4(-1, 1, 5, 445), 0);
 
             } else if (y == y1) {
-                screen->render(screen, (x * 8), (y * 8), 1 + 13 * 32, color_get4(-1, 1, 5, 445), 2);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(1, 13), color_get4(-1, 1, 5, 445), 2);
 
             } else if (x == x0) {
-                screen->render(screen, (x * 8), (y * 8), 2 + 13 * 32, color_get4(-1, 1, 5, 445), 0);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(2, 13), color_get4(-1, 1, 5, 445), 0);
 
             } else if (x == x1) {
-                screen->render(screen, (x * 8), (y * 8), 2 + 13 * 32, color_get4(-1, 1, 5, 445), 1);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(2, 13), color_get4(-1, 1, 5, 445), 1);
 
             } else {
-                screen->render(screen, (x * 8), (y * 8), 2 + 13 * 32, color_get4(5, 5, 5, 5), 1);
+                screen->render(screen, (x * 8), (y * 8), SPRITE(2, 13), color_get4(5, 5, 5, 5), 1);
             }
         }
     }

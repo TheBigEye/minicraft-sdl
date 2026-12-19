@@ -50,8 +50,8 @@ PUBLIC OVERRIDE void smashparticle_render(SmashParticle* this, Screen* screen) {
     int x = this->entity.x;
     int y = this->entity.y;
 
-    screen->render(screen, x - 8, y - 8, 5 + 12 * 32, col, 2);
-    screen->render(screen, x - 0, y - 8, 5 + 12 * 32, col, 3);
-    screen->render(screen, x - 8, y - 0, 5 + 12 * 32, col, 0);
-    screen->render(screen, x - 0, y - 0, 5 + 12 * 32, col, 1);
+    screen->render(screen, x - 8, y - 8, SPRITE(5, 12), col, 2);
+    screen->render(screen, x - 0, y - 8, SPRITE(5, 12), col, 3);
+    screen->render(screen, x - 8, y - 0, SPRITE(5, 12), col, 0);
+    screen->render(screen, x - 0, y - 0, SPRITE(5, 12), col, 1);
 }

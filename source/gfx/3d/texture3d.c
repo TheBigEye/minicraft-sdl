@@ -701,10 +701,10 @@ PUBLIC const uint32_t* tex3d_wall_texture(Level* level, int tx, int tz, TileId i
         memset(s->pixels, 255, TEX3D_TEX_PIXELS);
         s->xOffset = 0;
         s->yOffset = 0;
-        s->render(s, 0, 0, 17 + 1 * 32, col, 0);
-        s->render(s, 8, 0, 18 + 1 * 32, col, 0);
-        s->render(s, 0, 8, 17 + 2 * 32, col, 0);
-        s->render(s, 8, 8, 18 + 2 * 32, col, 0);
+        s->render(s, 0, 0, SPRITE(17, 1), col, 0);
+        s->render(s, 8, 0, SPRITE(18, 1), col, 0);
+        s->render(s, 0, 8, SPRITE(17, 2), col, 0);
+        s->render(s, 8, 8, SPRITE(18, 2), col, 0);
 
         for (int i = 0; i < TEX3D_TEX_PIXELS; ++i) {
             byte p = s->pixels[i];
@@ -779,29 +779,29 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
             int barkCol1 = color_get4(10, 30, 430, -1);
             int barkCol2 = color_get4(10, 30, 320, -1);
 
-            s->render(s, 0, 0, 9 + 0 * 32, col, 0);
-            s->render(s, 8, 0, 10 + 0 * 32, col, 0);
-            s->render(s, 0, 8, 9 + 1 * 32, barkCol1, 0);
-            s->render(s, 8, 8, 10 + 3 * 32, barkCol2, 0);
+            s->render(s, 0, 0, SPRITE(9, 0), col, 0);
+            s->render(s, 8, 0, SPRITE(10, 0), col, 0);
+            s->render(s, 0, 8, SPRITE(9, 1), barkCol1, 0);
+            s->render(s, 8, 8, SPRITE(10, 3), barkCol2, 0);
             break;
         }
         case TILE_CACTUS: {
             int col = color_get4(20, 40, 50, -1);
 
-            s->render(s, 0, 0, 8 + 2 * 32, col, 0);
-            s->render(s, 8, 0, 9 + 2 * 32, col, 0);
-            s->render(s, 0, 8, 8 + 3 * 32, col, 0);
-            s->render(s, 8, 8, 9 + 3 * 32, col, 0);
+            s->render(s, 0, 0, SPRITE(8, 2), col, 0);
+            s->render(s, 8, 0, SPRITE(9, 2), col, 0);
+            s->render(s, 0, 8, SPRITE(8, 3), col, 0);
+            s->render(s, 8, 8, SPRITE(9, 3), col, 0);
             break;
         }
         case TILE_CLOUD_CACTUS: {
             /* Shares the ore sprite layout: shade 0 is the cloud background. */
             int col = color_get4(-1, 111, 333, 555);
 
-            s->render(s, 0, 0, 17 + 1 * 32, col, 0);
-            s->render(s, 8, 0, 18 + 1 * 32, col, 0);
-            s->render(s, 0, 8, 17 + 2 * 32, col, 0);
-            s->render(s, 8, 8, 18 + 2 * 32, col, 0);
+            s->render(s, 0, 0, SPRITE(17, 1), col, 0);
+            s->render(s, 8, 0, SPRITE(18, 1), col, 0);
+            s->render(s, 0, 8, SPRITE(17, 2), col, 0);
+            s->render(s, 8, 8, SPRITE(18, 2), col, 0);
             break;
         }
         /*
@@ -833,10 +833,10 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
             Tile* ore = tile_tiles[id];
             int col = (ore->add.ore.toDrop->color & (int) 0xffffff00) | 255;
 
-            s->render(s, 0, 0, 17 + 1 * 32, col, 0);
-            s->render(s, 8, 0, 18 + 1 * 32, col, 0);
-            s->render(s, 0, 8, 17 + 2 * 32, col, 0);
-            s->render(s, 8, 8, 18 + 2 * 32, col, 0);
+            s->render(s, 0, 0, SPRITE(17, 1), col, 0);
+            s->render(s, 8, 0, SPRITE(18, 1), col, 0);
+            s->render(s, 0, 8, SPRITE(17, 2), col, 0);
+            s->render(s, 8, 8, SPRITE(18, 2), col, 0);
 
             flush_scratch(slot->rgb, TEX3D_TRANSPARENT);
             break;
@@ -845,7 +845,7 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
         case TILE_CACTUS_SAPLING: {
             int col = color_get4(10, 40, 50, -1);
 
-            s->render(s, 4, 4, 11 + 3 * 32, col, 0);
+            s->render(s, 4, 4, SPRITE(11, 3), col, 0);
             break;
         }
         case TILE_FLOWER: {
@@ -867,8 +867,8 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
             int col = color_get4(10, -1, 555, 440);
             int mirror = mask == 0 ? 0 : 1;
 
-            s->render(s, 0, 8, 1 + 1 * 32, col, mirror);
-            s->render(s, 8, 8, 1 + 1 * 32, col, mirror);
+            s->render(s, 0, 8, SPRITE(1, 1), col, mirror);
+            s->render(s, 8, 8, SPRITE(1, 1), col, mirror);
             break;
         }
         case TILE_WHEAT: {
@@ -881,7 +881,7 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
                 icon = 3;
             }
 
-            int sp = 4 + 3 * 32 + icon;
+            SpritePx sp = SPRITE(4 + icon, 3);
 
             s->render(s, 0, 0, sp, col, 0);
             s->render(s, 8, 0, sp, col, 0);

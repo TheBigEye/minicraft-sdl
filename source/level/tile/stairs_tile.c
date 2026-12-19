@@ -25,8 +25,8 @@ PUBLIC OVERRIDE void stairstile_render(Tile* this, Screen* screen, Level* level,
     int color = color_get4(level->dirtColor, 000, 333, 444);
     int xt    = this->add.stairs.leadsUp ? 2 : 0;
 
-    screen->render(screen, x * 16 + 0, y * 16 + 0, xt + 2 * 32, color, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 0, xt + 1 + 2 * 32, color, 0);
-    screen->render(screen, x * 16 + 0, y * 16 + 8, xt + 3 * 32, color, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 8, xt + 1 + 3 * 32, color, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(xt, 2), color, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(xt + 1, 2), color, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(xt, 3), color, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(xt + 1, 3), color, 0);
 }

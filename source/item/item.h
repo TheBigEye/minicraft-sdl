@@ -68,7 +68,7 @@ struct Item {
 PUBLIC int item_get_color(Item* this);
 
 /* Java: Item.getSprite() */
-PUBLIC int item_get_sprite(Item* this);
+PUBLIC SpritePx item_get_sprite(Item* this);
 
 /* Java: Item.onTake(ItemEntity) */
 PUBLIC void item_on_take(Item* this, struct ItemEntity* itemEntity);

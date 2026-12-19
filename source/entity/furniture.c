@@ -246,10 +246,10 @@ PUBLIC OVERRIDE void furniture_render(Furniture* this, Screen* screen) {
     int sprite = this->sprite;
     int col = this->col;
 
-    screen->render(screen, x - 8, y - 8 - 4, sprite * 2 + 8 * 32, col, 0);
-    screen->render(screen, x - 0, y - 8 - 4, sprite * 2 + 8 * 32 + 1, col, 0);
-    screen->render(screen, x - 8, y - 0 - 4, sprite * 2 + 8 * 32 + 32, col, 0);
-    screen->render(screen, x - 0, y - 0 - 4, sprite * 2 + 8 * 32 + 33, col, 0);
+    screen->render(screen, x - 8, y - 8 - 4, SPRITE(sprite * 2, 8), col, 0);
+    screen->render(screen, x - 0, y - 8 - 4, SPRITE(sprite * 2 + 1, 8), col, 0);
+    screen->render(screen, x - 8, y - 0 - 4, SPRITE(sprite * 2, 9), col, 0);
+    screen->render(screen, x - 0, y - 0 - 4, SPRITE(sprite * 2 + 1, 9), col, 0);
 }
 
 

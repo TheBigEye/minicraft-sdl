@@ -121,7 +121,7 @@ PUBLIC void recipe_check_can_craft(Recipe* this, struct Player* player) {
  * Draws icon and name; the name is dimmed while canCraft is false.
  */
 PUBLIC void recipe_render_inventory(Recipe* this, struct Screen* screen, int x, int y) {
-    int sprite = item_get_sprite(&this->resultTemplate);
+    SpritePx sprite = item_get_sprite(&this->resultTemplate);
     int color = item_get_color(&this->resultTemplate);
 
     screen->render(screen, x, y, sprite, color, 0);

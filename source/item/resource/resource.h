@@ -10,6 +10,7 @@
 #ifndef ITEM_RESOURCE_RESOURCE_H_
 #define ITEM_RESOURCE_RESOURCE_H_ 1
 
+#include "../../gfx/sprite.h"
 #include "../../utils/javalang.h"
 #include "../../level/tile/tile_id.h"
 #include "food_resource.h"
@@ -27,8 +28,8 @@ struct Resource {
      * constructor rejects anything longer than 12 characters.
      */
     char name[13];
-    /* Item-row sprite index. Java: `public final int sprite` */
-    int sprite;
+    /* Where the icon is on the sheet. Java: `public final int sprite` (x + y * 32) */
+    SpritePx sprite;
     /* Sprite palette. Java: `public final int color` */
     int color;
     union {
@@ -45,7 +46,7 @@ extern Resource resource_coal, resource_ironOre, resource_goldOre, resource_iron
 extern Resource resource_slime, resource_glass, resource_cloth, resource_cloud, resource_gem;
 
 /* Constructor: Java: Resource(String name, int sprite, int color) */
-PUBLIC void resource_init(Resource* this, const char* name, int sprite, int color);
+PUBLIC void resource_init(Resource* this, const char* name, SpritePx sprite, int color);
 
 /* Initializes every resource singleton; call once at startup. */
 PUBLIC void resource_init_all(void);

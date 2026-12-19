@@ -192,10 +192,10 @@ PUBLIC OVERRIDE void airwizard_render(AirWizard* this, Screen* screen) {
         col2 = color_get4(-1, 555, 555, 555);
     }
 
-    screen->render(screen, xo + 8 * flip1, yo + 0, xt + yt * 32, col1, flip1);
-    screen->render(screen, xo + 8 - 8 * flip1, yo + 0, xt + 1 + yt * 32, col1, flip1);
-    screen->render(screen, xo + 8 * flip2, yo + 8, xt + (yt + 1) * 32, col2, flip2);
-    screen->render(screen, xo + 8 - 8 * flip2, yo + 8, xt + 1 + (yt + 1) * 32, col2, flip2);
+    screen->render(screen, xo + 8 * flip1, yo + 0, SPRITE(xt, yt), col1, flip1);
+    screen->render(screen, xo + 8 - 8 * flip1, yo + 0, SPRITE(xt + 1, yt), col1, flip1);
+    screen->render(screen, xo + 8 * flip2, yo + 8, SPRITE(xt, yt + 1), col2, flip2);
+    screen->render(screen, xo + 8 - 8 * flip2, yo + 8, SPRITE(xt + 1, yt + 1), col2, flip2);
 }
 
 

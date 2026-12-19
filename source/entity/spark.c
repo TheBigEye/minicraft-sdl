@@ -96,6 +96,6 @@ PUBLIC OVERRIDE void spark_render(Spark* this, Screen* screen) {
     int x = this->entity.x;
     int y = this->entity.y;
 
-    screen->render(screen, x - 4, y - 4 - 2, xt + yt * 32, color_get4(-1, 555, 555, 555), this->entity.random.next_int(&this->entity.random, 4));
-    screen->render(screen, x - 4, y - 4 + 2, xt + yt * 32, color_get4(-1, 000, 000, 000), this->entity.random.next_int(&this->entity.random, 4));
+    screen->render(screen, x - 4, y - 4 - 2, SPRITE(xt, yt), color_get4(-1, 555, 555, 555), this->entity.random.next_int(&this->entity.random, 4));
+    screen->render(screen, x - 4, y - 4 + 2, SPRITE(xt, yt), color_get4(-1, 000, 000, 000), this->entity.random.next_int(&this->entity.random, 4));
 }

@@ -35,7 +35,7 @@ PUBLIC int item_get_color(Item* this) {
 
 
 /* Java: Item.getSprite(). Returns the item's sprite index. */
-PUBLIC int item_get_sprite(Item* this) {
+PUBLIC SpritePx item_get_sprite(Item* this) {
     switch (this->id) {
         case ITEM_POWERGLOVE:
             return powergloveitem_get_sprite(this);
@@ -46,7 +46,7 @@ PUBLIC int item_get_sprite(Item* this) {
         case ITEM_FURNITURE:
             return furnitureitem_get_sprite(this);
         default:
-            return 0;
+            return SPRITE(0, 0);
     }
 }
 

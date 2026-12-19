@@ -39,7 +39,7 @@ PUBLIC int resourceitem_get_color(Item* this) {
 
 
 /* Java: ResourceItem.getSprite() */
-PUBLIC int resourceitem_get_sprite(Item* this) {
+PUBLIC SpritePx resourceitem_get_sprite(Item* this) {
     return this->add.resource.resource->sprite;
 }
 

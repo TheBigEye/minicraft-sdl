@@ -139,10 +139,10 @@ PUBLIC OVERRIDE void slime_render(Slime* this, Screen* screen) {
         col = color_get4(-1, 555, 555, 555);
     }
 
-    screen->render(screen, xo + 0, yo + 0, xt + yt * 32, col, 0);
-    screen->render(screen, xo + 8, yo + 0, xt + 1 + yt * 32, col, 0);
-    screen->render(screen, xo + 0, yo + 8, xt + (yt + 1) * 32, col, 0);
-    screen->render(screen, xo + 8, yo + 8, xt + 1 + (yt + 1) * 32, col, 0);
+    screen->render(screen, xo + 0, yo + 0, SPRITE(xt, yt), col, 0);
+    screen->render(screen, xo + 8, yo + 0, SPRITE(xt + 1, yt), col, 0);
+    screen->render(screen, xo + 0, yo + 8, SPRITE(xt, yt + 1), col, 0);
+    screen->render(screen, xo + 8, yo + 8, SPRITE(xt + 1, yt + 1), col, 0);
 }
 
 

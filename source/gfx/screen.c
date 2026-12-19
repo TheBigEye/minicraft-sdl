@@ -59,7 +59,7 @@ PUBLIC void screen_create(Screen* this, int w, int h, const SpriteSheet* sheet) 
  * palette bytes packed into `colors`; shade 255 is transparent and leaves
  * the destination alone. Pixels falling outside the screen are dropped.
  */
-PUBLIC void screen_render(Screen* this, int xp, int yp, int tile, int colors, int bits) {
+PUBLIC void screen_render(Screen* this, int xp, int yp, SpritePx tile, int colors, int bits) {
     xp -= this->xOffset;
     yp -= this->yOffset;
 
@@ -80,9 +80,17 @@ PUBLIC void screen_render(Screen* this, int xp, int yp, int tile, int colors, in
         (byte) ((colors >> 16) & 255), (byte) ((colors >> 24) & 255)
     };
 
-    /* Coordinates of the sprite inside the 32x32 tile sheet. */
+    /*
+     * Where the tile starts in the sheet's pixels. Java reads whatever its
+     * arithmetic gives; a tile outside the sheet draws nothing here instead of
+     * reading past the end of the pixels. The offset is a size_t, so a large
+     * sheet cannot overflow it.
+     */
     int sheetWidth = this->sheet->width;
-    const byte* sheetPixels = this->sheet->pixels + (tile % 32) * 8 + (tile / 32) * 8 * sheetWidth;
+
+    if (tile.x < 0 || tile.y < 0 || tile.x >= sheetWidth / 8 || tile.y >= this->sheet->height / 8) return;
+
+    const byte* sheetPixels = this->sheet->pixels + (size_t) tile.y * 8 * (size_t) sheetWidth + (size_t) tile.x * 8;
 
     for (int y = y0; y < y1; ++y) {
         const byte* row = sheetPixels + (mirrorY ? 7 - y : y) * sheetWidth;

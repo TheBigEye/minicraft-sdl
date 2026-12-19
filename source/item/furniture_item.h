@@ -17,7 +17,7 @@ PUBLIC void furnitureitem_create(Item* this, struct Furniture* furniture);
 PUBLIC int furnitureitem_get_color(Item* this);
 
 /* Java: FurnitureItem.getSprite() */
-PUBLIC int furnitureitem_get_sprite(Item* this);
+PUBLIC SpritePx furnitureitem_get_sprite(Item* this);
 
 /* Java: FurnitureItem.renderIcon(Screen, int, int) */
 PUBLIC void furnitureitem_render_icon(Item* this, Screen* screen, int x, int y);

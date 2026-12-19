@@ -31,6 +31,6 @@ struct PlantableResource {
  * Constructor: fills the Resource fields, then the planting rules.
  * Java: PlantableResource(String, int, int, Tile targetTile, Tile... sourceTiles)
  */
-PUBLIC void plantableresource_init(struct Resource* this, const char* name, int sprite, int color, TileId target, TileId* sources, int size);
+PUBLIC void plantableresource_init(struct Resource* this, const char* name, SpritePx sprite, int color, TileId target, TileId* sources, int size);
 
 #endif /* ITEM_RESOURCE_PLANTABLE_RESOURCE_H_ */

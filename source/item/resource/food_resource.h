@@ -6,6 +6,7 @@
 #define ITEM_RESOURCE_FOOD_RESOURCE_H_ 1
 
 #include "../../utils/javalang.h"
+#include "../../gfx/sprite.h"
 
 struct Resource;
 
@@ -22,6 +23,6 @@ struct FoodResource {
  * Constructor: fills the Resource fields, then the food-specific values.
  * Java: FoodResource(String, int, int, int heal, int staminaCost)
  */
-PUBLIC void foodresource_init(struct Resource* this, const char* name, int sprite, int color, int heal, int staminaCost);
+PUBLIC void foodresource_init(struct Resource* this, const char* name, SpritePx sprite, int color, int heal, int staminaCost);
 
 #endif /* ITEM_RESOURCE_FOOD_RESOURCE_H_ */
