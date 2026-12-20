@@ -31,7 +31,8 @@ typedef enum TileId {
     TILE_IRON_ORE,
     TILE_GOLD_ORE,
     TILE_GEM_ORE,
-    TILE_CLOUD_CACTUS
+    TILE_CLOUD_CACTUS,
+    TILE_TUSSOCK
 } TileId;
 
 #endif /* LEVEL_TILE_TILE_ID_H_ */

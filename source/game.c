@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "crafting/crafting.h"
+#include "entity/glowworm.h"
 #include "entity/player.h"
 #include "extern/icons_data.h"
 #include "game.h"
@@ -422,8 +423,13 @@ PRIVATE void game_tick(void) {
             game_menu->tick(game_menu);
         } else {
             /* The day goes on while the game does, and only then. */
+            int oldDayTime = game_dayTime;
+
             ++game_dayTicks;
             game_dayTime = daylight_phase(game_dayTicks);
+
+            /* Dusk brings the glowworms out on the surface, wherever the player is. */
+            glowworm_spawn_tick(game_levels + 3, oldDayTime, game_dayTime);
 
             if (game_player->mob.entity.removed) {
                 ++game_playerDeadTime;
@@ -522,7 +528,7 @@ PRIVATE void game_render_gui(void) {
         string_format(fpsticks, "%dfps %dticks", game_frames, game_ticks);
         font_draw(fpsticks, strlen(fpsticks), &game_screen, 2, 2, color_get4(000, 200, 500, 533));
 
-        /* The phase of the day, 0 to 9. Java: Font.drawTextSprites("time" + dayTime, ...) in debug mode */
+        /* The phase of the day, 0 to 10. Java: Font.drawTextSprites("time" + dayTime, ...) in debug mode */
         string_format(fpsticks, "time %d", game_dayTime);
         font_draw(fpsticks, strlen(fpsticks), &game_screen, 2, 10, color_get4(000, 200, 500, 533));
     #endif
@@ -852,6 +858,7 @@ PUBLIC int main(int argc, char** argv) {
 
                 if (map[i] == TILE_WATER) set_px(x, y, 0x000080);
                 if (map[i] == TILE_GRASS) set_px(x, y, 0x208020);
+                if (map[i] == TILE_TUSSOCK) set_px(x, y, 0x1c7020);
                 if (map[i] == TILE_ROCK) set_px(x, y, 0xa0a0a0);
                 if (map[i] == TILE_DIRT) set_px(x, y, 0x604040);
                 if (map[i] == TILE_SAND) set_px(x, y, 0xa0a040);

@@ -28,12 +28,17 @@ PUBLIC void treetile_init(Tile* this, TileId id) {
 }
 
 
-/* The tree is solid. Java: TreeTile.mayPass() { return false; } */
+/*
+ * The tree is solid, except for a glowworm, which drifts through it.
+ * Java: TreeTile.mayPass() { return false; } (Delux: `e instanceof Glowworm` first)
+ */
 PUBLIC OVERRIDE boolean treetile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
     (void) this;
     (void) level;
     (void) x;
     (void) y;
+
+    if (instanceof(e, ENTITY_GLOWWORM)) return true;
 
     #ifdef GODMODE
         if (instanceof(e, ENTITY_PLAYER)) return true;

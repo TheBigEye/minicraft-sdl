@@ -191,7 +191,7 @@ PRIVATE void screen_build_shade_lut(int intens) {
  *           shade of red per step of darkness and one of green and blue
  *   others  the night's tints (see daylight.h): nothing goes black, and each
  *           channel gives up shades only up to its cap. Codes 1 to 3 are dusk,
- *           -4 to -1 are the night
+ *           -5 to -1 are the night
  */
 PUBLIC void screen_overlay(Screen* this, Screen* other, int intens) {
     if (screen_shadeLutCode != intens) screen_build_shade_lut(intens);

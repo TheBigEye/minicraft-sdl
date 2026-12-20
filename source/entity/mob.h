@@ -1,6 +1,6 @@
 /*
  * mob.h - The Mob class: the base of everything alive, that is, the player, the
- *         slime, the zombie and the Air Wizard
+ *         slime, the zombie, the glowworm and the Air Wizard
  *         (Java: com.mojang.ld22.entity.Mob).
  *
  * It adds health, facing, knockback, the cooldown that follows a hit and swimming

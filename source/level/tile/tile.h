@@ -107,7 +107,7 @@ struct Tile {
  */
 extern Tile* tile_tiles[256];
 
-/* Creates and installs the 23 tile types. Called once at startup. */
+/* Creates and installs the 24 tile types. Called once at startup. */
 PUBLIC void tile_init_all(void);
 
 /* --- Implementations of the base Tile class (Java: the body of Tile) --- */

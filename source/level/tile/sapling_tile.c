@@ -2,12 +2,14 @@
  * sapling_tile.c - Behaviour of the sapling (Java: tile.SaplingTile).
  *
  * It ages in the data byte and, once it passes 100, turns into the tile it
- * grows to, a tree or a cactus. Any hit uproots it and leaves bare ground.
+ * grows to, a tree or a cactus, though it only grows by day. Any hit uproots it and leaves bare ground.
  */
 #include "tile.h"
 #include "sapling_tile.h"
 
+#include "../../game.h"
 #include "../../gfx/color.h"
+#include "../../gfx/daylight.h"
 
 
 /* Constructor: stores the ground and the tile it grows into, copying flags. */
@@ -40,8 +42,14 @@ PUBLIC OVERRIDE void saplingtile_render(Tile* this, Screen* screen, Level* level
 }
 
 
-/* Ages one step per tick; once past 100 it grows. */
+/*
+ * Ages one step per tick, but only in daylight (the first three phases of the
+ * day); once past 100 it grows. Java: SaplingTile.tick() of Minicraft Delux
+ * (`if (level.game.dayTime < 3)`)
+ */
 PUBLIC OVERRIDE void saplingtile_tick(Tile* this, Level* level, int xt, int yt) {
+    if (game_dayTime >= DAYLIGHT_FIRST_DARK) return;
+
     int age = level->get_data(level, xt, yt) + 1;
 
     if (age > 100) {

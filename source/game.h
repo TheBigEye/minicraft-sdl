@@ -31,7 +31,7 @@ extern int game_gameTime;
  * Delux's GameState
  */
 extern unsigned long game_dayTicks;
-/* The phase of the day those ticks are in, 0 to 9 (see daylight.h).
+/* The phase of the day those ticks are in, 0 to 10 (see daylight.h).
  * Java: `public int dayTime` of Minicraft Delux's GameState */
 extern int game_dayTime;
 /* Depth change requested by the stairs. Java: `private int pendingLevelChange` */

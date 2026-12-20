@@ -394,6 +394,7 @@ PRIVATE TileId ground_under(Level* level, TileId id) {
     switch (id) {
         case TILE_TREE:
         case TILE_FLOWER:
+        case TILE_TUSSOCK:
         case TILE_TREE_SAPLING:
             return TILE_GRASS;
         case TILE_CACTUS:
@@ -747,6 +748,8 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
     /* TILE_TREE needs no mask: a tree is always drawn as a lone tree, see below. */
     if (id == TILE_FLOWER) {
         mask = (unsigned int) ((level->get_data(level, tx, tz) / 16) % 2);
+    } else if (id == TILE_TUSSOCK) {
+        mask = (unsigned int) level->get_data(level, tx, tz);
     } else if (id == TILE_WHEAT) {
         int icon = level->get_data(level, tx, tz) / 10;
         mask = (unsigned int) (icon > 5 ? 5 : icon);
@@ -869,6 +872,33 @@ PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, Ti
 
             s->render(s, 0, 8, SPRITE(1, 7), col, mirror);
             s->render(s, 8, 8, SPRITE(1, 7), col, mirror);
+            break;
+        }
+        case TILE_TUSSOCK: {
+            /*
+             * The same tufts as the flat game, on the lower half of the card for
+             * the reason the flowers are (see TILE_FLOWER above): the flat game
+             * scatters them over the whole square, which in an upright card
+             * would leave some hanging in the air.
+             *
+             * The data byte (see tussocktile_render) still decides how many there
+             * are, which way they lean and how they are spread along the card.
+             * One tuft sits near the middle, two lean apart.
+             */
+            int data = (int) mask;
+            int col = color_get4(-1, level->grassColor - 101, level->grassColor + 10, -1);
+            int rotate1 = (data >> 1) % 2;
+
+            if (data % 2 == 0) {
+                s->render(s, 4 + (data >> 2) % 5 - 2, 8, SPRITE(22, 8), col, rotate1);
+            } else {
+                int rotate2 = (data >> 2) % 2;
+                int shape1 = (data >> 3) % 4;
+                int shape2 = (data >> 5) % 4;
+
+                s->render(s, shape1, 8, SPRITE(22, 8), col, rotate1);
+                s->render(s, 8 - shape2, 8, SPRITE(22, 8), col, rotate2);
+            }
             break;
         }
         case TILE_WHEAT: {
@@ -997,6 +1027,30 @@ PUBLIC uint32_t tex3d_clear_sky_color(int depth, double elev) {
 }
 
 
+PUBLIC int tex3d_star_level(double angle, double elev, double camX, int tick, boolean steady) {
+    /* Stars live above the horizon only: at elev == 0 (the void below
+     * the island) a 0-row star lookup would smear into vertical lines. */
+    if (elev <= 0.015) return 0;
+
+    int sx = (int) floor(angle * 220.0 + camX * 2.0);
+    int sy = (int) floor(elev * 220.0);
+    unsigned int h = tex3d_hash2(sx, sy, 909u);
+
+    if (h <= 249u) return 0;
+
+    int s = 150 + (int) (h - 249u) * 20;
+
+    if (!steady) {
+        /* The sky level's stars blink: on in three of every eight ticks-of-eight. */
+        return ((h + (unsigned int) (tick >> 3)) & 7u) >= 5u ? s : 0;
+    }
+
+    /* The night sky of the surface hardly blinks: a star dims for half a second
+     * about once every eight. */
+    return ((h + (unsigned int) (tick >> 5)) & 15u) == 0u ? s * 55 / 100 : s;
+}
+
+
 PUBLIC uint32_t tex3d_sky_color(int depth, double angle, double elev, double camX, double camZ, int tick) {
     double t = elev;
 
@@ -1004,18 +1058,9 @@ PUBLIC uint32_t tex3d_sky_color(int depth, double angle, double elev, double cam
     if (t > 1.0) t = 1.0;
 
     if (depth > 0) {
-        /* Stars live above the horizon only: at elev == 0 (the void below
-         * the island) a 0-row star lookup would smear into vertical lines. */
-        if (elev > 0.015) {
-            int sx = (int) floor(angle * 220.0 + camX * 2.0);
-            int sy = (int) floor(elev * 220.0);
-            unsigned int h = tex3d_hash2(sx, sy, 909u);
+        int s = tex3d_star_level(angle, elev, camX, tick, false);
 
-            if (h > 249u && ((h + (unsigned int) (tick >> 3)) & 7u) >= 5u) {
-                int s = 150 + (int) (h - 249u) * 20;
-                return TEX3D_RGB(s, s, clamp255(s + 30));
-            }
-        }
+        if (s > 0) return TEX3D_RGB(s, s, clamp255(s + 30));
 
         return tex3d_clear_sky_color(depth, elev);
     }

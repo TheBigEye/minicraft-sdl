@@ -1,5 +1,5 @@
 /*
- * tile.c - The base Tile class and the registry of the 23 tile types
+ * tile.c - The base Tile class and the registry of the 24 tile types
  *          (Java: com.mojang.ld22.level.tile.Tile).
  *
  * `tile_storage` holds the instances, which in Java each came out of a
@@ -31,12 +31,15 @@
 #include "sapling_tile.h"
 #include "stairs_tile.h"
 #include "tree_tile.h"
+#include "tussock_tile.h"
 #include "water_tile.h"
 #include "wheat_tile.h"
 
+#include "../../entity/entity.h"
 #include "../../item/resource/resource.h"
 #include "../../log.h"
 #include "../../utils/utils.h"
+#include "../level.h"
 
 /* Global counter pacing the occasional ticks. Java: the static Tile.tickCount */
 int tile_tickCount = 0;
@@ -65,13 +68,24 @@ PUBLIC void tile_render(Tile* this, Screen* screen, struct Level* level, int x, 
 }
 
 
-/* Base mayPass(): by default you can cross it. */
+/*
+ * Base mayPass(): by default you can cross it. A glowworm is the exception: it
+ * only gets onto a plain square that has a tree next to it, and then not always.
+ * Java (Delux): the Glowworm clause of Tile.mayPass(). Its loops stop one short of
+ * y + 1 and x + 1, so the squares counted are the three up and to the left.
+ */
 PUBLIC boolean tile_may_pass(Tile* this, struct Level* level, int x, int y, struct Entity* e) {
-    (void) this;
-    (void) level;
-    (void) x;
-    (void) y;
-    (void) e;
+    if (instanceof(e, ENTITY_GLOWWORM)) {
+        int treeCount = 0;
+
+        for (int yy = y - 1; yy < y + 1; ++yy) {
+            for (int xx = x - 1; xx < x + 1; ++xx) {
+                if ((xx != x || yy != y) && level->get_tile(level, xx, yy)->id == TILE_TREE) ++treeCount;
+            }
+        }
+
+        return treeCount > 0 && this->random.next_int(&this->random, 15 - treeCount) == 0;
+    }
 
     return true;
 }
@@ -216,7 +230,7 @@ PUBLIC void tile_init(Tile* this, TileId id) {
 
 
 /*
- * Creates the game's 23 tiles. This is Java's set of static fields on Tile
+ * Creates the game's 24 tiles. This is Java's set of static fields on Tile
  * (`public static Tile grass = new GrassTile(0); ...`).
  */
 PUBLIC void tile_init_all(void) {
@@ -249,4 +263,5 @@ PUBLIC void tile_init_all(void) {
     oretile_init(&tile_storage[TILE_GOLD_ORE], TILE_GOLD_ORE, &resource_goldOre);
     oretile_init(&tile_storage[TILE_GEM_ORE], TILE_GEM_ORE, &resource_gem);
     cloudcactustile_init(&tile_storage[TILE_CLOUD_CACTUS], TILE_CLOUD_CACTUS);
+    tussocktile_init(&tile_storage[TILE_TUSSOCK], TILE_TUSSOCK);
 }

@@ -47,11 +47,12 @@ PUBLIC void mob_create(Mob* this) {
 }
 
 
-/* Class-tag test for the four Mob subclasses (Java: instanceof Mob). */
+/* Class-tag test for the Mob subclasses (Java: instanceof Mob). */
 PUBLIC boolean entity_is_mob(Entity* entity) {
     switch (entity->type) {
         case ENTITY_SLIME:
         case ENTITY_ZOMBIE:
+        case ENTITY_GLOWWORM:
         case ENTITY_AIRWIZARD:
         case ENTITY_PLAYER:
             return true;

@@ -4,7 +4,7 @@
  * Terrain is built from diamond-square noise fields: several fields are
  * combined, pushed away from the map border and thresholded into tile ids;
  * then scattered feature passes add ores, stairs, sand, trees, flowers,
- * cacti and cloud cacti. The validating wrappers regenerate the whole map
+ * tussocks, cacti and cloud cacti. The validating wrappers regenerate the whole map
  * until its tile census looks playable.
  */
 #include "level_gen.h"
@@ -487,6 +487,34 @@ PRIVATE void create_top_map(byte** map_r, byte** data_r, int w, int h) {
     cont_loop_1:
         continue;
     }
+
+    /*
+     * Tussocks: patches of wild grass, the data byte (0 to 127) picks the shape.
+     * Java (Delux): the pass after the flowers. It runs last here and gives back the
+     * random stream as it found it, so that it does not move a single random
+     * number of anything else: a seed still gives the same lakes, forests, flowers,
+     * stairs and caves as before, with tussocks sprinkled over the grass.
+     */
+    Random tussockSaved = lg_random;
+
+    for (int i = 0; i < w * h / 400; ++i) {
+        int x = lg_random.next_int(&lg_random, w);
+        int y = lg_random.next_int(&lg_random, h);
+
+        for (int j = 0; j < 200; ++j) {
+            int xx = x + lg_random.next_int(&lg_random, 30) - lg_random.next_int(&lg_random, 30);
+            int yy = y + lg_random.next_int(&lg_random, 30) - lg_random.next_int(&lg_random, 30);
+
+            if (xx > 0 && yy > 0 && xx < w - 1 && yy < h - 1) {
+                if (map[xx + yy * w] == TILE_GRASS) {
+                    data[xx + yy * w] = (byte) lg_random.next_int(&lg_random, 128);
+                    map[xx + yy * w] = TILE_TUSSOCK;
+                }
+            }
+        }
+    }
+
+    lg_random = tussockSaved;
 
     *map_r = map;
     *data_r = data;

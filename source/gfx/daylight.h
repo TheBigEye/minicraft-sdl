@@ -3,13 +3,14 @@
  *              (Java: the dayTime logic of Minicraft Delux's GameState,
  *              Level.renderLight() and StairsTile.getLightIntensReduce()).
  *
- * A full day lasts DAYLIGHT_CYCLE_TICKS game ticks (ten minutes at 60 ticks a
- * second) and is cut into ten phases of DAYLIGHT_PHASE_TICKS each, numbered 0 to 9:
+ * A full day lasts DAYLIGHT_CYCLE_TICKS game ticks (eleven minutes at 60 ticks a
+ * second) and is cut into eleven phases of DAYLIGHT_PHASE_TICKS each, numbered 0 to 10:
  *
  *     0 1 2   full day, no overlay at all
  *     3 4 5   dusk, the world takes a warm orange tint that gets deeper
- *     6       the middle of the night
- *     7 8 9   the night loosens its grip, to dawn
+ *     6       the night falls
+ *     7       the dead of night, the darkest phase of all
+ *     8 9 10  the night loosens its grip, to dawn
  *
  * Each dark phase says two things: how much wider every light shines (lights
  * are drawn bigger at dusk and dawn, so that the world does not go out in one
@@ -26,14 +27,14 @@
 
 /* Ticks in one phase and in the whole cycle. Java: `tickCount % 36000 / 3600` */
 #define DAYLIGHT_PHASE_TICKS 3600
-#define DAYLIGHT_PHASES      10
+#define DAYLIGHT_PHASES      11
 #define DAYLIGHT_CYCLE_TICKS (DAYLIGHT_PHASES * DAYLIGHT_PHASE_TICKS)
 
 /* First phase with an overlay, and the darkest one. */
 #define DAYLIGHT_FIRST_DARK  3
-#define DAYLIGHT_MIDNIGHT    6
+#define DAYLIGHT_MIDNIGHT    7
 
-/* The phase (0..9) that `ticks` ticks of play fall in. */
+/* The phase (0..10) that `ticks` ticks of play fall in. */
 PUBLIC int daylight_phase(unsigned long ticks);
 
 /* Whether the phase has an overlay: everything but the full day. */

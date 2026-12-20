@@ -25,6 +25,7 @@
 #include "../daylight.h"
 #include "../../entity/entity_id.h"
 #include "../../entity/furniture.h"
+#include "../../entity/glowworm.h"
 #include "../../entity/item_entity.h"
 #include "../../entity/mob.h"
 #include "../../entity/player.h"
@@ -219,6 +220,18 @@ PRIVATE int view3d_ambientG = 255;
 PRIVATE int view3d_ambientB = 255;
 
 
+/*
+ * How much of the night's stars show on the surface in this frame, 0 (none) to
+ * 255, from the same ambient light: they come out as the dusk deepens and are
+ * full at the dead of night.
+ */
+PRIVATE int view3d_starVisibility = 0;
+
+
+/* Set while the sprite being drawn lights itself (see FB_FLAG_EMISSIVE). */
+PRIVATE boolean view3d_spriteEmissive = false;
+
+
 /* `c` with the ambient light of the frame applied. */
 PRIVATE uint32_t tint_ambient(uint32_t c) {
     int r = ((int) ((c >> 16) & 255u)) * view3d_ambientR / 255;
@@ -267,7 +280,7 @@ PRIVATE boolean is_ore_id(TileId id) {
 
 PRIVATE boolean has_vegetation_id(TileId id) {
     return id == TILE_TREE || id == TILE_CACTUS || id == TILE_CLOUD_CACTUS
-        || id == TILE_FLOWER || id == TILE_WHEAT
+        || id == TILE_FLOWER || id == TILE_TUSSOCK || id == TILE_WHEAT
         || id == TILE_TREE_SAPLING || id == TILE_CACTUS_SAPLING
         || is_ore_id(id);
 }
@@ -452,7 +465,7 @@ PRIVATE int view3d_facing_dir_impl(FirstPersonView* this) {
  *   1. Only the eight tiles the player touches count. Diagonal reach is 1.41
  *      blocks instead of the flat game's 1.25, the same arm's length by any
  *      reasonable reading, and it cannot stretch to two blocks.
- *   2. The player's own tile never counts. Flowers, wheat and saplings are
+ *   2. The player's own tile never counts. Flowers, tussocks, wheat and saplings are
  *      walkable, and a swing should not hit the ground underfoot.
  *
  * The first targetable tile along the ray wins: rock and hard rock (the columns
@@ -884,6 +897,21 @@ PRIVATE void collect_lights(Level* level, Player* player) {
     for_each(Entity*, e, level->entities) {
 
         if (e->removed || instanceof(e, ENTITY_PLAYER)) continue;
+
+        if (instanceof(e, ENTITY_GLOWWORM)) {
+            /*
+             * The flat game flickers a glowworm's light by drawing a new radius every
+             * frame (0, 1 or, rarely, 2 units), which here would strobe a whole
+             * tree. The 3D light breathes slowly around the same size instead,
+             * in the soft yellow-green of the sprite, a fifth short of full as
+             * its intensity reduce says.
+             */
+            Mob* worm = (Mob*) e;
+            double radius = 1.7 + 0.35 * fastmath_sin(worm->tickTime * 0.11 + e->x * 0.47 + e->y * 0.29);
+
+            add_light(e->x / 16.0, e->y / 16.0, radius, 204, 196, 84);
+            continue;
+        }
 
         int lr = e->get_light_radius(e);
 
@@ -2103,7 +2131,7 @@ PRIVATE void render_banks(Level* level) {
                 if (nid == TILE_SAND || nid == TILE_CACTUS || nid == TILE_CACTUS_SAPLING) {
                     soil = TILE_SAND;
                 } else if (level->depth < 0 && nid != TILE_GRASS && nid != TILE_TREE
-                           && nid != TILE_FLOWER && nid != TILE_TREE_SAPLING) {
+                           && nid != TILE_FLOWER && nid != TILE_TUSSOCK && nid != TILE_TREE_SAPLING) {
                     soil = level->depth <= -2 ? TILE_HARD_ROCK : TILE_ROCK;
                 }
 
@@ -2164,7 +2192,7 @@ PRIVATE void sample_floor_texel(Level* level, double xd, double yd, float* outD,
 
     int shade = 100;
 
-    if (id == TILE_GRASS || id == TILE_FLOWER) {
+    if (id == TILE_GRASS || id == TILE_FLOWER || id == TILE_TUSSOCK) {
         /* Gentle per-tile variation breaks up repeating 16x16 grass. */
         shade = 94 + (int) (tex3d_hash2(tx, tz, 61u) % 13u);
     }
@@ -2235,7 +2263,7 @@ PRIVATE void render_floors(Level* level) {
                     }
 
                     v3.fb.depth[idx] = d;
-                    v3.fb.tex[idx] = c | (water ? 0xFF000000u : 0u);
+                    v3.fb.tex[idx] = c | (water ? FB_FLAG_WATER : 0u);
                 }
                 continue;
             }
@@ -2318,7 +2346,7 @@ PRIVATE void render_floors(Level* level) {
 
                     if (water) {
                         v3.fb.depth[idx] = d;
-                        v3.fb.tex[idx] = c | 0xFF000000u;
+                        v3.fb.tex[idx] = c | FB_FLAG_WATER;
                     } else {
                         v3.fb.depth[idx] = -1.0f;
                     }
@@ -2330,7 +2358,7 @@ PRIVATE void render_floors(Level* level) {
                 v3.fb.depth[idx] = d;
                 /* High byte flags open water for the fog pass; colours are
                  * 24-bit, so nothing else reads it. */
-                v3.fb.tex[idx] = c | (water ? 0xFF000000u : 0u);
+                v3.fb.tex[idx] = c | (water ? FB_FLAG_WATER : 0u);
             }
         } else if (yd < -1e-5) {
             if (!hasCeiling) {
@@ -2512,7 +2540,7 @@ PRIVATE void render_sprite_quad(double x0, double z0, double x1, double z1,
                 c = VIEW3D_RGB(r, g, b);
             }
 
-            v3.fb.tex[idx] = c;
+            v3.fb.tex[idx] = view3d_spriteEmissive ? (c | FB_FLAG_EMISSIVE) : c;
             v3.fb.depth[idx] = depth;
         }
     }
@@ -2800,6 +2828,11 @@ PRIVATE void draw_vegetation(Level* level, int x, int z, TileId id) {
              * tex3d_vegetation_texture). */
             render_rgb_crossed(cx, cz, 0.65, 0.0, 0.40, tex, 0);
             break;
+        case TILE_TUSSOCK:
+            /* Two crossed cards, a little lower than the flowers: grass, not a
+             * plant to reach for. The tufts sit on the lower half of the card. */
+            render_rgb_crossed(cx, cz, 0.65, 0.0, 0.36, tex, 0);
+            break;
         case TILE_WHEAT: {
             int stage = level->get_data(level, x, z) / 10;
 
@@ -2915,6 +2948,28 @@ PRIVATE void draw_entity_sprite(Entity* e) {
              * the jump frame gets its head cut off, so it ends on the resting
              * baseline and starts high enough for the jump. */
             render_billboard(wx, wz, 0.78, 0.0, 0.51, 16, 17, 32, 31, 0);
+            break;
+        }
+        case ENTITY_GLOWWORM: {
+            /*
+             * One yellow pixel in the middle of its 8x8 sprite (art at 24, 32 of the
+             * scratch). Only a three by three window around it is sampled, drawn
+             * seven hundredths of a block per texel so that the dot is big enough to see
+             * from a few blocks away, and it bobs a little over the grass. It is
+             * emissive: the light it gives off would not be enough to light its
+             * own pixel to the colour it is drawn in.
+             */
+            Mob* worm = (Mob*) e;
+            double bob = 0.05 * fastmath_sin(worm->tickTime * 0.13 + e->x * 0.31);
+            double yb = 0.62 + bob;
+
+            s->set_offset(s, e->x - 24, e->y - 28);
+            e->render(e, s);
+            s->set_offset(s, 0, 0);
+
+            view3d_spriteEmissive = true;
+            render_billboard(wx, wz, 0.21, yb, yb + 0.21, 23, 31, 26, 34, 0);
+            view3d_spriteEmissive = false;
             break;
         }
         case ENTITY_ITEMENTITY: {
@@ -3123,6 +3178,10 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
 
                 c = tex3d_sky_color(level->depth, ang, elev, v3.cam.x, v3.cam.z, tile_tickCount);
 
+                /* Only bare sky shows stars: not the clouds, nor the sky island above. */
+                boolean clearSky = level->depth == 0 && view3d_starVisibility > 0
+                                   && c == tex3d_clear_sky_color(0, elev);
+
                 if (surfBelow && y + 0.5 > v3.cam.yCenter) {
                     double yd = (y + 0.5 - v3.cam.yCenter) / v3.cam.fov;
 
@@ -3212,6 +3271,8 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                         }
 
                         if (cov > 0) {
+                            clearSky = false;
+
                             /* Haze into clear blue sky (not the decorative 2D
                              * clouds behind it) so the solid island silhouette
                              * reads distinctly from background cloud puffs. */
@@ -3239,6 +3300,17 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
 
                 /* Everything seen through the sky is lit by the hour. */
                 if (!cave) c = tint_ambient(c);
+
+                /* Stars are lit by themselves, so they go on after the tint. */
+                if (clearSky) {
+                    int star = tex3d_star_level(ang, elev, 0.0, tile_tickCount, true) * view3d_starVisibility / 255;
+
+                    if (star > 0) {
+                        c = VIEW3D_RGB(clamp_int((int) ((c >> 16) & 255u) + star, 0, 255),
+                                       clamp_int((int) ((c >> 8) & 255u) + star, 0, 255),
+                                       clamp_int((int) (c & 255u) + star + star / 8, 0, 255));
+                    }
+                }
             } else {
                 double d = zl;
                 double xd = (x + 0.5 - v3.cam.xCenter) / v3.cam.fov;
@@ -3249,7 +3321,10 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                 sample_light_ref(wx, wz, &lr, &lg, &lb);
 
                 uint32_t base = v3.fb.tex[idx];
-                boolean isWater = (base & 0xFF000000u) != 0u;
+                boolean isWater = (base & FB_FLAG_MASK) == FB_FLAG_WATER;
+
+                /* A glowworm is its own light: the light of the world does not touch it. */
+                if ((base & FB_FLAG_MASK) == FB_FLAG_EMISSIVE) lr = lg = lb = 255;
 
                 base &= 0x00FFFFFFu;
 
@@ -3634,6 +3709,9 @@ PRIVATE void view3d_render_impl(FirstPersonView* this, Level* level, Player* pla
     } else {
         view3d_ambientR = view3d_ambientG = view3d_ambientB = 255;
     }
+
+    /* None while the ambient light is above three fifths of full, all of them below a third. */
+    view3d_starVisibility = clamp_int((459 - (view3d_ambientR + view3d_ambientG + view3d_ambientB)) * 255 / 191, 0, 255);
 
     reset_vert_cache();
     collect_lights(level, player);

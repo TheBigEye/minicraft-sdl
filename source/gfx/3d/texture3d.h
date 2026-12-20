@@ -106,7 +106,7 @@ PUBLIC const uint32_t* tex3d_wall_texture(Level* level, int tx, int tz, TileId i
 /*
  * 16x16 cutout RGB sprite (TEX3D_TRANSPARENT where empty) of vegetation,
  * using Minicraft's exact sprites and colours: TILE_TREE (with neighbour bark
- * variants, no added trunk), TILE_CACTUS, TILE_CLOUD_CACTUS, saplings, TILE_FLOWER, TILE_WHEAT.
+ * variants, no added trunk), TILE_CACTUS, TILE_CLOUD_CACTUS, saplings, TILE_FLOWER, TILE_TUSSOCK, TILE_WHEAT.
  */
 PUBLIC const uint32_t* tex3d_vegetation_texture(Level* level, int tx, int tz, TileId id);
 
@@ -119,6 +119,16 @@ PUBLIC const uint32_t* tex3d_interior_texture(Level* level, TileId id);
 
 /* Sky lookup for an uncovered pixel (POTC: Bitmap3D.postProcess sky branch). */
 PUBLIC uint32_t tex3d_clear_sky_color(int depth, double elev);
+/*
+ * The brightness (0 for no star, else about 150..250) of the star in the sky
+ * direction `angle` (radians of yaw) and `elev` (0 at the horizon to 1 straight up),
+ * from a field of hashed points: the one the sky level is lit by. `steady` picks
+ * the night sky of the surface, whose stars hardly blink, instead of the sky level's
+ * stars, which blink all the time. `camX` shifts the field with the player: the sky
+ * level passes the camera's x, the surface passes 0 so its stars stay put.
+ */
+PUBLIC int tex3d_star_level(double angle, double elev, double camX, int tick, boolean steady);
+
 PUBLIC uint32_t tex3d_sky_color(int depth, double angle, double elev, double camX, double camZ, int tick);
 
 /* Bytes currently reserved by the texture cache (0 when not initialised). */

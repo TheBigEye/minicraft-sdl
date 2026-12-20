@@ -42,7 +42,7 @@ Resource resource_gem;
 /* Tiles each plantable resource may be planted on.
  * Java: the `Tile... sourceTiles` varargs of PlantableResource. */
 PRIVATE TileId flower_sources[] = {TILE_GRASS};
-PRIVATE TileId acorn_sources[] = {TILE_GRASS};
+PRIVATE TileId acorn_sources[] = {TILE_GRASS, TILE_TUSSOCK};
 PRIVATE TileId dirt_sources[] = {TILE_HOLE, TILE_WATER, TILE_LAVA};
 PRIVATE TileId sand_sources[] = {TILE_GRASS, TILE_DIRT};
 PRIVATE TileId cactus_sources[] = {TILE_SAND};

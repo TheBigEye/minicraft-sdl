@@ -3,7 +3,7 @@
  *
  * The data byte is the age, which climbs up to 50. Once ripe it is
  * harvested by hitting or stepping on it: it drops seeds and, from age 40
- * onwards, wheat as well, topping out at 50. The shovel just pulls it up.
+ * onwards, wheat as well, topping out at 50. It only ripens by day. The shovel just pulls it up.
  */
 #include "tile.h"
 #include "wheat_tile.h"
@@ -12,7 +12,9 @@
 
 #include "../../entity/item_entity.h"
 #include "../../entity/player.h"
+#include "../../game.h"
 #include "../../gfx/color.h"
+#include "../../gfx/daylight.h"
 #include "../../item/item.h"
 #include "../../item/resource_item.h"
 
@@ -135,9 +137,13 @@ PUBLIC OVERRIDE void wheattile_render(Tile* this, Screen* screen, Level* level, 
 }
 
 
-/* Grows on half of the ticks, up to age 50. */
+/*
+ * Grows on half of the ticks, up to age 50, and only by day.
+ * Java: WheatTile.tick() of Minicraft Delux (`level.game.dayTime < 3`)
+ */
 PUBLIC OVERRIDE void wheattile_tick(Tile* this, Level* level, int xt, int yt) {
     if (this->random.next_int(&this->random, 2) == 0) return;
+    if (game_dayTime >= DAYLIGHT_FIRST_DARK) return;
 
     int age = level->get_data(level, xt, yt);
 

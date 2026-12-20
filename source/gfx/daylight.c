@@ -15,6 +15,10 @@
  *
  * The full day (0 to 2) has no entry in the Java switch, so it has none here
  * either: it never gets past daylight_is_dark().
+ *
+ * Delux has ten phases; this port adds an eleventh, the dead of night, between
+ * its phases 6 and 7. It is the darkest of all (code -5), so Delux's 7, 8 and 9
+ * are 8, 9 and 10 here.
  */
 typedef struct {
     int radius;
@@ -29,9 +33,10 @@ PRIVATE const DaylightPhase daylight_phases[DAYLIGHT_PHASES] = {
     /* 4 */ {2,  2},
     /* 5 */ {1,  3},
     /* 6 */ {0, -4},
-    /* 7 */ {1, -3},
-    /* 8 */ {2, -2},
-    /* 9 */ {5, -1}
+    /* 7 */ {0, -5},
+    /* 8 */ {1, -3},
+    /* 9 */ {2, -2},
+    /* 10 */ {5, -1}
 };
 
 /*
@@ -40,10 +45,13 @@ PRIVATE const DaylightPhase daylight_phases[DAYLIGHT_PHASES] = {
  * with `i` the darkness of the pixel, one cap per case of its switch.
  *
  *     codes 1 to 3   dusk: green and blue go first, so the world turns orange
- *     code -4        the dead of night: the same on all three, so it turns grey
+ *     code -5        the dead of night (not in Delux): one more shade off red and
+ *                    green than the others, so almost nothing is left of the colour
+ *     code -4        the night falls: the same on all three, so it turns grey
  *     codes -3 to -1 blue is spared more than red and green, which is moonlight
  */
-PRIVATE const unsigned char daylight_tintCaps[8][3] = {
+PRIVATE const unsigned char daylight_tintCaps[9][3] = {
+    /* -5 */ {4, 4, 3},
     /* -4 */ {3, 3, 3},
     /* -3 */ {3, 3, 1},
     /* -2 */ {2, 2, 0},
@@ -56,7 +64,7 @@ PRIVATE const unsigned char daylight_tintCaps[8][3] = {
 
 /* How the stairs' glow is held back, per phase. Java: StairsTile.getLightIntensReduce() */
 PRIVATE const unsigned char daylight_stairsReduce[DAYLIGHT_PHASES] = {
-    0, 0, 0, 51, 102, 153, 204, 153, 102, 51
+    0, 0, 0, 51, 102, 153, 204, 255, 153, 102, 51
 };
 
 
@@ -92,9 +100,9 @@ PUBLIC int daylight_stairs_reduce(int phase) {
 
 
 PUBLIC int daylight_tint_cap(int code, int channel) {
-    if (code < -4 || code > 3 || channel < 0 || channel > 2) return 0;
+    if (code < -5 || code > 3 || channel < 0 || channel > 2) return 0;
 
-    return daylight_tintCaps[code + 4][channel];
+    return daylight_tintCaps[code + 5][channel];
 }
 
 

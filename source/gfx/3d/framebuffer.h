@@ -8,10 +8,9 @@
  *   rgb      the final lit 24-bit picture, 0x00RRGGBB. The only buffer the game
  *            reads, through render3d_rgb_at.
  *   tex      the unlit colour each pixel got from its geometry, already carrying
- *            its directional shade, plus one flag: bit 24 set means "this texel is
- *            open water", which the fog pass reads to keep the sea its own colour
- *            instead of dissolving it into sky. Colours are 24-bit, so the flag
- *            collides with nothing.
+ *            its directional shade, plus a flag in the top byte (FB_FLAG_WATER keeps
+ *            the sea its own colour in the fog pass instead of dissolving it into
+ *            sky; FB_FLAG_EMISSIVE is a texel that is lit by itself).
  *   depth    forward depth in blocks per pixel. VIEW3D_FAR (a large positive
  *            number) means "nothing here"; -1 means "infinitely far away" and is
  *            what the sky branches on. The difference matters: a far surface may
@@ -41,8 +40,16 @@
 /* Nothing can be drawn beyond this; a far larger than any real depth. */
 #define VIEW3D_FAR 10000.0f
 
-/* Bit 24 of a framebuffer texel: "this is open water". */
-#define FB_FLAG_WATER 0x01000000u
+/*
+ * The top byte of a framebuffer texel says what kind of texel it is. 0 is an
+ * ordinary one; FB_FLAG_WATER means "this is open water", which the fog pass reads
+ * to keep the sea its own colour; FB_FLAG_EMISSIVE means "this gives off its own
+ * light" (a glowworm), so the lighting pass leaves its colour as drawn. Colours are
+ * 24-bit, so the flags collide with nothing. Compare the whole byte.
+ */
+#define FB_FLAG_MASK     0xFF000000u
+#define FB_FLAG_WATER    0xFF000000u
+#define FB_FLAG_EMISSIVE 0x01000000u
 
 typedef struct Framebuffer Framebuffer;
 
