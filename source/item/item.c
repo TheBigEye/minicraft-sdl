@@ -46,7 +46,7 @@ PUBLIC SpritePx item_get_sprite(Item* this) {
         case ITEM_FURNITURE:
             return furnitureitem_get_sprite(this);
         default:
-            return SPRITE(0, 0);
+            return SPRITE(61, 0); /* "?" icon */
     }
 }
 
