@@ -45,7 +45,7 @@ PUBLIC void render3d_tick(void);
  * cardinal one the player is standing too close to the far edge of their own tile
  * to reach.
  *
- * Called from game_tick() before the level ticks, because that is where the
+ * Called from updater_tick() before the level ticks, because that is where the
  * player's own swing runs; consuming the click here stops the flat path swinging
  * at the wrong tile in the same tick. Returns whether it took the swing, and false
  * leaves everything to the flat game, entity boxes included.
@@ -71,7 +71,7 @@ PUBLIC int render3d_view_height(void);
 PUBLIC boolean render3d_toggle_down(void);
 
 /*
- * True while the first-person mode is on. game.c does not need it, since the
+ * True while the first-person mode is on. renderer.c does not need it, since the
  * return value of render3d_frame() says the same thing a moment later, but the
  * smoke test and a future options menu do.
  */

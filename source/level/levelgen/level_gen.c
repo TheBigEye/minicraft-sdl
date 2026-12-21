@@ -14,7 +14,7 @@
 #include <string.h>
 
 #include "../tile/tile_id.h"
-#include "../../log.h"
+#include "../../debug_handler.h"
 #include "../../utils/java_random.h"
 #include "../../utils/utils.h"
 

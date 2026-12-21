@@ -11,6 +11,7 @@
 #include <stdlib.h>
 
 #include "../game.h"
+#include "../updater.h"
 #include "../gfx/color.h"
 #include "../gfx/daylight.h"
 #include "../gfx/screen.h"
@@ -56,17 +57,17 @@ PUBLIC OVERRIDE void glowworm_tick(Glowworm* this) {
 
     Tile* tile = entity->level->get_tile(entity->level, entity->x >> 4, entity->y >> 4);
 
-    if (game_dayTime == GLOWWORM_FADE_EARLY) {
-        if (random->next_int(random, 1000) == 0 && tile->id == TILE_TREE) {
+    if (updater_dayTime == GLOWWORM_FADE_EARLY) {
+        if (random->next_int(random, GLOWWORM_FADE_EARLY_ODDS) == 0 && tile->id == TILE_TREE) {
             entity_remove(entity);
             return;
         }
-    } else if (game_dayTime == GLOWWORM_FADE_LATE) {
-        if (random->next_int(random, 200) == 0 && tile->id == TILE_TREE) {
+    } else if (updater_dayTime == GLOWWORM_FADE_LATE) {
+        if (random->next_int(random, GLOWWORM_FADE_LATE_ODDS) == 0 && tile->id == TILE_TREE) {
             entity_remove(entity);
             return;
         }
-    } else if (game_dayTime == 0) {
+    } else if (updater_dayTime == 0) {
         entity_remove(entity);
         return;
     }

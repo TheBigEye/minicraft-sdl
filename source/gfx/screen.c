@@ -9,7 +9,7 @@
 
 #include "screen.h"
 
-#include "../log.h"
+#include "../debug_handler.h"
 #include "daylight.h"
 
 #include <stdlib.h>

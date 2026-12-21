@@ -13,7 +13,7 @@
 #include "../gfx/screen.h"
 #include "../item/resource/resource.h"
 #include "../item/resource_item.h"
-#include "../log.h"
+#include "../debug_handler.h"
 #include "item_entity.h"
 #include "mob.h"
 

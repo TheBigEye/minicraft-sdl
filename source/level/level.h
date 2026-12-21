@@ -5,7 +5,7 @@
  * it. Five exist at once (sky, surface and three depths), linked by
  * stairs; `depth` decides how the level is generated.
  *
- * The struct stays visible in the header because game.c holds the five
+ * The struct stays visible in the header because game.h holds the five
  * levels in a plain array, not through pointers.
  *
  * The methods mirror Level.java, so the code reads the same:

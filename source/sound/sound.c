@@ -17,7 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../log.h"
+#include "../debug_handler.h"
 
 #ifdef NO_AUDIO
 

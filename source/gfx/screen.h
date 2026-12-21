@@ -7,7 +7,7 @@
  * scaled when it is presented in the SDL window.
  *
  * The struct stays visible in the header because the game holds two screens
- * by value (game_screen and game_lightScreen), not through pointers.
+ * by value (renderer_screen and renderer_lightScreen), not through pointers.
  *
  * Methods, as in the original:
  *

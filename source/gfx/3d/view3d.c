@@ -34,6 +34,8 @@
 #include "../../entity/zombie.h"
 #include "../../extern/icons_data.h"
 #include "../../game.h"
+#include "../../updater.h"
+#include "../../world.h"
 #include "../../input_handler.h"
 #include "../../item/item.h"
 #include "../../level/level.h"
@@ -3153,8 +3155,8 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
      * the actual surface; surface sky looks up toward the actual sky island.
      * Both sit behind all z-buffered geometry and fade into atmospheric haze
      * toward the horizon so there is no hard cutoff line. */
-    const Level* surfBelow = level->depth > 0 ? game_levels_get(3) : null;
-    const Level* skyAbove = level->depth == 0 ? game_levels_get(4) : null;
+    const Level* surfBelow = level->depth > 0 ? world_get_level(3) : null;
+    const Level* skyAbove = level->depth == 0 ? world_get_level(4) : null;
 
     for (int y = 0; y < VIEW3D_H; ++y) {
         double ny = (y + 0.5 - v3.cam.yCenter) / (VIEW3D_H * 0.5);
@@ -3178,9 +3180,14 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
 
                 c = tex3d_sky_color(level->depth, ang, elev, v3.cam.x, v3.cam.z, tile_tickCount);
 
-                /* Only bare sky shows stars: not the clouds, nor the sky island above. */
-                boolean clearSky = level->depth == 0 && view3d_starVisibility > 0
-                                   && c == tex3d_clear_sky_color(0, elev);
+                /*
+                 * Stars show on the sky of the surface, not through the sky island above
+                 * it. The low clouds do not hide them: they dim them by as much as they
+                 * cover the sky there (tex3d_sky_cloud), so that the stars do not stop at
+                 * the edge of a cloud, as the high clouds of the island do not either.
+                 */
+                boolean clearSky = level->depth == 0 && view3d_starVisibility > 0;
+                double cloud = clearSky ? tex3d_sky_cloud(ang, elev, v3.cam.x, v3.cam.z, tile_tickCount) : 0.0;
 
                 if (surfBelow && y + 0.5 > v3.cam.yCenter) {
                     double yd = (y + 0.5 - v3.cam.yCenter) / v3.cam.fov;
@@ -3304,6 +3311,9 @@ PRIVATE void post_process(Level* level, Player* player, boolean dimmed) {
                 /* Stars are lit by themselves, so they go on after the tint. */
                 if (clearSky) {
                     int star = tex3d_star_level(ang, elev, 0.0, tile_tickCount, true) * view3d_starVisibility / 255;
+
+                    /* A thick cloud leaves a third of the light of a star, a thin one nearly all of it. */
+                    star = (int) (star * (1.0 - 0.67 * cloud));
 
                     if (star > 0) {
                         c = VIEW3D_RGB(clamp_int((int) ((c >> 16) & 255u) + star, 0, 255),
@@ -3705,7 +3715,7 @@ PRIVATE void view3d_render_impl(FirstPersonView* this, Level* level, Player* pla
 
     /* The hour of the day, for everything above ground. */
     if (level->depth >= 0) {
-        daylight_ambient(game_dayTicks, &view3d_ambientR, &view3d_ambientG, &view3d_ambientB);
+        daylight_ambient(updater_dayTicks, &view3d_ambientR, &view3d_ambientG, &view3d_ambientB);
     } else {
         view3d_ambientR = view3d_ambientG = view3d_ambientB = 255;
     }
@@ -3799,7 +3809,7 @@ PUBLIC void view3d_create(void) {
  *
  * Every name the rest of the tree already calls lives here and does one
  * thing: hand the singleton to its method. They exist so render3d.c and
- * game.c do not have to know that the renderer became an object, and so a
+ * the game loop do not have to know that the renderer became an object, and so a
  * future second view (a map, a mirror) could use the class without going
  * through the singleton.
  */

@@ -10,6 +10,7 @@
 #include <stdlib.h>
 
 #include "../game.h"
+#include "../world.h"
 #include "../gfx/3d/render3d.h"
 #include "../gfx/color.h"
 #include "../input_handler.h"
@@ -20,7 +21,7 @@
 #include "../item/tool_type.h"
 #include "../level/tile/tile.h"
 #include "../level/tile/tile_id.h"
-#include "../log.h"
+#include "../debug_handler.h"
 #include "../screen/menu.h"
 #include "../sound/sound.h"
 
@@ -207,7 +208,7 @@ PUBLIC OVERRIDE void player_tick(Player* this) {
              * The port queues the change instead of running it here, so
              * that the level is not swapped in the middle of a tick.
              */
-            game_pendingLevelChange = onTile == tile_tiles[TILE_STAIRS_UP] ? 1 : -1;
+            world_schedule_level_change(onTile == tile_tiles[TILE_STAIRS_UP] ? 1 : -1);
             this->onStairDelay = 10;
             return;
         }
@@ -252,7 +253,7 @@ PUBLIC OVERRIDE void player_tick(Player* this) {
                     debugJumpHold = 20;
                 }
 
-                if (jumpDir != 0) game_debug_jump_level(jumpDir);
+                if (jumpDir != 0) world_debug_jump_level(jumpDir);
             } else {
                 debugJumpHold = 0;
             }
@@ -840,7 +841,7 @@ PUBLIC OVERRIDE void player_do_hurt(Player* this, int damage, int attackDir) {
  * player invulnerable for the win jingle and starts the win sequence. */
 PUBLIC void player_game_won(Player* this) {
     this->invulnerableTime = 60 * 5;
-    game_won();
+    world_won();
 }
 
 

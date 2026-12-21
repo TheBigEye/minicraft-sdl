@@ -129,6 +129,14 @@ PUBLIC uint32_t tex3d_clear_sky_color(int depth, double elev);
  */
 PUBLIC int tex3d_star_level(double angle, double elev, double camX, int tick, boolean steady);
 
+/*
+ * How much of the sky is hidden by the low clouds in that direction, 0 (clear)
+ * to 1 (as thick as they get): the part of tex3d_sky_color() that paints the
+ * clouds, apart from it so the stars can be dimmed by the same clouds that cover
+ * them instead of vanishing wherever a cloud begins. Only the surface has them.
+ */
+PUBLIC double tex3d_sky_cloud(double angle, double elev, double camX, double camZ, int tick);
+
 PUBLIC uint32_t tex3d_sky_color(int depth, double angle, double elev, double camX, double camZ, int tick);
 
 /* Bytes currently reserved by the texture cache (0 when not initialised). */

@@ -8,11 +8,12 @@
 #include <string.h>
 
 #include "../game.h"
+#include "../world.h"
 #include "../gfx/color.h"
 #include "../gfx/font.h"
 #include "../input_handler.h"
 #include "../utils/javalang.h"
-#include "../log.h"
+#include "../debug_handler.h"
 #include "../sound/sound.h"
 #include "about_menu.h"
 #include "instructions_menu.h"
@@ -119,7 +120,7 @@ PUBLIC OVERRIDE void titlemenu_tick(Menu* this) {
         if (title->selected == 0) {
             sound_play(SOUND_TEST);   /* Java: Sound.test.play() */
             game_isInGame = 1;
-            game_reset();
+            world_reset_game();
             game_set_menu(null);
         }
 

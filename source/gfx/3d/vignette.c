@@ -7,6 +7,7 @@
 
 #include "../../entity/entity.h"
 #include "../../game.h"
+#include "../../renderer.h"
 #include "../../utils/array_list.h"
 #include "../screen.h"
 

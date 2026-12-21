@@ -9,7 +9,7 @@
 
 #include "../../entity/player.h"
 #include "../../gfx/color.h"
-#include "../../log.h"
+#include "../../debug_handler.h"
 #include "food_resource.h"
 #include "plantable_resource.h"
 

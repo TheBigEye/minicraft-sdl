@@ -347,9 +347,9 @@ endif
 #     three levelgen maps.
 #
 #   -Wno-unused-but-set-global
-#     Clang 22 enables it under -Wall and flags g_ticks and g_frames in
-#     source/game.c on release builds, where LOG < 4 compiles the LOG_TRACE
-#     calls that read them away.
+#     Clang 22 enables it under -Wall and flags a counter that is only written
+#     once the LOG_* calls that read it compile away (the tick and frame counters
+#     in source/initializer.c are the usual candidates on release builds).
 #
 #   -Wno-cast-function-type-strict
 #     Clang's exact-type variant. The port installs virtual methods by casting
@@ -391,7 +391,7 @@ ifeq ($(WERROR),1)
     CFLAGS += -Werror
 endif
 
-# ---- Logging (source/log.h) -----------------------------------------------
+# ---- Logging (source/debug_handler.h) -------------------------------------
 # LOG=0 silent, 1 errors, 2 warnings, 3 info, 4 trace. Release starts at 2,
 # DEBUG=1 at 4.
 ifeq ($(DEBUG),1)

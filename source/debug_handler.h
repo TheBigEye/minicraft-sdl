@@ -1,5 +1,11 @@
 /*
- * log.h - The game's logging levels.
+ * debug_handler.h - The game's logging levels (it was log.h) and the memory of
+ *                   what was logged last.
+ *
+ * Besides printing, every message that is enabled is also kept in a small ring of
+ * the most recent ones. Nothing reads it while the game runs; the crash handler
+ * (crash_handler.h) prints it in the report if the game dies, so the last warnings
+ * before a crash are not lost.
  *
  * It replaced the printf() debug calls that used to be scattered over the code:
  * every message has a level now and is compiled out when it does not apply, so a
@@ -21,8 +27,8 @@
  * `if (0)` the optimizer removes, so -Wformat keeps validating the format strings in
  * release and no variable is left "unused" because it only appears inside a LOG.
  */
-#ifndef LOG_H_
-#define LOG_H_ 1
+#ifndef DEBUG_HANDLER_H_
+#define DEBUG_HANDLER_H_ 1
 
 #include <stdio.h>
 
@@ -34,8 +40,26 @@
     #endif /* DEBUG_BUILD */
 #endif /* LOG_LEVEL */
 
-/* The "[file:line] " prefix shared by every level. */
-#define LOG_PREFIX fprintf(stderr, "[%s:%d] ", __FILE__, __LINE__)
+/* How many of the last messages are remembered, and the longest one that is kept whole. */
+#define DEBUG_HANDLER_RECENT 16
+#define DEBUG_HANDLER_LINE   192
+
+/*
+ * Prints "[file:line] tag message" to stderr and remembers it. The macros below
+ * are the way in; the format is checked at compile time as for printf.
+ */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 4, 5)))
+#endif
+void debug_handler_log(const char* file, int line, const char* tag, const char* format, ...);
+
+/*
+ * The messages kept, oldest first: index 0 is the oldest of
+ * debug_handler_recent_count(), which is at most DEBUG_HANDLER_RECENT. Meant for
+ * the crash handler, which runs inside a signal handler, so it only reads.
+ */
+int debug_handler_recent_count(void);
+const char* debug_handler_recent_get(int index);
 
 /*
  * Base macro: when the level is enabled it prints to stderr with its tag;
@@ -45,10 +69,7 @@
 #define LOG_AT(level_, tag_, ...)                                            \
     do {                                                                     \
         if (LOG_LEVEL >= (level_)) {                                         \
-            LOG_PREFIX;                                                      \
-            fprintf(stderr, tag_);                                           \
-            fprintf(stderr, __VA_ARGS__);                                    \
-            fputc('\n', stderr);                                             \
+            debug_handler_log(__FILE__, __LINE__, tag_, __VA_ARGS__);        \
         } else if (0) {                                                      \
             fprintf(stderr, __VA_ARGS__);                                    \
         }                                                                    \
@@ -59,4 +80,4 @@
 #define LOG_INFO(...)  LOG_AT(3, "info:  ", __VA_ARGS__)
 #define LOG_TRACE(...) LOG_AT(4, "trace: ", __VA_ARGS__)
 
-#endif /* LOG_H_ */
+#endif /* DEBUG_HANDLER_H_ */

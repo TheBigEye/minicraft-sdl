@@ -17,7 +17,7 @@
 #include "../entity/slime.h"
 #include "../entity/zombie.h"
 #include "../gfx/screen.h"
-#include "../log.h"
+#include "../debug_handler.h"
 #include "../utils/array_list.h"
 #include "../utils/java_random.h"
 #include "../utils/utils.h"
@@ -524,7 +524,7 @@ PUBLIC void level_free(Level* this) {
 
     /*
      * Clear the methods, so that `free` doubles as the liveness flag it is
-     * already tested as. game_reset() and the shutdown path both call this
+     * already tested as. world_reset_game() and the shutdown path both call this
      * through `if (levels[i].free)`, which only works if a freed level stops
      * looking alive: a second call would otherwise walk the buckets that
      * were just deleted and free them again.

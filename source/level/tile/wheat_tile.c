@@ -13,6 +13,7 @@
 #include "../../entity/item_entity.h"
 #include "../../entity/player.h"
 #include "../../game.h"
+#include "../../updater.h"
 #include "../../gfx/color.h"
 #include "../../gfx/daylight.h"
 #include "../../item/item.h"
@@ -143,7 +144,7 @@ PUBLIC OVERRIDE void wheattile_render(Tile* this, Screen* screen, Level* level, 
  */
 PUBLIC OVERRIDE void wheattile_tick(Tile* this, Level* level, int xt, int yt) {
     if (this->random.next_int(&this->random, 2) == 0) return;
-    if (game_dayTime >= DAYLIGHT_FIRST_DARK) return;
+    if (updater_dayTime >= DAYLIGHT_FIRST_DARK) return;
 
     int age = level->get_data(level, xt, yt);
 

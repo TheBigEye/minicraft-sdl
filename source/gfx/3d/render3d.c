@@ -3,7 +3,7 @@
  *              (C-only; see render3d.h for the contract with the game).
  *
  * This is the only file under gfx/3d that knows the game exists as a whole. It
- * reads the level and the player from game.c's published globals, turns the
+ * reads the level and the player from game.h's published globals, turns the
  * camera into what the simulation needs to see, and hands the frame to view3d.c.
  * Nothing here writes to a Level, an Entity or a Tile.
  *
@@ -32,7 +32,7 @@
 #include "../../input_handler.h"
 #include "../../item/item.h"
 #include "../../level/tile/tile.h"
-#include "../../log.h"
+#include "../../debug_handler.h"
 #include "../../utils/utils.h"
 #include "texture3d.h"
 #include "view3d.h"
@@ -148,8 +148,8 @@ PUBLIC void render3d_tick(void) {
     /*
      * A menu pauses the world, this controller included.
      *
-     * game_tick() stops ticking the level while a menu is up, but this function
-     * is called from the main loop, outside game_tick(), and used to walk the
+     * updater_tick() stops ticking the level while a menu is up, but this function
+     * is called from the main loop, outside updater_tick(), and used to walk the
      * player anyway. Holding a key with a crafting table open slid the player
      * around behind the menu, and the menu got no input at all, because in this
      * mode the arrows feed the walk keys and not the keys the menus read.
@@ -309,7 +309,7 @@ PUBLIC boolean render3d_frame(Screen* screen) {
     /*
      * A level change (the stairs, a fall, a respawn) means the camera's cached
      * textures belong to another world. The mode notices it here instead of
-     * asking game.c to tell it.
+     * asking the game state to tell it.
      */
     if (level != render3d.level) {
         render3d.level = level;

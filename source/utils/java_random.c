@@ -11,7 +11,7 @@
  */
 #include "java_random.h"
 
-#include "../log.h"
+#include "../debug_handler.h"
 
 #include <math.h>
 

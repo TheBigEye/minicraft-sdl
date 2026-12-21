@@ -10,7 +10,7 @@
 #include "../gfx/color.h"
 #include "../gfx/font.h"
 #include "../gfx/screen.h"
-#include "../log.h"
+#include "../debug_handler.h"
 #include "../utils/utils.h"
 #include "item.h"
 #include "tool_type.h"

@@ -1051,23 +1051,16 @@ PUBLIC int tex3d_star_level(double angle, double elev, double camX, int tick, bo
 }
 
 
-PUBLIC uint32_t tex3d_sky_color(int depth, double angle, double elev, double camX, double camZ, int tick) {
-    double t = elev;
+/* How far the low clouds sit above the horizon, in the same units as `elev`. */
+#define TEX3D_CLOUD_LIFT 0.05
 
-    if (t < 0.0) t = 0.0;
+
+PUBLIC double tex3d_sky_cloud(double angle, double elev, double camX, double camZ, int tick) {
+    /* The clouds start a little above the horizon, so the hills and trees at the edge of the world do not eat them. */
+    double t = elev - TEX3D_CLOUD_LIFT;
+
     if (t > 1.0) t = 1.0;
-
-    if (depth > 0) {
-        int s = tex3d_star_level(angle, elev, camX, tick, false);
-
-        if (s > 0) return TEX3D_RGB(s, s, clamp255(s + 30));
-
-        return tex3d_clear_sky_color(depth, elev);
-    }
-
-    int r = (int) (168 - 98 * t);
-    int g = (int) (198 - 62 * t);
-    int b = (int) (232 - 12 * t);
+    if (t <= 0.005) return 0.0;
 
     double dist = 2.2 / (0.10 + t);
     double drift = tick * 0.002;
@@ -1076,21 +1069,40 @@ PUBLIC uint32_t tex3d_sky_color(int depth, double angle, double elev, double cam
     double c = cloud_noise(cu, cv) * 0.65
              + cloud_noise(cu * 2.3 + 11.0, cv * 2.3 + 7.0) * 0.35;
 
-    if (c > 0.53 && t > 0.005) {
-        double horizonFade = t < 0.08 ? t / 0.08 : 1.0;
-        /* Keep full puffy clouds near the horizon, but thin high decorative
-         * streaks to faint wisps so the real floating sky island overhead
-         * reads against clean blue sky instead of merging with 2D bands. */
-        double highT = (t - 0.08) / 0.20;
-        double highFade;
+    if (c <= 0.53) return 0.0;
 
-        if (highT < 0.0) highT = 0.0;
-        if (highT > 1.0) highT = 1.0;
-        highFade = 1.0 - 0.82 * highT;
-        double a = (c - 0.53) * 2.8 * horizonFade * (0.55 + 0.45 * t) * highFade;
+    double horizonFade = t < 0.08 ? t / 0.08 : 1.0;
+    /* Keep full puffy clouds near the horizon, but thin high decorative
+     * streaks to faint wisps so the real floating sky island overhead
+     * reads against clean blue sky instead of merging with 2D bands. */
+    double highT = (t - 0.08) / 0.20;
+    double highFade;
 
-        if (a > 0.88) a = 0.88;
+    if (highT < 0.0) highT = 0.0;
+    if (highT > 1.0) highT = 1.0;
+    highFade = 1.0 - 0.82 * highT;
+    double a = (c - 0.53) * 2.8 * horizonFade * (0.55 + 0.45 * t) * highFade;
 
+    return a > 0.88 ? 0.88 : a;
+}
+
+
+PUBLIC uint32_t tex3d_sky_color(int depth, double angle, double elev, double camX, double camZ, int tick) {
+    if (depth > 0) {
+        int s = tex3d_star_level(angle, elev, camX, tick, false);
+
+        if (s > 0) return TEX3D_RGB(s, s, clamp255(s + 30));
+
+        return tex3d_clear_sky_color(depth, elev);
+    }
+
+    double t = elev < 0.0 ? 0.0 : (elev > 1.0 ? 1.0 : elev);
+    int r = (int) (168 - 98 * t);
+    int g = (int) (198 - 62 * t);
+    int b = (int) (232 - 12 * t);
+    double a = tex3d_sky_cloud(angle, elev, camX, camZ, tick);
+
+    if (a > 0.0) {
         r += (int) ((246 - r) * a);
         g += (int) ((248 - g) * a);
         b += (int) ((252 - b) * a);

@@ -13,7 +13,7 @@
 #include "../item/item.h"
 #include "../level/tile/tile.h"
 #include "../level/tile/tile_id.h"
-#include "../log.h"
+#include "../debug_handler.h"
 
 
 /* C-only: counter mixed into every entity's Random seed, see entity_create(). */

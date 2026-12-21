@@ -8,7 +8,7 @@
  */
 #include "input_handler.h"
 
-#include "log.h"
+#include "debug_handler.h"
 
 
 Key input_up;

@@ -39,6 +39,21 @@ PRIVATE const DaylightPhase daylight_phases[DAYLIGHT_PHASES] = {
     /* 10 */ {5, -1}
 };
 
+/* How long each phase lasts: the day, the dusk, the night and the dawn split evenly among theirs. */
+PRIVATE const int daylight_lengths[DAYLIGHT_PHASES] = {
+    /* 0 */ DAYLIGHT_DAY_TICKS / 3,
+    /* 1 */ DAYLIGHT_DAY_TICKS / 3,
+    /* 2 */ DAYLIGHT_DAY_TICKS / 3,
+    /* 3 */ DAYLIGHT_DUSK_TICKS / 3,
+    /* 4 */ DAYLIGHT_DUSK_TICKS / 3,
+    /* 5 */ DAYLIGHT_DUSK_TICKS / 3,
+    /* 6 */ DAYLIGHT_NIGHT_TICKS / 3,
+    /* 7 */ DAYLIGHT_NIGHT_TICKS / 3,
+    /* 8 */ DAYLIGHT_NIGHT_TICKS / 3,
+    /* 9 */ DAYLIGHT_DAWN_TICKS / 2,
+    /* 10 */ DAYLIGHT_DAWN_TICKS / 2
+};
+
 /*
  * The most each channel is darkened by, per tint code: red, green and blue.
  * Java (Delux Screen.overlay): Color.createShadowCol(pixel, min(i, r), min(i, g), min(i, b))
@@ -68,8 +83,23 @@ PRIVATE const unsigned char daylight_stairsReduce[DAYLIGHT_PHASES] = {
 };
 
 
+PUBLIC int daylight_phase_ticks(int phase) {
+    if (phase < 0 || phase >= DAYLIGHT_PHASES) return 0;
+
+    return daylight_lengths[phase];
+}
+
+
 PUBLIC int daylight_phase(unsigned long ticks) {
-    return (int) (ticks % DAYLIGHT_CYCLE_TICKS / DAYLIGHT_PHASE_TICKS);
+    int inCycle = (int) (ticks % DAYLIGHT_CYCLE_TICKS);
+    int phase = 0;
+
+    while (phase < DAYLIGHT_PHASES - 1 && inCycle >= daylight_lengths[phase]) {
+        inCycle -= daylight_lengths[phase];
+        ++phase;
+    }
+
+    return phase;
 }
 
 
@@ -112,41 +142,53 @@ PRIVATE int daylight_multiplier(int cap) {
 }
 
 
-PUBLIC void daylight_ambient(unsigned long ticks, int* r, int* g, int* b) {
-    /*
-     * Position in the cycle in ticks, measured from the middle of phase 0: the
-     * values of a phase are the ones at its middle, and the world blends from
-     * there to the next phase's.
-     */
-    unsigned long inCycle = ticks % DAYLIGHT_CYCLE_TICKS;
-    unsigned long shifted = (inCycle + DAYLIGHT_CYCLE_TICKS - DAYLIGHT_PHASE_TICKS / 2) % DAYLIGHT_CYCLE_TICKS;
-
-    int from = (int) (shifted / DAYLIGHT_PHASE_TICKS);
-    int to   = (from + 1) % DAYLIGHT_PHASES;
-    int t    = (int) (shifted % DAYLIGHT_PHASE_TICKS);   /* 0 .. DAYLIGHT_PHASE_TICKS - 1 */
-
-    /*
-     * A run starts at the first tick of a full day, and the flat game is at full
-     * daylight from it. So the dawn that closes the cycle gets to full daylight
-     * by the end of the cycle, in the half phase it has, and not by the middle of
-     * phase 0: it is twice as fast, and from there the day holds.
-     */
-    if (from == DAYLIGHT_PHASES - 1) {
-        t *= 2;
-        if (t > DAYLIGHT_PHASE_TICKS) t = DAYLIGHT_PHASE_TICKS;
-    }
-
-    /* The middle of phase `from` is where `shifted` is a whole number of phases. */
-    int channels[3];
+/* The multipliers of `from` taken `num` / `den` of the way to the ones of `to`. */
+PRIVATE void daylight_blend(int from, int to, int num, int den, int* r, int* g, int* b) {
+    int* out[3] = { r, g, b };
 
     for (int c = 0; c < 3; ++c) {
         int a0 = daylight_multiplier(daylight_tint_cap(daylight_phases[from].tint, c));
         int a1 = daylight_multiplier(daylight_tint_cap(daylight_phases[to].tint, c));
 
-        channels[c] = a0 + (a1 - a0) * t / DAYLIGHT_PHASE_TICKS;
+        *out[c] = a0 + (a1 - a0) * num / den;
+    }
+}
+
+
+PUBLIC void daylight_ambient(unsigned long ticks, int* r, int* g, int* b) {
+    /* Which phase, how far into it, and how long it lasts. */
+    int phase = daylight_phase(ticks);
+    int length = daylight_lengths[phase];
+    int offset = (int) (ticks % DAYLIGHT_CYCLE_TICKS);
+
+    for (int i = 0; i < phase; ++i) offset -= daylight_lengths[i];
+
+    /*
+     * Across the end of the phase: the window is centred on the boundary, as wide
+     * as the shorter of the two phases (half of it on this side). The last phase
+     * is the exception: it ends the cycle, so its window ends at tick 0 with the
+     * full day, twice as fast, and the day does not blend backwards from it.
+     */
+    int next = (phase + 1) % DAYLIGHT_PHASES;
+    int half = (phase == DAYLIGHT_PHASES - 1 ? length : (length < daylight_lengths[next] ? length : daylight_lengths[next])) / 2;
+
+    if (offset >= length - half) {
+        int into = offset - (length - half);
+
+        daylight_blend(phase, next, into, phase == DAYLIGHT_PHASES - 1 ? half : 2 * half, r, g, b);
+        return;
     }
 
-    *r = channels[0];
-    *g = channels[1];
-    *b = channels[2];
+    /* Across the start of the phase: the other half of the window of the boundary before. */
+    if (phase > 0) {
+        int before = phase - 1;
+        int halfBefore = (length < daylight_lengths[before] ? length : daylight_lengths[before]) / 2;
+
+        if (offset < halfBefore) {
+            daylight_blend(before, phase, halfBefore + offset, 2 * halfBefore, r, g, b);
+            return;
+        }
+    }
+
+    daylight_blend(phase, phase, 0, 1, r, g, b);
 }

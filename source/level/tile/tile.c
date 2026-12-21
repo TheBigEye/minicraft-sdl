@@ -37,7 +37,7 @@
 
 #include "../../entity/entity.h"
 #include "../../item/resource/resource.h"
-#include "../../log.h"
+#include "../../debug_handler.h"
 #include "../../utils/utils.h"
 #include "../level.h"
 

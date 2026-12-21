@@ -10,6 +10,7 @@
 #include "stairs_tile.h"
 
 #include "../../game.h"
+#include "../../updater.h"
 #include "../../gfx/color.h"
 #include "../../gfx/daylight.h"
 
@@ -48,7 +49,7 @@ PUBLIC OVERRIDE int stairstile_get_light_intens_reduce(Tile* this, Level* level,
     (void) x;
     (void) y;
 
-    return stairstile_is_daylight_exit(this, level) ? daylight_stairs_reduce(game_dayTime) : 0;
+    return stairstile_is_daylight_exit(this, level) ? daylight_stairs_reduce(updater_dayTime) : 0;
 }
 
 

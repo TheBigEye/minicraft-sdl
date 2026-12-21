@@ -10,7 +10,7 @@
  * the keysym indirection is gone, the pixel format is no longer a struct hanging
  * off the surface, FillRect became FillSurfaceRect and CreateWindow lost its
  * position arguments. It also covers the two that SDL1 spelled differently.
- * Keeping them here means game.c and sound.c stay readable instead of turning
+ * Keeping them here means initializer.c and sound.c stay readable instead of turning
  * into a thicket of nested #ifdefs.
  */
 #ifndef SDL_COMPAT_H_

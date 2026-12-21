@@ -55,7 +55,7 @@
  *   Methods        lowercase class name, an underscore, the Java name in
  *                  snake_case: player_find_start_pos(). The receiver is always
  *                  called `this`.
- *   Static fields  class_camelCase for variables (game_gameTime) and CLASS_NAME
+ *   Static fields  class_camelCase for variables (tile_tickCount) and CLASS_NAME
  *                  for constants (TOOLITEM_MAX_LEVEL).
  *   Members        camelCase, the Java name unchanged.
  *   Files          the class name in snake_case: power_glove_item.c. Guards are
@@ -220,7 +220,7 @@ STATIC inline int math_clamp(int v, int lo, int hi)  { v = v < lo ? lo : v; retu
  *                       #define game_set_menu(m)                      \
  *                           _Generic((m),                             \
  *                               MenuId: game_set_menu_id,            \
- *                               int:     game_set_menu_id,            \
+ *                               int:     game_set_menu_id,           \
  *                               default: game_set_menu_obj)(m)
  *
  *                   Two details make it work, and both are easy to get

@@ -2,7 +2,7 @@
  * viewport.h - Letterboxing maths for the DOS build (-DDOS_VIEWPORT).
  *
  * C-only, there is no Java counterpart. A VBE mode can come back with a
- * different size than the one requested, so game.c maps the fixed internal
+ * different size than the one requested, so renderer.c maps the fixed internal
  * resolution onto whatever surface it got: viewport_fit() centres the
  * largest image that keeps the aspect ratio, and viewport_edge() gives the
  * destination interval of each source pixel.

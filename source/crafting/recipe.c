@@ -18,7 +18,7 @@
 #include "../item/furniture_item.h"
 #include "../item/resource_item.h"
 #include "../item/tool_item.h"
-#include "../log.h"
+#include "../debug_handler.h"
 
 
 /* Constructor: copies the result template and starts the cost list.

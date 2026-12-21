@@ -9,6 +9,7 @@
 
 #include "../entity/player.h"
 #include "../game.h"
+#include "../updater.h"
 #include "../gfx/color.h"
 #include "../gfx/font.h"
 #include "../input_handler.h"
@@ -59,7 +60,7 @@ PUBLIC OVERRIDE void deadmenu_render(Menu* this, Screen* screen) {
     font_render_frame(screen, "", 0, 1, 3, 18, 9);
     font_draw(udiedawman, strlen(udiedawman), screen, 2 * 8, 4 * 8, color_get4(-1, 555, 555, 555));
 
-    int seconds = game_gameTime / 60;
+    int seconds = updater_gameTime / 60;
     int minutes = seconds / 60;
     int hours = minutes / 60;
 

@@ -5,6 +5,7 @@
 #include "level_transition_menu.h"
 
 #include "../game.h"
+#include "../world.h"
 #include "../gfx/font.h"
 #include "../gfx/screen.h"
 #include "../input_handler.h"
@@ -30,7 +31,7 @@ PUBLIC void leveltransitionmenu_init(Menu* this) {
     LevelTransitionMenu* lt = (LevelTransitionMenu*) this;
 
     lt->time = 0;
-    lt->dir = game_pendingLevelChange;
+    lt->dir = world_pendingLevelChange;
 }
 
 
@@ -60,6 +61,6 @@ PUBLIC OVERRIDE void leveltransitionmenu_tick(Menu* this) {
 
     lt->time += 2;
 
-    if (lt->time == 30) game_change_level(lt->dir);
+    if (lt->time == 30) world_change_level(lt->dir);
     if (lt->time == 60) game_set_menu(null);
 }

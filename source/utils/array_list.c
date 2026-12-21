@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../log.h"
+#include "../debug_handler.h"
 
 /* Constructor: installs the methods and allocates nothing yet. */
 PUBLIC void arraylist_create(ArrayList* this) {

@@ -8,6 +8,7 @@
 #include "sapling_tile.h"
 
 #include "../../game.h"
+#include "../../updater.h"
 #include "../../gfx/color.h"
 #include "../../gfx/daylight.h"
 
@@ -48,7 +49,7 @@ PUBLIC OVERRIDE void saplingtile_render(Tile* this, Screen* screen, Level* level
  * (`if (level.game.dayTime < 3)`)
  */
 PUBLIC OVERRIDE void saplingtile_tick(Tile* this, Level* level, int xt, int yt) {
-    if (game_dayTime >= DAYLIGHT_FIRST_DARK) return;
+    if (updater_dayTime >= DAYLIGHT_FIRST_DARK) return;
 
     int age = level->get_data(level, xt, yt) + 1;
 

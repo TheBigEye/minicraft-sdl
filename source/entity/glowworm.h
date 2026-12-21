@@ -27,6 +27,16 @@
 #define GLOWWORM_FADE_EARLY  9
 #define GLOWWORM_FADE_LATE   10
 
+/*
+ * The odds, per tick, that a glowworm on a tree goes out on each dawn phase: one
+ * in so many. Java has 1000 and 200 over dawn phases of 3600 ticks; the dawn
+ * phases of this port last 1500, so the odds are scaled to thin the glowworms
+ * out just as much by the end of each (about 97% by the end of the first, and
+ * all of them by the end of the second).
+ */
+#define GLOWWORM_FADE_EARLY_ODDS 400
+#define GLOWWORM_FADE_LATE_ODDS  80
+
 /* How many glowworms appear all at once when the first spawn phase begins. */
 #define GLOWWORM_SWARM       100
 
