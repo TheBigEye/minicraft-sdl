@@ -97,6 +97,8 @@ PRIVATE void crash_handler_dec(long value) {
 }
 
 
+/* Only the POSIX report prints an address. */
+#ifdef CRASH_HANDLER_POSIX
 PRIVATE void crash_handler_hex(unsigned long value) {
     char digits[2 * sizeof(unsigned long) + 3];
     int at = (int) sizeof(digits) - 1;
@@ -112,6 +114,7 @@ PRIVATE void crash_handler_hex(unsigned long value) {
     digits[--at] = '0';
     crash_handler_puts(digits + at);
 }
+#endif
 
 
 PRIVATE const char* crash_handler_signal_name(int sig) {
