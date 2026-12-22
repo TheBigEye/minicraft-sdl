@@ -95,14 +95,15 @@ PRIVATE void set_video_driver_hint(void) {
     const char* env_driver = getenv("SDL_VIDEODRIVER");
 
     if (env_driver && !driver) {
-#ifdef USE_SDL1
-        char env[128];
+        #ifdef USE_SDL1
+            char env[128];
 
-        snprintf(env, sizeof(env), "SDL_VIDEODRIVER=%s", env_driver);
-        putenv(env);
-#else
-        SDL_SET_HINT(SDL_HINT_VIDEODRIVER_NAME, env_driver);
-#endif
+            snprintf(env, sizeof(env), "SDL_VIDEODRIVER=%s", env_driver);
+            putenv(env);
+        #else
+            SDL_SET_HINT(SDL_HINT_VIDEODRIVER_NAME, env_driver);
+        #endif
+
         LOG_INFO("using SDL_VIDEODRIVER from environment: %s", env_driver);
     }
 }
@@ -137,8 +138,7 @@ PUBLIC void initializer_init(void) {
 
 
 PUBLIC boolean initializer_init_video(void) {
-    /* Set the video driver hint (compiled in, or SDL_VIDEODRIVER) before
-     * SDL_Init. */
+    /* Set the video driver hint (compiled in, or SDL_VIDEODRIVER) before SDL_Init. */
     set_video_driver_hint();
 
     /* Initialize SDL. */
@@ -162,90 +162,90 @@ PUBLIC void initializer_quit(void) {
 
 /* -DLEVELGENTEST, only supported on SDL2 for now. */
 #if defined(LEVELGENTEST) && !defined(USE_SDL1)
-PRIVATE int initializer_levelgen_test(void) {
-    SDL_Event event;
-    SDL_Rect pixel = {0, 0, SCALE, SCALE};
+    PRIVATE int initializer_levelgen_test(void) {
+        SDL_Event event;
+        SDL_Rect pixel = {0, 0, SCALE, SCALE};
 
-    /*
-     * Fills one map cell in the SECOND window, not in the game's own
-     * surface: the map goes to genSurface and this is the only thing that
-     * draws into it.
-     */
-    SDL_Surface* genSurface = null;
+        /*
+        * Fills one map cell in the SECOND window, not in the game's own
+        * surface: the map goes to genSurface and this is the only thing that
+        * draws into it.
+        */
+        SDL_Surface* genSurface = null;
 
-    #define set_px(x, y, color) {                 \
-        pixel.x = (x)*SCALE;                      \
-        pixel.y = (y)*SCALE;                      \
-        SDL_FILL_RECT(genSurface, &pixel, color); \
-    }
+        #define set_px(x, y, color) {                 \
+            pixel.x = (x)*SCALE;                      \
+            pixel.y = (y)*SCALE;                      \
+            SDL_FILL_RECT(genSurface, &pixel, color); \
+        }
 
-    int w = 128;
-    int h = 128;
+        int w = 128;
+        int h = 128;
 
-    byte* map;
-    byte* data;
+        byte* map;
+        byte* data;
 
-    pixel.w = SCALE;
-    pixel.h = SCALE;
+        pixel.w = SCALE;
+        pixel.h = SCALE;
 
-    levelgen_create_and_validate_top_map(&map, &data, w, h);
+        levelgen_create_and_validate_top_map(&map, &data, w, h);
 
-    /* A second window shows the generated map. */
-    SDL_Window* genWindow = SDL_CREATE_WINDOW("LevelGen Test", w * SCALE, h * SCALE, 0);
+        /* A second window shows the generated map. */
+        SDL_Window* genWindow = SDL_CREATE_WINDOW("LevelGen Test", w * SCALE, h * SCALE, 0);
 
-    /*
-     * The map is drawn on the surface of this second window, so that
-     * surface has to be realised before the first rectangle is filled.
-     * Fetching it and dropping the result, as this used to do with a
-     * genSurface that was never read, left the window empty: the loop
-     * painted the map over the game's own window, and
-     * SDL_UpdateWindowSurface() then presented a surface nobody had
-     * written to.
-     */
-    genSurface = SDL_GetWindowSurface(genWindow);
-    if (!genSurface) {
-        LOG_ERROR("failed to get level generator surface: %s", SDL_GetError());
+        /*
+        * The map is drawn on the surface of this second window, so that
+        * surface has to be realised before the first rectangle is filled.
+        * Fetching it and dropping the result, as this used to do with a
+        * genSurface that was never read, left the window empty: the loop
+        * painted the map over the game's own window, and
+        * SDL_UpdateWindowSurface() then presented a surface nobody had
+        * written to.
+        */
+        genSurface = SDL_GetWindowSurface(genWindow);
+        if (!genSurface) {
+            LOG_ERROR("failed to get level generator surface: %s", SDL_GetError());
+            delete(map);
+            delete(data);
+            return 0;
+        }
+
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                int i = x + y * w;
+
+                if (map[i] == TILE_WATER) set_px(x, y, 0x000080);
+                if (map[i] == TILE_GRASS) set_px(x, y, 0x208020);
+                if (map[i] == TILE_TUSSOCK) set_px(x, y, 0x1c7020);
+                if (map[i] == TILE_ROCK) set_px(x, y, 0xa0a0a0);
+                if (map[i] == TILE_DIRT) set_px(x, y, 0x604040);
+                if (map[i] == TILE_SAND) set_px(x, y, 0xa0a040);
+                if (map[i] == TILE_TREE) set_px(x, y, 0x003000);
+                if (map[i] == TILE_LAVA) set_px(x, y, 0xff2020);
+                if (map[i] == TILE_CLOUD) set_px(x, y, 0xa0a0a0);
+                if (map[i] == TILE_STAIRS_DOWN) set_px(x, y, 0xffffff);
+                if (map[i] == TILE_STAIRS_UP) set_px(x, y, 0xffffff);
+                if (map[i] == TILE_CLOUD_CACTUS) set_px(x, y, 0xff00ff);
+            }
+        }
+
+        SDL_UpdateWindowSurface(genWindow);
+
+        while (game_running) {
+            while (SDL_PollEvent(&event)) {
+                switch (event.type) {
+                    case GAME_EV_QUIT: game_running = false; break;
+                    default: break;
+                }
+            }
+        }
+
+        #undef set_px
+
         delete(map);
         delete(data);
         return 0;
     }
-
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            int i = x + y * w;
-
-            if (map[i] == TILE_WATER) set_px(x, y, 0x000080);
-            if (map[i] == TILE_GRASS) set_px(x, y, 0x208020);
-            if (map[i] == TILE_TUSSOCK) set_px(x, y, 0x1c7020);
-            if (map[i] == TILE_ROCK) set_px(x, y, 0xa0a0a0);
-            if (map[i] == TILE_DIRT) set_px(x, y, 0x604040);
-            if (map[i] == TILE_SAND) set_px(x, y, 0xa0a040);
-            if (map[i] == TILE_TREE) set_px(x, y, 0x003000);
-            if (map[i] == TILE_LAVA) set_px(x, y, 0xff2020);
-            if (map[i] == TILE_CLOUD) set_px(x, y, 0xa0a0a0);
-            if (map[i] == TILE_STAIRS_DOWN) set_px(x, y, 0xffffff);
-            if (map[i] == TILE_STAIRS_UP) set_px(x, y, 0xffffff);
-            if (map[i] == TILE_CLOUD_CACTUS) set_px(x, y, 0xff00ff);
-        }
-    }
-
-    SDL_UpdateWindowSurface(genWindow);
-
-    while (game_running) {
-        while (SDL_PollEvent(&event)) {
-            switch (event.type) {
-                case GAME_EV_QUIT: game_running = false; break;
-                default: break;
-            }
-        }
-    }
-
-    #undef set_px
-
-    delete(map);
-    delete(data);
-    return 0;
-}
 #endif
 
 

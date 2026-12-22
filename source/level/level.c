@@ -62,9 +62,25 @@ PUBLIC void level_create(Level* this, int w, int h, int depth, Level* parent) {
         return;
     }
 
-    implement_all(this, level, render_background, render_sprites, render_light, sort_and_render,
-                               get_tile, set_tile, get_data, set_data, add, remove, insert_entity,
-                               remove_entity, get_entities, try_spawn, tick, free);
+    implement_all(
+        this,
+        level,
+        render_background,
+        render_sprites,
+        render_light,
+        sort_and_render,
+        get_tile, set_tile,
+        get_data,
+        set_data,
+        add,
+        remove,
+        insert_entity,
+        remove_entity,
+        get_entities,
+        try_spawn,
+        tick,
+        free
+    );
 
     random_create(&this->random);
     random_set_seed(&this->random, utils_get_time_ms());

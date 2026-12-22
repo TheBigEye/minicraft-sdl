@@ -15,8 +15,7 @@
 
 /* Constructor: installs the methods and allocates nothing yet. */
 PUBLIC void arraylist_create(ArrayList* this) {
-    implement_all(this, arraylist, add, add_to, get, pop, remove_element, remove_at, clear, free,
-                                   free_each);
+    implement_all(this, arraylist, add, add_to, get, pop, remove_element, remove_at, clear, free, free_each);
 
     this->capacity = 0;
     this->size     = 0;

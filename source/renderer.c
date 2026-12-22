@@ -252,6 +252,7 @@ PRIVATE void renderer_render_gui(void) {
         }
     #endif
 
+    /* -DFPS_AND_TICKS */
     #ifdef FPS_AND_TICKS
         char fpsticks[64];
 
@@ -327,6 +328,7 @@ PRIVATE boolean renderer_render_level(void) {
          */
         screen->clear(screen, 255);
         firstPerson = true;
+
     } else if (game_isInGame) {
         int xScroll = game_player->mob.entity.x - screen->w / 2;
         int yScroll = game_player->mob.entity.y - (screen->h - 8) / 2;
@@ -352,6 +354,7 @@ PRIVATE boolean renderer_render_level(void) {
             lightScreen->clear(lightScreen, 0);
             game_level->render_light(game_level, lightScreen, xScroll, yScroll, 0);
             screen_overlay(screen, lightScreen, 0);
+
         } else if (daylight_is_dark(updater_dayTime)) {
             /* Above ground, the same pass, but only from dusk to dawn, and tinted by the hour. */
             lightScreen->clear(lightScreen, 0);
@@ -374,6 +377,7 @@ PRIVATE boolean renderer_render_level(void) {
  * again on the next frame) and -1 when it cannot go on.
  */
 PRIVATE int renderer_refresh_surface(void) {
+
     #ifndef USE_SDL1
         renderer_surface = SDL_GetWindowSurface(renderer_window);
     #endif
@@ -399,6 +403,7 @@ PRIVATE int renderer_refresh_surface(void) {
         renderer_surface32bpp = GAME_SURFACE_BPP(surface) == 4 && (surface->pitch & 3) == 0;
     #endif
 
+    /* -DDOS_VIEWPORT */
     #ifdef DOS_VIEWPORT
         /* Clear every pixel, including the VBE letterbox bars and any
         * prior menu contents, then refit the playfield to the surface. */
@@ -486,14 +491,17 @@ PRIVATE void renderer_blit(void) {
                 && y < render3d_view_height() && x < render3d_view_width()) {
                 uint32_t rgb = vignette_apply_rgb(render3d_rgb_at(x, y), x, y);
 
-                mapped_color = SDL_MAP_RGB(surface,
-                        (int) ((rgb >> 16) & 255u),
-                        (int) ((rgb >> 8) & 255u),
-                        (int) (rgb & 255u));
-                pixel_changed = fullRedraw || prevRow[x] != 255
-                                || prevRGB[index] != mapped_color;
+                mapped_color = SDL_MAP_RGB(
+                    surface,
+                    (int) ((rgb >> 16) & 255u),
+                    (int) ((rgb >> 8) & 255u),
+                    (int) (rgb & 255u)
+                );
+
+                pixel_changed = fullRedraw || prevRow[x] != 255 || prevRGB[index] != mapped_color;
                 prevRGB[index] = mapped_color;
                 prevRow[x] = 255;
+
             } else {
                 if (screen_px == 255) screen_px = 0;
                 mapped_color = renderer_mappedColors[screen_px];
@@ -523,8 +531,7 @@ PRIVATE void renderer_blit(void) {
                 #if !defined(__DJGPP__)
                     if (renderer_surface32bpp) {
                         for (int sub_y = 0; sub_y < pixel.h; ++sub_y) {
-                            Uint32* row = (Uint32*) ((Uint8*) surface->pixels
-                                    + (size_t) (pixel.y + sub_y) * (size_t) surface->pitch) + pixel.x;
+                            Uint32* row = (Uint32*) ((Uint8*) surface->pixels + (size_t) (pixel.y + sub_y) * (size_t) surface->pitch) + pixel.x;
 
                             for (int sub_x = 0; sub_x < pixel.w; ++sub_x) {
                                 row[sub_x] = mapped_color;

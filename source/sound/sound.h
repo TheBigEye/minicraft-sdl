@@ -30,21 +30,15 @@
  * so it needs no ids.
  */
 typedef enum SoundId {
-    /* Sound.playerHurt  -> playerhurt.wav  */
-    SOUND_PLAYERHURT = 0,
-    /* Sound.playerDeath -> death.wav       */
-    SOUND_PLAYERDEATH,
-    /* Sound.monsterHurt -> monsterhurt.wav */
-    SOUND_MONSTERHURT,
-    /* Sound.test        -> test.wav        */
-    SOUND_TEST,
-    /* Sound.pickup      -> pickup.wav      */
-    SOUND_PICKUP,
-    /* Sound.bossdeath   -> bossdeath.wav   */
-    SOUND_BOSSDEATH,
-    /* Sound.craft       -> craft.wav       */
-    SOUND_CRAFT,
-    SOUND_COUNT
+    SOUND_PLAYERHURT = 0,    /* Sound.playerHurt  -> playerhurt.wav  */
+    SOUND_PLAYERDEATH,       /* Sound.playerDeath -> death.wav       */
+    SOUND_MONSTERHURT,       /* Sound.monsterHurt -> monsterhurt.wav */
+    SOUND_TEST,              /* Sound.test        -> test.wav        */
+    SOUND_PICKUP,            /* Sound.pickup      -> pickup.wav      */
+    SOUND_BOSSDEATH,         /* Sound.bossdeath   -> bossdeath.wav   */
+    SOUND_CRAFT,             /* Sound.craft       -> craft.wav       */
+
+    SOUND_COUNT              /* Number of sounds in the table; used for bounds checking */
 } SoundId;
 
 /* One packed sound effect; the table is generated into sound_data.c. */

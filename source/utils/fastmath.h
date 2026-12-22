@@ -138,8 +138,7 @@ STATIC inline double fastmath_sin(double radians) {
 
 /** cos(radians) as sin(radians + pi/2): same table, quarter-period shift. */
 STATIC inline double fastmath_cos(double radians) {
-    return fastmath_sin_units(radians * FASTMATH_INV_STEP
-                              + (FASTMATH_TABLE_SIZE / 4.0));
+    return fastmath_sin_units(radians * FASTMATH_INV_STEP + (FASTMATH_TABLE_SIZE / 4.0));
 }
 
 #endif /* UTILS_FAST_MATH_H_ */

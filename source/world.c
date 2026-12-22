@@ -87,18 +87,18 @@ PUBLIC void world_won(void) {
  * real jump from a bump against the last floor.
  */
 #ifdef GODMODE
-PUBLIC boolean world_debug_jump_level(int dir) {
-    /* The stack is deepest-first: index 0 is depth -3, index 4 is the sky,
-     * so going up means adding. world_change_level() takes the same signed
-     * step, which keeps the two in agreement. */
-    int next = game_currentLevel + (dir > 0 ? 1 : -1);
+    PUBLIC boolean world_debug_jump_level(int dir) {
+        /* The stack is deepest-first: index 0 is depth -3, index 4 is the sky,
+        * so going up means adding. world_change_level() takes the same signed
+        * step, which keeps the two in agreement. */
+        int next = game_currentLevel + (dir > 0 ? 1 : -1);
 
-    if (next < 0 || next >= GAME_LEVELS) return false;
-    if (game_levels[next].tiles == null) return false;
+        if (next < 0 || next >= GAME_LEVELS) return false;
+        if (game_levels[next].tiles == null) return false;
 
-    world_change_level(next - game_currentLevel);
-    return true;
-}
+        world_change_level(next - game_currentLevel);
+        return true;
+    }
 #endif /* GODMODE */
 
 

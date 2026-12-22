@@ -99,21 +99,21 @@ PRIVATE void crash_handler_dec(long value) {
 
 /* Only the POSIX report prints an address. */
 #ifdef CRASH_HANDLER_POSIX
-PRIVATE void crash_handler_hex(unsigned long value) {
-    char digits[2 * sizeof(unsigned long) + 3];
-    int at = (int) sizeof(digits) - 1;
+    PRIVATE void crash_handler_hex(unsigned long value) {
+        char digits[2 * sizeof(unsigned long) + 3];
+        int at = (int) sizeof(digits) - 1;
 
-    digits[at] = 0;
+        digits[at] = 0;
 
-    do {
-        digits[--at] = "0123456789abcdef"[value & 15];
-        value >>= 4;
-    } while (value != 0);
+        do {
+            digits[--at] = "0123456789abcdef"[value & 15];
+            value >>= 4;
+        } while (value != 0);
 
-    digits[--at] = 'x';
-    digits[--at] = '0';
-    crash_handler_puts(digits + at);
-}
+        digits[--at] = 'x';
+        digits[--at] = '0';
+        crash_handler_puts(digits + at);
+    }
 #endif
 
 
@@ -123,9 +123,11 @@ PRIVATE const char* crash_handler_signal_name(int sig) {
         case SIGABRT: return "SIGABRT (abort: an assertion failed, or abort() was called)";
         case SIGFPE:  return "SIGFPE (arithmetic error, such as a division by zero)";
         case SIGILL:  return "SIGILL (illegal instruction)";
-#ifdef SIGBUS
-        case SIGBUS:  return "SIGBUS (bus error: memory that cannot be reached)";
-#endif
+
+        #ifdef SIGBUS
+            case SIGBUS:  return "SIGBUS (bus error: memory that cannot be reached)";
+        #endif
+
         default:      return "an unexpected signal";
     }
 }
@@ -137,21 +139,21 @@ PRIVATE const char* crash_handler_signal_name(int sig) {
  * memory.
  */
 #ifdef CRASH_HANDLER_POSIX
-PRIVATE const char* crash_handler_code_name(int sig, int code) {
-    if (sig == SIGSEGV) {
-        if (code == SEGV_MAPERR) return "address not mapped (null or stale pointer, or an index far out of range)";
-        if (code == SEGV_ACCERR) return "no permission for that access (write to read-only memory, or stack overflow)";
+    PRIVATE const char* crash_handler_code_name(int sig, int code) {
+        if (sig == SIGSEGV) {
+            if (code == SEGV_MAPERR) return "address not mapped (null or stale pointer, or an index far out of range)";
+            if (code == SEGV_ACCERR) return "no permission for that access (write to read-only memory, or stack overflow)";
+        }
+
+        if (sig == SIGFPE) {
+            if (code == FPE_INTDIV) return "integer division by zero";
+            if (code == FPE_FLTDIV) return "floating-point division by zero";
+        }
+
+        if (sig == SIGILL && code == ILL_ILLOPC) return "illegal opcode";
+
+        return null;
     }
-
-    if (sig == SIGFPE) {
-        if (code == FPE_INTDIV) return "integer division by zero";
-        if (code == FPE_FLTDIV) return "floating-point division by zero";
-    }
-
-    if (sig == SIGILL && code == ILL_ILLOPC) return "illegal opcode";
-
-    return null;
-}
 #endif
 
 

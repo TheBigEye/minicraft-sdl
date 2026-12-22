@@ -209,9 +209,9 @@ PUBLIC void input_release_all(void) {
  *   attack     : Space / Left Ctrl / Insert / C
  */
 #ifdef USE_SDL1
-PUBLIC void input_toggle(SDLKey key, boolean pressed) {
+    PUBLIC void input_toggle(SDLKey key, boolean pressed) {
 #else
-PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
+    PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
 #endif
     /*
      * SDL3 upper-cased the keycodes of the printable keys: SDLK_w became SDLK_W
@@ -228,88 +228,96 @@ PUBLIC void input_toggle(SDL_Keycode key, boolean pressed) {
          * walk when W was held.
          */
         case SDLK_UP:
-            if (usingWalkKeys()) key_toggle(&input_walkForward, pressed);
-            else key_toggle(&input_up, pressed);
+            key_toggle(usingWalkKeys() ? &input_walkForward : &input_up, pressed);
             break;
+
         case SDLK_DOWN:
-            if (usingWalkKeys()) key_toggle(&input_walkBack, pressed);
-            else key_toggle(&input_down, pressed);
+            key_toggle(usingWalkKeys() ? &input_walkBack : &input_down, pressed);
             break;
+
         case SDLK_LEFT:
             key_toggle(usingWalkKeys() ? &input_turnLeft : &input_left, pressed);
             break;
-        case SDLK_6:
+
+        case SDLK_6: /* Why this?, because the original game did it, why?, i don't know lol, Notch knows */
         case SDLK_RIGHT:
             key_toggle(usingWalkKeys() ? &input_turnRight : &input_right, pressed);
             break;
+
         /*
          * A and D. In two dimensions these walk sideways, which is what the
          * original game used them for; in the first-person view they turn
          * the camera. Both meanings are registered here and each mode reads
          * the half it wants, so neither has to know about the other.
          */
-#ifdef USE_SDL3
-        case SDLK_A:
-#else
-        case SDLK_a:
-#endif
+        #ifdef USE_SDL3
+            case SDLK_A:
+        #else
+            case SDLK_a:
+        #endif
             key_toggle(usingWalkKeys() ? &input_turnLeft : &input_left, pressed);
             break;
-#ifdef USE_SDL3
-        case SDLK_D:
-#else
-        case SDLK_d:
-#endif
+
+        #ifdef USE_SDL3
+            case SDLK_D:
+        #else
+            case SDLK_d:
+        #endif
             key_toggle(usingWalkKeys() ? &input_turnRight : &input_right, pressed);
             break;
+
         /*
          * W and S. The vertical arrows already walk, so these are the same
          * action under the keys a first-person player reaches for.
          */
-#ifdef USE_SDL3
-        case SDLK_W:
-#else
-        case SDLK_w:
-#endif
-            if (usingWalkKeys()) key_toggle(&input_walkForward, pressed);
-            else key_toggle(&input_up, pressed);
+        #ifdef USE_SDL3
+            case SDLK_W:
+        #else
+            case SDLK_w:
+        #endif
+            key_toggle(usingWalkKeys() ? &input_walkForward : &input_up, pressed);
             break;
-#ifdef USE_SDL3
-        case SDLK_S:
-#else
-        case SDLK_s:
-#endif
-            if (usingWalkKeys()) key_toggle(&input_walkBack, pressed);
-            else key_toggle(&input_down, pressed);
+
+        #ifdef USE_SDL3
+            case SDLK_S:
+        #else
+            case SDLK_s:
+        #endif
+            key_toggle(usingWalkKeys() ? &input_walkBack : &input_down, pressed);
             break;
+
         case SDLK_F7:
             key_toggle(&input_toggleKey, pressed);
             break;
+
         case SDLK_LSHIFT:
         case SDLK_RSHIFT:
             key_toggle(&input_shiftKey, pressed);
             break;
+
         case SDLK_TAB:
         case SDLK_LALT:
         case SDLK_RALT:
         case SDLK_RETURN:
-#ifdef USE_SDL3
-        case SDLK_X:
-#else
-        case SDLK_x:
-#endif
+        #ifdef USE_SDL3
+            case SDLK_X:
+        #else
+            case SDLK_x:
+        #endif
             key_toggle(&input_menu, pressed);
             break;
+
         case SDLK_SPACE:
         case SDLK_LCTRL:
         case SDLK_INSERT:
-#ifdef USE_SDL3
-        case SDLK_C:
-#else
-        case SDLK_c:
-#endif
+        #ifdef USE_SDL3
+            case SDLK_C:
+        #else
+            case SDLK_c:
+        #endif
             key_toggle(&input_attack, pressed);
             break;
+
         default:
             break;
     }

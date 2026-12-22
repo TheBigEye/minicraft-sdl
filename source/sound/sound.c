@@ -102,37 +102,37 @@ PRIVATE void sound_mix(int16_t* out, int frames) {
 
 #ifdef USE_SDL3
 
-/*
- * Runs on the SDL audio thread. SDL3 has no fixed buffer to write into:
- * the stream asks for "additional_amount" bytes in *our* format (mono
- * 16-bit 44100 Hz) and converts them to whatever the device wants. Supplying
- * fewer bytes than requested is explicitly allowed, so the fixed chunk above
- * is fine no matter how much the device asks for.
- */
-PRIVATE void SDLCALL sound_callback(void* userdata, SDL_AudioStream* stream, int additional_amount, int total_amount) {
-    (void) userdata;
-    (void) total_amount;
+    /*
+    * Runs on the SDL audio thread. SDL3 has no fixed buffer to write into:
+    * the stream asks for "additional_amount" bytes in *our* format (mono
+    * 16-bit 44100 Hz) and converts them to whatever the device wants. Supplying
+    * fewer bytes than requested is explicitly allowed, so the fixed chunk above
+    * is fine no matter how much the device asks for.
+    */
+    PRIVATE void SDLCALL sound_callback(void* userdata, SDL_AudioStream* stream, int additional_amount, int total_amount) {
+        (void) userdata;
+        (void) total_amount;
 
-    if (additional_amount <= 0) return;
+        if (additional_amount <= 0) return;
 
-    int frames = additional_amount / (int) sizeof(int16_t);
+        int frames = additional_amount / (int) sizeof(int16_t);
 
-    if (frames > SOUND_CHUNK_FRAMES) frames = SOUND_CHUNK_FRAMES;
-    if (frames <= 0) return;
+        if (frames > SOUND_CHUNK_FRAMES) frames = SOUND_CHUNK_FRAMES;
+        if (frames <= 0) return;
 
-    sound_mix(sound_chunk, frames);
+        sound_mix(sound_chunk, frames);
 
-    SDL_PutAudioStreamData(stream, sound_chunk, frames * (int) sizeof(int16_t));
-}
+        SDL_PutAudioStreamData(stream, sound_chunk, frames * (int) sizeof(int16_t));
+    }
 
 #else
 
-/* Runs on the SDL audio thread: mixes every active voice into the stream. */
-PRIVATE void sound_callback(void* userdata, Uint8* stream, int len) {
-    (void) userdata;
+    /* Runs on the SDL audio thread: mixes every active voice into the stream. */
+    PRIVATE void sound_callback(void* userdata, Uint8* stream, int len) {
+        (void) userdata;
 
-    sound_mix((int16_t*) stream, len / (int) sizeof(int16_t));
-}
+        sound_mix((int16_t*) stream, len / (int) sizeof(int16_t));
+    }
 
 #endif /* USE_SDL3 */
 
@@ -145,58 +145,58 @@ PUBLIC boolean sound_init(void) {
         return false;
     }
 
-#ifdef USE_SDL3
-    /*
-     * SDL3: SDL_AudioSpec carries only the format SDL should convert from,
-     * and the device comes back as a stream. It starts paused, hence the
-     * resume. Destroying the stream later closes the device with it.
-     */
-    SDL_AudioSpec spec;
+    #ifdef USE_SDL3
+        /*
+        * SDL3: SDL_AudioSpec carries only the format SDL should convert from,
+        * and the device comes back as a stream. It starts paused, hence the
+        * resume. Destroying the stream later closes the device with it.
+        */
+        SDL_AudioSpec spec;
 
-    memset(&spec, 0, sizeof(spec));
+        memset(&spec, 0, sizeof(spec));
 
-    spec.freq = 44100;
-    spec.format = SDL_AUDIO_S16;
-    spec.channels = 1;
+        spec.freq = 44100;
+        spec.format = SDL_AUDIO_S16;
+        spec.channels = 1;
 
-    sound_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, sound_callback, null);
+        sound_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, sound_callback, null);
 
-    if (!sound_stream) {
-        LOG_WARN("could not open audio stream, continuing without sound: %s", SDL_GetError());
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        return false;
-    }
+        if (!sound_stream) {
+            LOG_WARN("could not open audio stream, continuing without sound: %s", SDL_GetError());
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            return false;
+        }
 
-    sound_active = true;
+        sound_active = true;
 
-    SDL_ResumeAudioStreamDevice(sound_stream);
+        SDL_ResumeAudioStreamDevice(sound_stream);
 
-    LOG_INFO("audio ready: %d Hz, %d ch, SDL3 audio stream", spec.freq, spec.channels);
+        LOG_INFO("audio ready: %d Hz, %d ch, SDL3 audio stream", spec.freq, spec.channels);
 
-#else
-    SDL_AudioSpec desired;
-    SDL_AudioSpec obtained;
+    #else
+        SDL_AudioSpec desired;
+        SDL_AudioSpec obtained;
 
-    memset(&desired, 0, sizeof(desired));
+        memset(&desired, 0, sizeof(desired));
 
-    desired.freq = 44100;
-    desired.format = AUDIO_S16SYS;
-    desired.channels = 1;
-    desired.samples = 1024;   /* about 23 ms of buffer */
-    desired.callback = sound_callback;
-    desired.userdata = null;
+        desired.freq = 44100;
+        desired.format = AUDIO_S16SYS;
+        desired.channels = 1;
+        desired.samples = 1024;   /* about 23 ms of buffer */
+        desired.callback = sound_callback;
+        desired.userdata = null;
 
-    if (SDL_OpenAudio(&desired, &obtained) != 0) {
-        LOG_WARN("could not open audio device, continuing without sound: %s", SDL_GetError());
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        return false;
-    }
+        if (SDL_OpenAudio(&desired, &obtained) != 0) {
+            LOG_WARN("could not open audio device, continuing without sound: %s", SDL_GetError());
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            return false;
+        }
 
-    sound_active = true;
-    SDL_PauseAudio(0);
+        sound_active = true;
+        SDL_PauseAudio(0);
 
-    LOG_INFO("audio ready: %d Hz, %d ch, %d samples buffer", obtained.freq, obtained.channels, obtained.samples);
-#endif
+        LOG_INFO("audio ready: %d Hz, %d ch, %d samples buffer", obtained.freq, obtained.channels, obtained.samples);
+    #endif
 
     return true;
 }
@@ -207,14 +207,14 @@ PUBLIC void sound_quit(void) {
 
     sound_active = false;
 
-#ifdef USE_SDL3
-    /* Destroying the stream closes the device bound to it. */
-    SDL_DestroyAudioStream(sound_stream);
-    sound_stream = null;
-#else
-    SDL_PauseAudio(1);
-    SDL_CloseAudio();
-#endif
+    #ifdef USE_SDL3
+        /* Destroying the stream closes the device bound to it. */
+        SDL_DestroyAudioStream(sound_stream);
+        sound_stream = null;
+    #else
+        SDL_PauseAudio(1);
+        SDL_CloseAudio();
+    #endif
 
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
@@ -228,11 +228,11 @@ PUBLIC void sound_play(SoundId id) {
 
     if (!snd->samples || snd->length == 0) return;
 
-#ifdef USE_SDL3
-    SDL_LockAudioStream(sound_stream);
-#else
-    SDL_LockAudio();
-#endif
+    #ifdef USE_SDL3
+        SDL_LockAudioStream(sound_stream);
+    #else
+        SDL_LockAudio();
+    #endif
 
     /*
      * Find a free voice; if there is none, steal one round-robin. Like the
@@ -257,11 +257,11 @@ PUBLIC void sound_play(SoundId id) {
     voices[slot].pos = 0;
     voices[slot].active = true;
 
-#ifdef USE_SDL3
-    SDL_UnlockAudioStream(sound_stream);
-#else
-    SDL_UnlockAudio();
-#endif
+    #ifdef USE_SDL3
+        SDL_UnlockAudioStream(sound_stream);
+    #else
+        SDL_UnlockAudio();
+    #endif
 }
 
 #endif /* NO_AUDIO */
