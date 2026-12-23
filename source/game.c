@@ -14,6 +14,11 @@
 #include "sound/sound.h"
 #include "world.h"
 
+#if defined(__DJGPP__) && defined(USE_SDL3)
+/* The DOS SDL_RunApp wrapper enables DPMI near pointers for VGA/VESA. It goes in the file that has main(). */
+#include <SDL3/SDL_main.h>
+#endif
+
 
 Player* game_player = null;
 Level game_levels[GAME_LEVELS] = {0};

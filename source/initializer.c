@@ -23,11 +23,6 @@
 #include "utils/utils.h"
 #include "version.h"
 
-#if defined(__DJGPP__) && defined(USE_SDL3)
-/* The DOS SDL_RunApp wrapper enables DPMI near pointers for VGA/VESA. */
-#include <SDL3/SDL_main.h>
-#endif
-
 
 /* Prints the available SDL video drivers, which is what you want to see on
  * embedded, RISC-V or otherwise headless systems. */

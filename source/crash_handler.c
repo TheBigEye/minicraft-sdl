@@ -27,7 +27,8 @@
 #endif
 
 #ifndef CRASH_HANDLER_DISABLED
-#if defined(__unix__) || defined(__unix) || defined(__APPLE__)
+/* DJGPP (DOS) defines __unix__ too, but has no sigaction(): it takes the plain signal() report. */
+#if (defined(__unix__) || defined(__unix) || defined(__APPLE__)) && !defined(__DJGPP__)
     #include <fcntl.h>
     #include <unistd.h>
     #define CRASH_HANDLER_POSIX 1

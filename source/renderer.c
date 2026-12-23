@@ -62,7 +62,11 @@ PRIVATE boolean renderer_frame3d = false;
 
 /* The 256 palette indices mapped once for the current surface format. */
 PRIVATE Uint32 renderer_mappedColors[256];
-PRIVATE boolean renderer_surface32bpp = false;
+
+/* DOS always paints through SDL_FillSurfaceRect(), so DJGPP has no 32-bit fast path. */
+#if !defined(__DJGPP__)
+    PRIVATE boolean renderer_surface32bpp = false;
+#endif
 
 /* Repaint the whole surface on the next frame: the first one, and after expose/mode changes. */
 PRIVATE boolean renderer_refreshSurface = true;
