@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Minicraft.sh</path>
+    <name>Minicraft</name>
+    <desc>Gather, craft and fight your way through caves, sky and surface. C/SDL port of Notch's Ludum Dare 22 game.</desc>
+    <releasedate>20111219T000000</releasedate>
+    <developer>Markus Persson, TheBigEye</developer>
+    <publisher>TheBigEye</publisher>
+    <genre>Adventure</genre>
+    <image>./minicraft/screenshot.png</image>
+  </game>
+</gameList>

@@ -129,6 +129,7 @@ without an operating system installed, it should be able to play Minicraft.
 | `make` / `make all` | Classic single-variant build of the `game` binary |
 | `make run` | Build for this machine (provisioning what is missing) and run |
 | `make linux` / `win` / `mac` | Every target for that platform -> per-target zips (self-provisioning) |
+| `make r36s` | R36S (ArkOS / dArkOS) PortMaster port -> `dist/minicraft_<v>_r36s-arm64.zip`, see [`config/r36s`](config/r36s/README.md) |
 | `make bare` | Bootable multi-arch Linux ISO -> `dist/minicraft_<v>_iso-any.zip` |
 | `make bare-run` | `make bare`, then boot the ISO in QEMU |
 | `make clean` | Remove `build/`, `dist/`, `local/` and stray objects |
@@ -321,6 +322,7 @@ minicraft_<v>_serenity-x64.zip  SerenityOS x86_64 (SDL2 Ports, matching OS revis
 minicraft_<v>_riscos-arm32.zip  RISC OS ARM32 (static SDL3)
 minicraft_<v>_freedos-x86.zip   FreeDOS x86 (DJGPP, static SDL3, no audio)
 minicraft_<v>_iso-any.zip       Bootable multi-arch Linux ISO (BIOS+UEFI, i686+x86_64)
+minicraft_<v>_r36s-arm64.zip    R36S PortMaster port (AArch64, system SDL2)
 ```
 
 In **Test build mode**, the `publish` job verifies every `.zip` archive with

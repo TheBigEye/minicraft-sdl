@@ -14,6 +14,8 @@
 #    make netbsd     NetBSD host target      -> dist/minicraft_<v>_netbsd-*.zip
 #    make bare       bootable Linux ISO       -> dist/minicraft_<v>_iso-any.zip
 #                    (config/bare/README.md; make bare-run boots it in QEMU)
+#    make r36s       R36S PortMaster port     -> dist/minicraft_<v>_r36s-arm64.zip
+#                    (config/r36s/README.md)
 #    make clean      remove build/, dist/, local/ and stray objects
 #    make assets     re-pack assets/icons.png and assets/*.wav into C
 #    make vsconfig   generate .vscode/ for this machine (Make >= 4.0)
@@ -36,7 +38,7 @@ CONFIG_DIR = config
 
 # Platform targets. build.py exits with a clear message when the host cannot
 # or may not build the platform.
-.PHONY: linux win mac freebsd openbsd netbsd haiku serenity riscos freedos bare bare-run
+.PHONY: linux win mac freebsd openbsd netbsd haiku serenity riscos freedos bare bare-run r36s
 linux:
 	@$(PYTHON) $(CONFIG_DIR)/linux/build.py $(EXTRA)
 
@@ -60,6 +62,10 @@ haiku serenity riscos freedos:
 
 bare:
 	@$(PYTHON) $(CONFIG_DIR)/bare/build.py $(EXTRA)
+
+# R36S handheld (ArkOS / dArkOS), packed as a PortMaster port.
+r36s:
+	@$(PYTHON) $(CONFIG_DIR)/r36s/build.py $(EXTRA)
 
 # Build the ISO and boot it in QEMU (config/bare).
 bare-run:

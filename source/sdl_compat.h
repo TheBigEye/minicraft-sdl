@@ -173,7 +173,16 @@
         SDL_MapRGB((surface)->format, (r), (g), (b))
 
     #define SDL_FILL_RECT(surface, rect, color) \
-        SDL_FillRect((surface), (rect), (color))
+        sdl_compat_fill_rect((surface), (rect), (color))
+
+    /*
+     * True on success, like SDL3's SDL_FillSurfaceRect(); SDL 1.2 and SDL2
+     * return 0 instead. A function and not a bare `== 0`, so callers can
+     * ignore the result without an unused-value warning.
+     */
+    static inline int sdl_compat_fill_rect(SDL_Surface* surface, SDL_Rect* rect, Uint32 color) {
+        return SDL_OP_SUCCEEDED(SDL_FillRect(surface, rect, color));
+    }
 #endif
 
 /*

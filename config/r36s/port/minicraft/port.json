@@ -1,0 +1,29 @@
+{
+    "version": 2,
+    "name": "minicraft.zip",
+    "items": [
+        "Minicraft.sh",
+        "minicraft"
+    ],
+    "items_opt": null,
+    "attr": {
+        "title": "Minicraft",
+        "desc": "A port to C and SDL of Minicraft, Notch's Ludum Dare 22 game: gather, craft and fight your way through caves, sky and surface.",
+        "inst": "Ready to run.",
+        "genres": [
+            "adventure",
+            "action"
+        ],
+        "porter": [
+            "TheBigEye"
+        ],
+        "image": {},
+        "rtr": true,
+        "runtime": null,
+        "reqs": [],
+        "arch": [
+            "aarch64"
+        ],
+        "min_glibc": "2.27"
+    }
+}

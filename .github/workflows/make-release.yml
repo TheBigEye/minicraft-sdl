@@ -25,6 +25,7 @@
 #    Linux     minicraft_<v>_linux-x64.zip     (x86_64,  static SDL3, FB=1)
 #              minicraft_<v>_linux-x86.zip     (i686,    static SDL3, FB=1)
 #              minicraft_<v>_linux-arm64.zip   (aarch64, static SDL3, FB=1)
+#              minicraft_<v>_r36s-arm64.zip    (R36S PortMaster port, SDL2)
 #              minicraft_<v>_linux-armv7.zip   (armv7hf, static SDL3, FB=1)
 #              minicraft_<v>_linux-riscv64.zip (riscv64, static SDL3, FB=1)
 #    FreeBSD   minicraft_<v>_freebsd-x64.zip   (x86_64,  SDL3)
@@ -348,6 +349,15 @@ jobs:
             cc: riscv64-linux-gnu-gcc
             make_args: SDL=3 FB=1
             sdl_source_ref: release-3.4.20
+
+          # ---- R36S handheld (PortMaster, SDL2, glibc 2.27) --------------
+          # The linux-arm64 row above needs a newer glibc than ArkOS has.
+          - os: ubuntu-24.04
+            os_name: R36S
+            kind: r36s
+            pkg_tag: r36s-arm64
+            cc: zig cc
+            make_args: SDL=2
 
           # ---- BSD family (SDL3 only, built in QEMU VMs through vmactions) --
           # FreeBSD 15.x, OpenBSD 8.x and NetBSD 11.x run in real BSD VMs on

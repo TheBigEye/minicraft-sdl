@@ -12,6 +12,7 @@ make freebsd    FreeBSD host target    -> dist/minicraft_<v>_freebsd-*.zip
 make openbsd    OpenBSD host target    -> dist/minicraft_<v>_openbsd-*.zip
 make netbsd     NetBSD host target     -> dist/minicraft_<v>_netbsd-*.zip
 make bare       bootable Linux ISO     -> dist/minicraft_<v>_iso-any.zip
+make r36s       R36S PortMaster port   -> dist/minicraft_<v>_r36s-arm64.zip
 make clean      wipe build/ dist/ local/ and stray objects
 ```
 
@@ -56,6 +57,7 @@ make bare  EXTRA=--run --keep-local
 | `build.py`            | `make run` dispatcher (picks the platform from the host) |
 | `platform.mk`         | skeleton shared by the platform Makefiles        |
 | `mkzip.py`            | deterministic stdlib zipping                     |
+| `r36s/`               | R36S PortMaster port: cross build with zig, own packaging ([README](r36s/README.md)) |
 | `win/ linux/ mac/ freebsd/ openbsd/ netbsd/ bare/` | one folder per platform: `build.py` + `Makefile` + `README.md` |
 
 ## Haiku, SerenityOS, RISC OS and FreeDOS

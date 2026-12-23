@@ -882,6 +882,16 @@ runs:
       run: python3 config/bare/build.py --no-zip
 
     # ======================================================================
+    # R36S (PortMaster port)
+    # ======================================================================
+    # config/r36s/build.py fetches zig to cross-compile for an old glibc,
+    # so the runner's own glibc does not matter, and writes the port zip.
+    - name: Build (R36S PortMaster port)
+      if: inputs.kind == 'r36s'
+      shell: bash
+      run: python3 config/r36s/build.py
+
+    # ======================================================================
     # BSD family builds (FreeBSD, OpenBSD, NetBSD, through QEMU VMs)
     # ======================================================================
     # Each VM boots on ubuntu-24.04, which vmactions recommends even for
@@ -1232,6 +1242,11 @@ runs:
         TARGET: ${{ inputs.pkg_tag }}
       run: |
         set -euo pipefail
+        # The R36S zip is already laid out for the console: only rename it.
+        if [ "$KIND" = "r36s" ]; then
+          cp dist/minicraft_*_r36s-arm64.zip "${PKG_NAME}.zip"
+          exit 0
+        fi
         mkdir -p "$PKG_NAME"
         cp LICENSE "$PKG_NAME/LICENSE"
         if [ "$KIND" = "macos" ]; then
