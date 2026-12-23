@@ -295,6 +295,12 @@ else
         LDFLAGS += $(SDL3_LIBS) -lm
     endif
 
+    # The crash report calls backtrace(), which the BSDs ship in a library of
+    # its own. glibc and macOS have it in libc.
+    ifneq ($(findstring bsd,$(TARGET_MACHINE)),)
+        LDFLAGS += -lexecinfo
+    endif
+
     # SDL_VER is 1, 2 or 3 after section 04, so this only fires if the block
     # above is edited wrongly. The sources need one -DUSE_SDL define.
     ifeq ($(filter -DUSE_SDL%,$(CFLAGS)),)
