@@ -22,6 +22,10 @@ File name (without extension) to SoundId mapping:
     pickup.wav       SOUND_PICKUP         (Sound.pickup)
     bossdeath.wav    SOUND_BOSSDEATH      (Sound.bossdeath)
     craft.wav        SOUND_CRAFT          (Sound.craft)
+
+    stairs.wav       SOUND_STAIRS         (Sound.stairs)
+    crumble.wav      SOUND_CRUMBLE        (Sound.crumble)
+
 Unknown file names are ignored (with a warning).
 """
 
@@ -40,6 +44,8 @@ NAME_MAP = {
     "pickup":      ("SOUND_PICKUP",      "Sound.pickup"),
     "bossdeath":   ("SOUND_BOSSDEATH",   "Sound.bossdeath"),
     "craft":       ("SOUND_CRAFT",       "Sound.craft"),
+    "stairs":      ("SOUND_STAIRS",      "Sound.stairs"),
+    "crumble":     ("SOUND_CRUMBLE",     "Sound.crumble"),
 }
 
 VALUES_PER_LINE = 16

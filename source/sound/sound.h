@@ -38,6 +38,9 @@ typedef enum SoundId {
     SOUND_BOSSDEATH,         /* Sound.bossdeath   -> bossdeath.wav   */
     SOUND_CRAFT,             /* Sound.craft       -> craft.wav       */
 
+    SOUND_STAIRS,            /* Sound.stairs       -> stairs.wav     */
+    SOUND_CRUMBLE,           /* Sound.crumble      -> crumble.wav    */
+
     SOUND_COUNT              /* Number of sounds in the table; used for bounds checking */
 } SoundId;
 

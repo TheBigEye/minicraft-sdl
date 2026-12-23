@@ -66,16 +66,23 @@ PUBLIC OVERRIDE void titlemenu_render(Menu* this, Screen* screen) {
 
     screen->clear(screen, 0);
 
-    int h = 2;
-    int w = 13;
+    int h = 4;
+    int w = 39;
     int yo = 24;
-    int xo = (screen->w - w * 8) / 2;
+    int xo = (screen->w - (w - 13) * 8) / 2;
 
     int titleColor = color_get4(0, 10, 131, 551);
 
+    // Sprite x in the sheet is 13,
+    // Sprite y in the sheet is 0,
+    // Sprite width is 26,
+    // Sprite height is 4,
+    // every sprite is 8x8 pixels, so the logo is (26 * 8) x (4 * 8) pixels.
+    // xo and yo are the position on the screen where the logo will be drawn.
+
     for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            screen->render(screen, xo + x * 8, yo + y * 8, SPRITE(x, y + 0), titleColor, 0);
+        for (int x = 13; x < w; ++x) {
+            screen->render(screen, xo + (x - 13) * 8, yo + y * 8, SPRITE(x, y + 0), titleColor, 0);
         }
     }
 
