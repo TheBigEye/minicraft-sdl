@@ -104,6 +104,9 @@ PUBLIC void world_won(void) {
 
 PUBLIC void world_reset_game(void) {
     vignette_reset();
+    if (game_hud) {
+        game_hud->init(game_hud);
+    }
     world_playerDeadTime = 0;
     world_wonTimer = 0;
     updater_gameTime = 0;

@@ -42,7 +42,9 @@ typedef enum MenuId {
     MENU_INSTRUCTIONS,
     MENU_LEVEL_TRANSITION,
     MENU_WON,
-    MENU_INVENTORY
+    MENU_INVENTORY,
+    /* The HUD: game_hud, never game_menu. */
+    MENU_STATUS
 } MenuId;
 
 /*

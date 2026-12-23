@@ -88,6 +88,11 @@ PRIVATE void updater_tick_game(void) {
     } else {
         updater_tick_world();
     }
+
+    /* After the menu or the world, either of which may have changed the hand. */
+    if (game_hud) {
+        game_hud->tick(game_hud);
+    }
 }
 
 

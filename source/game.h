@@ -47,6 +47,9 @@ extern int game_currentLevel;
 /* The menu that is up, null while playing. Java: `public Menu menu` */
 extern Menu* game_menu;
 
+/* The HUD, drawn and ticked under whatever menu is up. Java: the end of renderGui() */
+extern Menu* game_hud;
+
 /*
  * Set once "Start game" is chosen. C-only: the port keeps an empty world ticking
  * behind the title menu, and this says whether there is a real one.

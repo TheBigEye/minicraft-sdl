@@ -17,7 +17,6 @@
 #include "gfx/3d/vignette.h"
 #include "gfx/sprite_sheet.h"
 #include "initializer.h"
-#include "item/item.h"
 #include "level/level.h"
 #include "level/tile/tile.h"
 #include "updater.h"
@@ -268,40 +267,8 @@ PRIVATE void renderer_render_gui(void) {
         font_draw(fpsticks, strlen(fpsticks), screen, 2, 10, color_get4(000, 200, 500, 533));
     #endif
 
-    for (int y = 0; y < 2; ++y) {
-        for (int x = 0; x < 36; ++x) {
-            screen->render(screen, x * 8, screen->h - 16 + (y * 8), SPRITE(0, 3), color_get4(0, 0, 0, 0), 0);
-        }
-    }
-
-    if (game_isInGame) {
-        /* The HUD: health on top, stamina below it. */
-        for (int i = 0; i < 10; ++i) {
-            if (i < game_player->mob.health) {
-                screen->render(screen, i * 8, screen->h - 16, SPRITE(0, 3), color_get4(000, 200, 500, 533), 0);
-            } else {
-                screen->render(screen, i * 8, screen->h - 16, SPRITE(0, 3), color_get4(000, 100, 000, 000), 0);
-            }
-
-            if (game_player->staminaRechargeDelay > 0) {
-                if (game_player->staminaRechargeDelay / 4 % 2 == 0) {
-                    screen->render(screen, i * 8, screen->h - 8, SPRITE(1, 3), color_get4(000, 555, 000, 000), 0);
-                } else {
-                    screen->render(screen, i * 8, screen->h - 8, SPRITE(1, 3), color_get4(000, 110, 000, 000), 0);
-                }
-            } else {
-                if (i < game_player->stamina) {
-                    screen->render(screen, i * 8, screen->h - 8, SPRITE(1, 3), color_get4(000, 220, 550, 553), 0);
-                } else {
-                    screen->render(screen, i * 8, screen->h - 8, SPRITE(1, 3), color_get4(000, 110, 000, 000), 0);
-                }
-            }
-        }
-
-        /* The item the player is holding. Part of the HUD, in both modes. */
-        if (game_player->activeItem) {
-            item_render_inventory(game_player->activeItem, screen, 10 * 8, screen->h - 16);
-        }
+    if (game_hud) {
+        game_hud->render(game_hud, screen);
     }
 
     if (game_menu) {

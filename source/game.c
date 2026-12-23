@@ -11,6 +11,7 @@
 #include "initializer.h"
 #include "input_handler.h"
 #include "renderer.h"
+#include "screen/status_menu.h"
 #include "sound/sound.h"
 #include "world.h"
 
@@ -25,6 +26,7 @@ Level game_levels[GAME_LEVELS] = {0};
 Level* game_level = null;
 int game_currentLevel = GAME_SURFACE;
 Menu* game_menu = null;
+Menu* game_hud = null;
 boolean game_isInGame = false;
 boolean game_hasWon = false;
 boolean game_hasFocus = false;
@@ -81,6 +83,7 @@ PUBLIC void game_set_menu_obj(void* menu) {
  */
 PRIVATE void game_shutdown(void) {
     renderer_free();
+    statusmenu_free(&statusmenu);
 
     sound_quit();
     initializer_quit();
@@ -109,6 +112,7 @@ PUBLIC int main(int argc, char** argv) {
     crash_handler_install();
 
     initializer_init();
+    game_hud = menu_get(MENU_STATUS);
 
     if (!renderer_init_screen()) {
         ret = 1;

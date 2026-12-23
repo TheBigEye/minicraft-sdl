@@ -21,6 +21,7 @@
 #include "instructions_menu.h"
 #include "inventory_menu.h"
 #include "level_transition_menu.h"
+#include "status_menu.h"
 #include "title_menu.h"
 #include "won_menu.h"
 
@@ -53,6 +54,7 @@ PUBLIC void menu_init_all(void) {
     craftingmenu_create(&craftingmenu);
     containermenu_create(&containermenu);
     wonmenu_create(&wonmenu);
+    statusmenu_create(&statusmenu);
 
     menus[MENU_TITLE] = &titlemenu.menu;
     menus[MENU_ABOUT] = &aboutmenu.menu;
@@ -63,6 +65,7 @@ PUBLIC void menu_init_all(void) {
     menus[MENU_CRAFTING] = &craftingmenu.menu;
     menus[MENU_CONTAINER] = &containermenu.menu;
     menus[MENU_WON] = &wonmenu.menu;
+    menus[MENU_STATUS] = &statusmenu.menu;
 }
 
 
