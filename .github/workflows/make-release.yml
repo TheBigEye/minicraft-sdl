@@ -58,7 +58,7 @@
 # ============================================================================
 name: Make release
 run-name: >-
-  ${{ inputs.test_build && 'Make test release' || 'Make release' }}
+  ${{ inputs.test_build && 'Test release' || 'Make release' }}
   (${{ inputs.label || format('{0}, launching', github.ref_name) }})
 
 on:
