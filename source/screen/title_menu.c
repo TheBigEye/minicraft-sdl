@@ -18,6 +18,7 @@
 #include "../sound/sound.h"
 #include "about_menu.h"
 #include "instructions_menu.h"
+#include "../version.h"
 #include "menu.h"
 
 
@@ -25,6 +26,7 @@
 PRIVATE char options[][16] = {"Start game", "How to play", "About"};
 
 PRIVATE char small_help_msg[] = "(Arrow keys, X and C)";
+PRIVATE char small_version[] = VERSION;
 
 TitleMenu titlemenu;
 
@@ -120,6 +122,8 @@ PUBLIC OVERRIDE void titlemenu_render(Menu* this, Screen* screen) {
     }
 
     font_draw(small_help_msg, strlen(small_help_msg), screen, 0, screen->h - 8, color_get4(0, 111, 111, 111));
+
+    font_draw(small_version, strlen(small_version), screen, screen->w - strlen(small_version) * 8, screen->h - 8, color_get4(0, 111, 111, 111));
 
     LOG_TRACE("title menu render");
 }
