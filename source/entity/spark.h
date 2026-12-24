@@ -2,8 +2,8 @@
  * spark.h - The projectile the Air Wizard fires
  *           (Java: com.mojang.ld22.entity.Spark).
  */
-#ifndef SPARK_H
-#define SPARK_H 1
+#ifndef ENTITY_SPARK_H_
+#define ENTITY_SPARK_H_ 1
 
 #include "entity.h"
 
@@ -32,12 +32,12 @@ struct Spark {
 PUBLIC void spark_create(Spark* this, struct AirWizard* owner, double xa, double ya);
 
 /* Moves the spark and hurts every mob but the wizards that it touches. */
-PUBLIC void spark_tick(Spark* this);
+PUBLIC OVERRIDE void spark_tick(Spark* this);
 
 /* Draws a flickering two-tone spark; it blinks near expiry. */
-PUBLIC void spark_render(Spark* this, Screen* screen);
+PUBLIC OVERRIDE void spark_render(Spark* this, Screen* screen);
 
 /* Sparks never block movement. Java: isBlockableBy(Mob) { return false; } */
-PUBLIC boolean spark_is_blockable_by(Spark* this, struct Mob* mob);
+PUBLIC OVERRIDE boolean spark_is_blockable_by(Spark* this, struct Mob* mob);
 
-#endif /* SPARK_H */
+#endif /* ENTITY_SPARK_H_ */

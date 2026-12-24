@@ -2,17 +2,17 @@
 """
 spritesheet2c.py - Convert a spritesheet PNG into C arrays (Minicraft format).
 
-Replicates EXACTLY what the original Java code does (SpriteSheet.java):
+Replicates what the original Java code does (SpriteSheet.java):
 
     pixels[i] = (pixels[i] & 0xff) / 64;     // blue channel / 64  ->  0..3
 
-Each output pixel is a 2-bit index used by Screen.render() to pick one of the
-four 8-bit color channels of the sprite "colors" int.
+Each output pixel is a 2-bit index that Screen.render() uses to pick one of the
+four 8-bit colour channels of the sprite "colors" int.
 
-Pure Python stdlib PNG decoder (zlib + struct), no Pillow required, so it
-works on any machine / CI / cross environment that has Python 3.
-Supports non-interlaced PNGs with bit depth 8 and color types:
-    0 (gray), 2 (RGB), 3 (palette), 4 (gray+alpha), 6 (RGBA)
+The PNG decoder is pure Python stdlib (zlib and struct), so it needs no Pillow and
+works on any machine, CI runner or cross environment with Python 3. It handles
+non-interlaced PNGs at bit depth 8, colour types 0 (gray), 2 (RGB), 3 (palette),
+4 (gray+alpha) and 6 (RGBA).
 
 Usage:
     python3 scripts/spritesheet2c.py INPUT.png OUTPUT_BASENAME [SYMBOL_PREFIX]
@@ -176,7 +176,7 @@ def generate_c(png_path, out_base, prefix):
         "#ifndef %s\n"
         "#define %s\n"
         "\n"
-        '#include "../gfx/spritesheet.h"\n'
+        '#include "../gfx/sprite_sheet.h"\n'
         "\n"
         "extern const SpriteSheet %s_spritesheet;\n"
         "\n"

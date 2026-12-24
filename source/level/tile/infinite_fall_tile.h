@@ -13,9 +13,9 @@
 #include "../../entity/entity.h"
 
 /* Constructor */
-PUBLIC void infinitefalltile_init(Tile* this, TileID id);
+PUBLIC void infinitefalltile_init(Tile* this, TileId id);
 
 /* Java: InfiniteFallTile.mayPass(Level, int, int, Entity) */
-PUBLIC boolean infinitefalltile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
+PUBLIC OVERRIDE boolean infinitefalltile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
 
 #endif /* LEVEL_TILE_INFINITE_FALL_TILE_H_ */

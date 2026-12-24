@@ -2,37 +2,35 @@
 # =============================================================================
 # config/bare/build.py -- bootable multi-arch Linux ISO orchestrator
 #
-# Builds a single hybrid Limine ISO (BIOS + UEFI x64 + UEFI IA-32, CD + USB)
-# that boots Minicraft directly as /init under a minimal Linux kernel on both
-# 32-bit (i686) and 64-bit (x86_64) PCs:
+# Builds one hybrid Limine ISO (BIOS, UEFI x64, UEFI IA-32, CD and USB) that
+# boots Minicraft as /init on a minimal Linux kernel, on 32-bit and 64-bit PCs:
 #
-#   * two minimal Linux kernels (vmlinuz-x86-64 and vmlinuz-ia-32) chosen
-#     automatically by Limine's ${ARCH} macro;
-#   * one shared initramfs containing a 32-bit static /init (runs under both
-#     kernels via CONFIG_IA32_EMULATION on x86_64) plus two statically linked
-#     builds of the game (/usr/bin/minicraft-x86_64 and /usr/bin/minicraft-i686);
-#   * at boot /init checks uname().machine and launches the matching binary;
-#   * universal Linux framebuffer video (/dev/fb0 via simpledrm / bochs /
-#     virtio-gpu / vboxvideo / vmwgfx / vesafb / efifb -- no custom UEFI/GOP
-#     application) and ALSA audio (HDA / AC'97 / Ensoniq).
+#   * two minimal kernels, vmlinuz-x86-64 and vmlinuz-ia-32, picked by Limine's
+#     ${ARCH} macro;
+#   * one shared initramfs: a 32-bit static /init (it runs under both kernels
+#     through CONFIG_IA32_EMULATION on x86_64) and two static game binaries,
+#     /usr/bin/minicraft-x86_64 and /usr/bin/minicraft-i686;
+#   * /init reads uname().machine at boot and starts the matching binary;
+#   * video through the Linux framebuffer (/dev/fb0 via simpledrm, bochs,
+#     virtio-gpu, vboxvideo, vmwgfx, vesafb or efifb, no custom UEFI/GOP
+#     application) and audio through ALSA (HDA, AC'97, Ensoniq).
 #
 # Artifacts:
 #   dist/bare/minicraft-<v>-linux.iso     hybrid multi-arch Linux ISO
 #   dist/minicraft_<v>_iso-any.zip        release zip
 #
-# Host tools required:
+# Host tools:
 #   * make, python3, autoconf/automake/libtool, pkg-config, xorriso;
-#   * kernel build tools: flex, bison, bc, libelf headers (libelf-dev);
-#   * an x86_64 C compiler with static libc (gcc) and an i686 C compiler with
-#     static libc (gcc -m32 via gcc-multilib, or i686-linux-gnu-gcc /
-#     CC_I686=...);
-#   * optionally qemu-system-x86_64 / qemu-system-i386 (+ OVMF) for --run.
+#   * kernel build tools: flex, bison, bc and the libelf headers (libelf-dev);
+#   * an x86_64 compiler with a static libc and an i686 one (gcc -m32 from
+#     gcc-multilib, or i686-linux-gnu-gcc, or CC_I686=...);
+#   * qemu-system-x86_64 or qemu-system-i386 with OVMF, only for --run.
 #
-# Self-provisioning: static ALSA (x86_64 + i686), static SDL2 (x86_64 + i686,
-# with the Linux framebuffer KMSDRM driver), prebuilt Limine and the Linux
-# kernel source are downloaded and built into local/ automatically.
+# Static ALSA and SDL2 for both architectures (SDL2 with the framebuffer KMSDRM
+# driver), prebuilt Limine and the kernel source are downloaded and built into
+# local/ automatically.
 #
-# Standard library only (shares config/engine.py's helpers).
+# Standard library only, sharing config/engine.py's helpers.
 # =============================================================================
 
 import argparse
@@ -359,8 +357,8 @@ def build_alsa_static(prefix, cc_cmd, arch):
         die("static alsa-lib (%s) configure failed" % arch)
     if not run_ok(["make", "-j%d" % ncpu()], cwd=build):
         die("static alsa-lib (%s) build failed" % arch)
-    # Install headers/libs into prefix, overriding configdir during install
-    # so it writes under prefix/share/alsa instead of host /usr/share/alsa.
+    # Install with configdir overridden, so the files land in prefix/share/alsa
+    # and not in the host /usr/share/alsa.
     if not run_ok(["make", "install",
                    "alsaconfigdir=" + os.path.join(prefix, "share", "alsa")],
                   cwd=build):
@@ -443,11 +441,10 @@ def build_sdl2_static(prefix, cc_cmd, arch, alsa_prefix):
         "LDFLAGS=-L" + os.path.join(alsa_prefix, "lib"),
     ]
     if arch == "i686":
-        # Work around glibc 2.38/2.39 i386 bug (Ubuntu 24.04 Noble LP#2036283,
-        # Debian #1070872): libm.a omitted fmod/fmodf while libm.so still
-        # exports them, so configure detects HAVE_FMOD/HAVE_FMODF dynamically
-        # and the final `-static` link fails. Force SDL2's built-in
-        # SDL_uclibc_fmod fallback instead.
+        # Work around a glibc 2.38/2.39 i386 bug (Ubuntu 24.04 LP#2036283,
+        # Debian #1070872): libm.a lost fmod and fmodf while libm.so still
+        # exports them, so configure finds both and the static link then fails.
+        # Force SDL2's own SDL_uclibc_fmod fallback instead.
         cfg += ["ac_cv_func_fmod=no", "ac_cv_func_fmodf=no"]
     info("building static SDL2 (%s: framebuffer + ALSA) into %s ..."
          % (arch, os.path.relpath(prefix, ROOT)))

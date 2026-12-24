@@ -2,8 +2,8 @@
  * anvil.h - The Anvil: crafting station for the anvil recipes
  *           (Java: com.mojang.ld22.entity.Anvil).
  */
-#ifndef ANVIL_H
-#define ANVIL_H 1
+#ifndef ENTITY_ANVIL_H_
+#define ENTITY_ANVIL_H_ 1
 
 #include "furniture.h"
 
@@ -16,6 +16,6 @@ typedef Furniture Anvil;
 PUBLIC void anvil_create(Anvil* this);
 
 /* Java: Anvil.use(Player, int) */
-PUBLIC boolean anvil_use(Anvil* this, struct Player* player, int attackDir);
+PUBLIC OVERRIDE boolean anvil_use(Anvil* this, struct Player* player, int attackDir);
 
-#endif /* ANVIL_H */
+#endif /* ENTITY_ANVIL_H_ */

@@ -9,8 +9,8 @@
 
 /* Constructor: fills the common fields, then the food-specific heal and
  * stamina data. Java: FoodResource(String, int, int, int, int) */
-PUBLIC void init_food_resource(struct Resource* this, const char* name, int sprite, int color, int heal, int staminaCost) {
-    init_resource(this, name, sprite, color);   /* super(name, sprite, color) */
+PUBLIC void foodresource_init(struct Resource* this, const char* name, SpritePx sprite, int color, int heal, int staminaCost) {
+    resource_init(this, name, sprite, color);   /* super(name, sprite, color) */
 
     this->add.food.heal = heal;
     this->add.food.staminaCost = staminaCost;

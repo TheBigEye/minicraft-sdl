@@ -8,8 +8,8 @@
  * X.Y.Z series.
  */
 
-#ifndef SOURCE_VERSION_H_
-#define SOURCE_VERSION_H_
+#ifndef VERSION_H_
+#define VERSION_H_ 1
 
 #define MAJOR 1
 #define MINOR 2
@@ -21,4 +21,4 @@
 #define VERSION_STRINGIFY(x) VERSION_STRINGIFY_(x)
 #define VERSION VERSION_STRINGIFY(MAJOR) "." VERSION_STRINGIFY(MINOR) "." VERSION_STRINGIFY(PATCH)
 
-#endif /* SOURCE_VERSION_H_ */
+#endif /* VERSION_H_ */

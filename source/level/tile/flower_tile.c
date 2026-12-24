@@ -10,57 +10,55 @@
 
 #include <stdlib.h>
 
-#include "../../entity/itementity.h"
+#include "../../entity/item_entity.h"
 #include "../../gfx/color.h"
 #include "../../item/item.h"
-#include "../../item/resourceitem.h"
+#include "../../item/resource_item.h"
 
 
 /* Constructor: flowers draw on grass, so they share its edges. */
-PUBLIC void flowertile_init(Tile* this, TileID id) {
+PUBLIC void flowertile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = flowertile_render;
-    this->hurt     = flowertile_hurt;
-    this->interact = flowertile_interact;
+    override_all(this, flowertile, render, hurt, interact);
 
     this->connects_to_grass = true;
 }
 
 
 /* Grass underneath, plus one flower on one of the two diagonals. */
-PUBLIC void flowertile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+PUBLIC OVERRIDE void flowertile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
     (void) this;
 
-    Tile* grass = tiles[GRASS];
+    Tile* grass = tile_tiles[TILE_GRASS];
 
     grass->render(grass, screen, level, x, y);
 
     int data = level->get_data(level, x, y);
     int shape = (data / 16) % 2;
-    int flowerCol = get_color4(10, level->grassColor, 555, 440);
+    int flowerCol = color_get4(10, level->grassColor, 555, 440);
 
-    if (shape == 0) screen->render(screen, x * 16 + 0, y * 16 + 0, 1 + 1 * 32, flowerCol, 0);
-    if (shape == 1) screen->render(screen, x * 16 + 8, y * 16 + 0, 1 + 1 * 32, flowerCol, 0);
+    if (shape == 0) screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(1, 7), flowerCol, 0);
+    if (shape == 1) screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 7), flowerCol, 0);
 
-    if (shape == 1) screen->render(screen, x * 16 + 0, y * 16 + 8, 1 + 1 * 32, flowerCol, 0);
-    if (shape == 0) screen->render(screen, x * 16 + 8, y * 16 + 8, 1 + 1 * 32, flowerCol, 0);
+    if (shape == 1) screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(1, 7), flowerCol, 0);
+    if (shape == 0) screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(1, 7), flowerCol, 0);
 }
 
 
 /* Picking with the shovel: clears the flowers and drops two of them. */
-PUBLIC boolean flowertile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
+PUBLIC OVERRIDE boolean flowertile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
     (void) attackDir;
 
-    if (item->id == TOOL) {
-        if (item->add.tool.type == SHOVEL) {
+    if (item->id == ITEM_TOOL) {
+        if (item->add.tool.type == TOOL_SHOVEL) {
             if (player_pay_stamina(player, 4 - item->add.tool.level)) {
                 Random* random = &this->random;
 
                 ItemEntity* entity = new(ItemEntity);
                 Item drop;
 
-                resourceitem_create(&drop, &flower);
+                resourceitem_create(&drop, &resource_flower);
 
                 itementity_create(entity, drop,
                         xt * 16 + random->next_int(random, 10) + 3,
@@ -73,7 +71,7 @@ PUBLIC boolean flowertile_interact(Tile* this, Level* level, int xt, int yt, Pla
                         yt * 16 + random->next_int(random, 10) + 3);
                 level->add(level, (Entity*) entity);
 
-                level->set_tile(level, xt, yt, tiles[GRASS], 0);
+                level->set_tile(level, xt, yt, tile_tiles[TILE_GRASS], 0);
                 return true;
             }
         }
@@ -84,7 +82,7 @@ PUBLIC boolean flowertile_interact(Tile* this, Level* level, int xt, int yt, Pla
 
 
 /* A hit picks them too, dropping 1-2 flowers. */
-PUBLIC void flowertile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
+PUBLIC OVERRIDE void flowertile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
     (void) source;
     (void) dmg;
     (void) attackDir;
@@ -97,7 +95,7 @@ PUBLIC void flowertile_hurt(Tile* this, Level* level, int x, int y, Mob* source,
         ItemEntity* ent = new(ItemEntity);
         Item res;
 
-        resourceitem_create(&res, &flower);
+        resourceitem_create(&res, &resource_flower);
 
         int xx = x * 16 + random->next_int(random, 10) + 3;
         int yy = y * 16 + random->next_int(random, 10) + 3;
@@ -106,5 +104,5 @@ PUBLIC void flowertile_hurt(Tile* this, Level* level, int x, int y, Mob* source,
         level->add(level, (Entity*) ent);
     }
 
-    level->set_tile(level, x, y, tiles[GRASS], 0);
+    level->set_tile(level, x, y, tile_tiles[TILE_GRASS], 0);
 }

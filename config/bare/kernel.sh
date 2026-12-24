@@ -12,25 +12,26 @@
 #   JOBS           parallelism (default nproc)
 #   SKIP_BUILD     if non-empty, configure + verify only (skip bzImage)
 #
-# Built out-of-tree (O=...) from allnoconfig + a curated all-builtin config
-# (no modules), so both x86_64 and i386 kernels compile cleanly from the same
+# The build is out-of-tree (O=...) and starts from allnoconfig plus a curated
+# all-builtin config with no modules, so both kernels compile from the same
 # read-only source tree. Neither kernel embeds the initramfs: Limine loads the
-# single shared /boot/initramfs.cpio.gz via module_path for both kernels.
+# shared /boot/initramfs.cpio.gz for both through module_path.
 #
-# Key capabilities enabled:
-#   * initramfs (gzip) + devtmpfs + procfs + sysfs;
-#   * x86_64: IA32_EMULATION (so the shared 32-bit /init runs on 64-bit too)
-#     and EFI_MIXED (64-bit kernel bootable from 32-bit UEFI firmware);
-#   * i386:   M686 (Pentium Pro+, matching Limine's minimum) + HIGHMEM4G + EFI;
-#   * universal framebuffer (/dev/fb0) across BIOS and UEFI, real hardware and
-#     VMs: simpledrm (BIOS VBE + UEFI) with clean DRM handover to bochs/cirrus/
-#     virtio-gpu/vboxvideo/vmwgfx, plus vesafb/efifb fallbacks;
-#   * input: PS/2 (atkbd/psmouse) + USB 1.1/2.0/3.0 (UHCI/OHCI/EHCI/XHCI) HID
-#     exposed via evdev;
-#   * audio: ALSA HDA (common codecs), Intel AC'97 (intel8x0), Ensoniq (ens1371).
+# Capabilities enabled:
+#   * initramfs (gzip), devtmpfs, procfs, sysfs;
+#   * x86_64: IA32_EMULATION, so the shared 32-bit /init runs on the 64-bit
+#     kernel, and EFI_MIXED, so the 64-bit kernel boots from 32-bit UEFI;
+#   * i386: M686 (Pentium Pro, Limine's minimum), HIGHMEM4G, EFI;
+#   * /dev/fb0 on BIOS and UEFI, real hardware and VMs: simpledrm (VBE and
+#     UEFI) handing over to bochs, cirrus, virtio-gpu, vboxvideo or vmwgfx,
+#     with vesafb and efifb as fallbacks;
+#   * input: PS/2 (atkbd, psmouse) and USB 1.1/2.0/3.0 HID (UHCI, OHCI, EHCI,
+#     XHCI), exposed through evdev;
+#   * audio: ALSA HDA (common codecs), Intel AC'97 (intel8x0), Ensoniq
+#     (ens1371).
 #
-# After olddefconfig every critical option is re-checked against .config and
-# the build stops loudly if any got switched off by an unmet dependency.
+# After olddefconfig every critical option is re-checked against .config, and
+# the build stops if one was dropped by an unmet dependency.
 # =============================================================================
 set -e
 
@@ -44,7 +45,7 @@ ARCH="${ARCH:-x86_64}"
 CROSS_COMPILE="${CROSS_COMPILE:-}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 2)}"
 
-# Resolve paths to absolute BEFORE cd'ing into the kernel source tree.
+# Resolve the paths to absolute before cd'ing into the kernel source tree.
 case "$KSRC" in
     /*) ;;
     *) KSRC="$(pwd)/$KSRC" ;;
@@ -71,8 +72,8 @@ esac
 
 mkdir -p "$OUT" "$KBUILD"
 
-# Ensure the source tree itself is clean of stale in-tree build artifacts so
-# out-of-tree builds (O=$KBUILD) never fail with "source tree is not clean".
+# Drop stale in-tree artifacts, so the out-of-tree build (O=$KBUILD) does not
+# fail with "source tree is not clean".
 if [ -f "$KSRC/.config" ]; then
     make -C "$KSRC" mrproper
 fi
@@ -93,8 +94,7 @@ cfg() { "$KSRC/scripts/config" --file "$KBUILD/.config" "$1" "$2"; }
 # --- architecture-specific core ----------------------------------------------
 if [ "$ARCH" = "x86_64" ]; then
     cfg --enable CONFIG_64BIT
-    # Required so the shared 32-bit /init (and optional 32-bit fallback) runs
-    # natively on the 64-bit kernel.
+    # The shared 32-bit /init runs natively on the 64-bit kernel.
     cfg --enable CONFIG_IA32_EMULATION
     cfg --enable CONFIG_ACPI
     cfg --enable CONFIG_EFI
@@ -102,8 +102,8 @@ if [ "$ARCH" = "x86_64" ]; then
     cfg --enable CONFIG_EFI_MIXED
     cfg --enable CONFIG_EFI_VARS
 else
-    # 32-bit i686 (Pentium Pro+, same baseline as Limine). HIGHMEM4G uses up to
-    # 4 GiB RAM without requiring PAE on older i686 CPUs.
+    # 32-bit i686, Pentium Pro, the same baseline as Limine. HIGHMEM4G reaches
+    # 4 GiB of RAM without PAE on older i686 CPUs.
     cfg --disable CONFIG_64BIT
     cfg --enable CONFIG_M686
     cfg --enable CONFIG_HIGHMEM4G
@@ -143,11 +143,10 @@ cfg --enable CONFIG_PCI
 cfg --enable CONFIG_PCI_MSI
 
 # --- framebuffer & DRM (BIOS VBE + UEFI + real hardware + VMs) ---------------
-# simpledrm (via SYSFB_SIMPLEFB) provides /dev/fb0 on any BIOS (VBE) or UEFI
-# framebuffer set up by Limine, and cleanly hands over /dev/fb0 when a native
-# DRM driver (bochs on QEMU stdvga, virtio-gpu, cirrus, vboxvideo, vmwgfx)
-# probes the PCI GPU. FB_VESA and FB_EFI remain as fallbacks if a firmware mode
-# is rejected by simplefb.
+# simpledrm (through SYSFB_SIMPLEFB) provides /dev/fb0 on any BIOS (VBE) or UEFI
+# framebuffer Limine sets up, and hands it over when a native DRM driver (bochs
+# on QEMU stdvga, virtio-gpu, cirrus, vboxvideo, vmwgfx) probes the PCI GPU.
+# FB_VESA and FB_EFI stay as fallbacks for a firmware mode simplefb rejects.
 cfg --enable CONFIG_FB
 cfg --enable CONFIG_FRAMEBUFFER_CONSOLE
 cfg --enable CONFIG_SYSFB

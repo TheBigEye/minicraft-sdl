@@ -11,266 +11,266 @@
 #include <stdlib.h>
 
 #include "../utils/javalang.h"
-#include "../utils/arraylist.h"
+#include "../utils/array_list.h"
 #include "recipe.h"
 
-/* Java: `public static final List<Recipe> anvilRecipes`, and so on. */
-ArrayList anvilRecipes = {0};
-ArrayList ovenRecipes = {0};
-ArrayList furnaceRecipes = {0};
-ArrayList workbenchRecipes = {0};
+/* Java: `public static final List<Recipe> crafting_anvilRecipes`, and so on. */
+ArrayList crafting_anvilRecipes = {0};
+ArrayList crafting_ovenRecipes = {0};
+ArrayList crafting_furnaceRecipes = {0};
+ArrayList crafting_workbenchRecipes = {0};
 
 
 /* Creates the four lists and fills them with every vanilla recipe.
  * Java: the static initializer of class Crafting. */
 PUBLIC void crafting_init(void) {
-    arraylist_create(&anvilRecipes);
-    arraylist_create(&ovenRecipes);
-    arraylist_create(&furnaceRecipes);
-    arraylist_create(&workbenchRecipes);
+    arraylist_create(&crafting_anvilRecipes);
+    arraylist_create(&crafting_ovenRecipes);
+    arraylist_create(&crafting_furnaceRecipes);
+    arraylist_create(&crafting_workbenchRecipes);
 
     /* --- furniture --- */
 
     Recipe* recipe = new(Recipe);
 
-    furniturerecipe_create(recipe, LANTERN);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &slime, 10);
-    recipe_add_cost(recipe, &glass, 4);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    furniturerecipe_create(recipe, ENTITY_LANTERN);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_slime, 10);
+    recipe_add_cost(recipe, &resource_glass, 4);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    furniturerecipe_create(recipe, OVEN);
-    recipe_add_cost(recipe, &stone, 15);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    furniturerecipe_create(recipe, ENTITY_OVEN);
+    recipe_add_cost(recipe, &resource_stone, 15);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    furniturerecipe_create(recipe, FURNACE);
-    recipe_add_cost(recipe, &stone, 20);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    furniturerecipe_create(recipe, ENTITY_FURNACE);
+    recipe_add_cost(recipe, &resource_stone, 20);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    furniturerecipe_create(recipe, WORKBENCH);
-    recipe_add_cost(recipe, &wood, 20);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    furniturerecipe_create(recipe, ENTITY_WORKBENCH);
+    recipe_add_cost(recipe, &resource_wood, 20);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    furniturerecipe_create(recipe, CHEST);
-    recipe_add_cost(recipe, &wood, 20);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    furniturerecipe_create(recipe, ENTITY_CHEST);
+    recipe_add_cost(recipe, &resource_wood, 20);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    furniturerecipe_create(recipe, ANVIL);
-    recipe_add_cost(recipe, &ironIngot, 5);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    furniturerecipe_create(recipe, ENTITY_ANVIL);
+    recipe_add_cost(recipe, &resource_ironIngot, 5);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     /* --- wood tools (tier 0) --- */
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, SWORD, 0);
-    recipe_add_cost(recipe, &wood, 5);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_SWORD, 0);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, AXE, 0);
-    recipe_add_cost(recipe, &wood, 5);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_AXE, 0);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, HOE, 0);
-    recipe_add_cost(recipe, &wood, 5);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_HOE, 0);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, PICKAXE, 0);
-    recipe_add_cost(recipe, &wood, 5);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_PICKAXE, 0);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, SHOVEL, 0);
-    recipe_add_cost(recipe, &wood, 5);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_SHOVEL, 0);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     /* --- rock tools (tier 1) --- */
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, SWORD, 1);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &stone, 5);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_SWORD, 1);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_stone, 5);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, AXE, 1);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &stone, 5);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_AXE, 1);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_stone, 5);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, HOE, 1);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &stone, 5);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_HOE, 1);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_stone, 5);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, PICKAXE, 1);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &stone, 5);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_PICKAXE, 1);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_stone, 5);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, SHOVEL, 1);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &stone, 5);
-    workbenchRecipes.add(&workbenchRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_SHOVEL, 1);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_stone, 5);
+    crafting_workbenchRecipes.add(&crafting_workbenchRecipes, recipe);
 
     /* --- iron tools (tier 2) --- */
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, SWORD, 2);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &ironIngot, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_SWORD, 2);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_ironIngot, 5);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, AXE, 2);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &ironIngot, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_AXE, 2);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_ironIngot, 5);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, HOE, 2);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &ironIngot, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_HOE, 2);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_ironIngot, 5);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, PICKAXE, 2);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &ironIngot, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_PICKAXE, 2);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_ironIngot, 5);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, SHOVEL, 2);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &ironIngot, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_SHOVEL, 2);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_ironIngot, 5);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     /* --- gold tools (tier 3) --- */
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, SWORD, 3);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &goldIngot, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_SWORD, 3);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_goldIngot, 5);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, AXE, 3);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &goldIngot, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_AXE, 3);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_goldIngot, 5);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, HOE, 3);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &goldIngot, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_HOE, 3);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_goldIngot, 5);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, PICKAXE, 3);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &goldIngot, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_PICKAXE, 3);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_goldIngot, 5);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, SHOVEL, 3);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &goldIngot, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_SHOVEL, 3);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_goldIngot, 5);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     /* --- gem tools (tier 4) --- */
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, SWORD, 4);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &gem, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_SWORD, 4);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_gem, 50);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, AXE, 4);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &gem, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_AXE, 4);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_gem, 50);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, HOE, 4);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &gem, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_HOE, 4);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_gem, 50);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, PICKAXE, 4);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &gem, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_PICKAXE, 4);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_gem, 50);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     recipe = new(Recipe);
-    toolrecipe_create(recipe, SHOVEL, 4);
-    recipe_add_cost(recipe, &wood, 5);
-    recipe_add_cost(recipe, &gem, 5);
-    anvilRecipes.add(&anvilRecipes, recipe);
+    toolrecipe_create(recipe, TOOL_SHOVEL, 4);
+    recipe_add_cost(recipe, &resource_wood, 5);
+    recipe_add_cost(recipe, &resource_gem, 50);
+    crafting_anvilRecipes.add(&crafting_anvilRecipes, recipe);
 
     /* --- furnace --- */
 
     recipe = new(Recipe);
-    resourcerecipe_create(recipe, &ironIngot);
-    recipe_add_cost(recipe, &ironOre, 4);
-    recipe_add_cost(recipe, &coal, 1);
-    furnaceRecipes.add(&furnaceRecipes, recipe);
+    resourcerecipe_create(recipe, &resource_ironIngot);
+    recipe_add_cost(recipe, &resource_ironOre, 4);
+    recipe_add_cost(recipe, &resource_coal, 1);
+    crafting_furnaceRecipes.add(&crafting_furnaceRecipes, recipe);
 
     recipe = new(Recipe);
-    resourcerecipe_create(recipe, &goldIngot);
-    recipe_add_cost(recipe, &goldOre, 4);
-    recipe_add_cost(recipe, &coal, 1);
-    furnaceRecipes.add(&furnaceRecipes, recipe);
+    resourcerecipe_create(recipe, &resource_goldIngot);
+    recipe_add_cost(recipe, &resource_goldOre, 4);
+    recipe_add_cost(recipe, &resource_coal, 1);
+    crafting_furnaceRecipes.add(&crafting_furnaceRecipes, recipe);
 
     recipe = new(Recipe);
-    resourcerecipe_create(recipe, &glass);
-    recipe_add_cost(recipe, &sand, 4);
-    recipe_add_cost(recipe, &coal, 1);
-    furnaceRecipes.add(&furnaceRecipes, recipe);
+    resourcerecipe_create(recipe, &resource_glass);
+    recipe_add_cost(recipe, &resource_sand, 4);
+    recipe_add_cost(recipe, &resource_coal, 1);
+    crafting_furnaceRecipes.add(&crafting_furnaceRecipes, recipe);
 
     /* --- oven --- */
 
     recipe = new(Recipe);
-    resourcerecipe_create(recipe, &bread);
-    recipe_add_cost(recipe, &wheat, 4);
-    ovenRecipes.add(&ovenRecipes, recipe);
+    resourcerecipe_create(recipe, &resource_bread);
+    recipe_add_cost(recipe, &resource_wheat, 4);
+    crafting_ovenRecipes.add(&crafting_ovenRecipes, recipe);
 }
 
 
 /* Frees every recipe, and its cost items, in all four lists. */
 PUBLIC void crafting_free(void) {
-    for (int i = 0; i < anvilRecipes.size; ++i) {
-        recipe_free(anvilRecipes.elements[i]);
-        delete(anvilRecipes.elements[i]);
+    for_each(Recipe*, recipe, crafting_anvilRecipes) {
+        recipe_free(recipe);
+        delete(recipe);
     }
-    anvilRecipes.free(&anvilRecipes);
+    crafting_anvilRecipes.free(&crafting_anvilRecipes);
 
-    for (int i = 0; i < ovenRecipes.size; ++i) {
-        recipe_free(ovenRecipes.elements[i]);
-        delete(ovenRecipes.elements[i]);
+    for_each(Recipe*, recipe, crafting_ovenRecipes) {
+        recipe_free(recipe);
+        delete(recipe);
     }
-    ovenRecipes.free(&ovenRecipes);
+    crafting_ovenRecipes.free(&crafting_ovenRecipes);
 
-    for (int i = 0; i < furnaceRecipes.size; ++i) {
-        recipe_free(furnaceRecipes.elements[i]);
-        delete(furnaceRecipes.elements[i]);
+    for_each(Recipe*, recipe, crafting_furnaceRecipes) {
+        recipe_free(recipe);
+        delete(recipe);
     }
-    furnaceRecipes.free(&furnaceRecipes);
+    crafting_furnaceRecipes.free(&crafting_furnaceRecipes);
 
-    for (int i = 0; i < workbenchRecipes.size; ++i) {
-        recipe_free(workbenchRecipes.elements[i]);
-        delete(workbenchRecipes.elements[i]);
+    for_each(Recipe*, recipe, crafting_workbenchRecipes) {
+        recipe_free(recipe);
+        delete(recipe);
     }
-    workbenchRecipes.free(&workbenchRecipes);
+    crafting_workbenchRecipes.free(&crafting_workbenchRecipes);
 }

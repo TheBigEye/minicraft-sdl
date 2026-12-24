@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # =============================================================================
-# build.py -- "make run": build for the CURRENT machine and run the game.
+# build.py -- "make run": build for the current machine and run the game.
 #
 # Picks the platform from the host family and forwards to its orchestrator:
-#   linux   -> config/linux/build.py
-#   darwin  -> config/mac/build.py
-#   msys2   -> config/win/build.py
-#   freebsd -> config/freebsd/build.py
-#   openbsd -> config/openbsd/build.py
-#   netbsd  -> config/netbsd/build.py
+#   linux    config/linux/build.py
+#   darwin   config/mac/build.py
+#   msys2    config/win/build.py
+#   freebsd  config/freebsd/build.py
+#   openbsd  config/openbsd/build.py
+#   netbsd   config/netbsd/build.py
 # All engine options pass through unchanged (--variants, --keep-local, ...).
 # =============================================================================
 

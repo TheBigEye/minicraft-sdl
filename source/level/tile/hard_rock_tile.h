@@ -24,22 +24,22 @@
 #include "../../item/item.h"
 
 /* Constructor */
-PUBLIC void hardrocktile_init(Tile* this, TileID id);
+PUBLIC void hardrocktile_init(Tile* this, TileId id);
 
 /* Java: HardRockTile.render(Screen, Level, int, int) */
-PUBLIC void hardrocktile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void hardrocktile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: HardRockTile.hurt(Level, int, int, Mob, int, int) */
-PUBLIC void hardrocktile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
+PUBLIC OVERRIDE void hardrocktile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
 
 /* Java: HardRockTile.tick(Level, int, int) */
-PUBLIC void hardrocktile_tick(Tile* this, Level* level, int xt, int yt);
+PUBLIC OVERRIDE void hardrocktile_tick(Tile* this, Level* level, int xt, int yt);
 
 /* Java: HardRockTile.interact(Level, int, int, Player, Item, int) */
-PUBLIC boolean hardrocktile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
+PUBLIC OVERRIDE boolean hardrocktile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
 
 /* Java: HardRockTile.mayPass(Level, int, int, Entity) */
-PUBLIC boolean hardrocktile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
+PUBLIC OVERRIDE boolean hardrocktile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
 
 /* Applies the damage: the shared body of both hurt() overloads. */
 PUBLIC void hardrocktile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg);

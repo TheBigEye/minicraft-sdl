@@ -14,10 +14,10 @@
 #include "../game.h"
 #include "../gfx/color.h"
 #include "../level/tile/tile.h"
-#include "../level/tile/tileids.h"
+#include "../level/tile/tile_id.h"
 #include "../sound/sound.h"
 #include "entity.h"
-#include "particle/textparticle.h"
+#include "particle/text_particle.h"
 
 
 /*
@@ -30,18 +30,10 @@ PUBLIC void mob_create(Mob* this) {
     entity_create(&this->entity);   /* super() */
 
     /* What Mob overrides from Entity. */
-    this->entity.tick        = (entity_tick_fn) mob_tick;
-    this->entity.blocks      = (entity_blocks_fn) mob_blocks;
-    this->entity.hurt        = (entity_hurt_fn) mob_hurt;
-    this->entity.hurt_tile   = (entity_hurt_tile_fn) mob_hurt_tile;
-    this->entity.die         = (entity_die_fn) mob_die;
-    this->entity.do_hurt     = (entity_do_hurt_fn) mob_do_hurt;
-    this->entity.is_swimming = (entity_is_swimming_fn) mob_is_swimming;
+    override_all(this->entity, mob, tick, blocks, hurt, hurt_tile, die, do_hurt, is_swimming);
 
     /* Mob's own methods. */
-    this->move           = mob_move;
-    this->find_start_pos = mob_find_start_pos;
-    this->heal           = mob_heal;
+    implement_all(this, mob, move, find_start_pos, heal);
 
     this->walkDist = this->dir = this->hurtTime = 0;
     this->xKnockback = this->yKnockback = 0;
@@ -55,13 +47,14 @@ PUBLIC void mob_create(Mob* this) {
 }
 
 
-/* Class-tag test for the four Mob subclasses (Java: instanceof Mob). */
+/* Class-tag test for the Mob subclasses (Java: instanceof Mob). */
 PUBLIC boolean entity_is_mob(Entity* entity) {
     switch (entity->type) {
-        case SLIME:
-        case ZOMBIE:
-        case AIRWIZARD:
-        case PLAYER:
+        case ENTITY_SLIME:
+        case ENTITY_ZOMBIE:
+        case ENTITY_GLOWWORM:
+        case ENTITY_AIRWIZARD:
+        case ENTITY_PLAYER:
             return true;
         default:
             return false;
@@ -70,12 +63,12 @@ PUBLIC boolean entity_is_mob(Entity* entity) {
 
 
 /*
- * Applies damage to the mob (Java: Mob.doHurt). While the hurt cooldown
- * runs the mob is invulnerable. It plays monsterHurt when the player is
- * within 80 pixels, spawns a red damage number, subtracts health and
- * queues knockback opposite to the attack direction.
+ * Applies damage to the mob (Java: Mob.doHurt). While the hurt cooldown runs the
+ * mob is invulnerable. It plays monsterHurt when the player is within 80 pixels,
+ * spawns a red damage number, subtracts health and queues knockback opposite to
+ * the attack direction.
  */
-PUBLIC void mob_do_hurt(Mob* this, int damage, int attackDir) {
+PUBLIC OVERRIDE void mob_do_hurt(Mob* this, int damage, int attackDir) {
     if (this->hurtTime > 0) return;
 
     /* Java: `if (level.player != null)`. Here the mob is already in a
@@ -87,15 +80,13 @@ PUBLIC void mob_do_hurt(Mob* this, int damage, int attackDir) {
         int yd = game_player->mob.entity.y - this->entity.y;
 
         if (xd * xd + yd * yd < 80 * 80) {
-            sound_play(SND_MONSTERHURT);
+            sound_play(SOUND_MONSTERHURT);
         }
     }
 
     TextParticle* text_particle = new(TextParticle);
-    String text = new_array(char, 16);
-
-    sprintf(text, "%d", damage);
-    textparticle_create(text_particle, text, this->entity.x, this->entity.y, get_color4(-1, 500, 500, 500));
+    String text = string_value_of(damage);
+    textparticle_create(text_particle, text, this->entity.x, this->entity.y, color_get4(-1, 500, 500, 500));
     this->entity.level->add(this->entity.level, &text_particle->entity);
 
     this->health -= damage;
@@ -113,7 +104,7 @@ PUBLIC void mob_do_hurt(Mob* this, int damage, int attackDir) {
  * do_hurt, so Player's override, with its invulnerability frames and
  * death, applies.
  * Java: Mob.hurt(Mob mob, int damage, int attackDir) */
-PUBLIC void mob_hurt(Mob* this, Mob* by, int damage, int attackDir) {
+PUBLIC OVERRIDE void mob_hurt(Mob* this, Mob* by, int damage, int attackDir) {
     (void) by;
 
     /* Java: doHurt() is virtual, Player overrides it. */
@@ -126,7 +117,7 @@ PUBLIC void mob_hurt(Mob* this, Mob* by, int damage, int attackDir) {
  * attack direction is the opposite of the mob's facing, as in Java.
  * Java: Mob.hurt(Tile tile, int x, int y, int damage)
  */
-PUBLIC void mob_hurt_tile(Mob* this, TileID tile, int x, int y, int damage) {
+PUBLIC OVERRIDE void mob_hurt_tile(Mob* this, TileId tile, int x, int y, int damage) {
     (void) tile;
     (void) x;
     (void) y;
@@ -139,18 +130,17 @@ PUBLIC void mob_hurt_tile(Mob* this, TileID tile, int x, int y, int damage) {
 
 /* Collision query: whether `entity` stops this mob's movement. The
  * decision is delegated to the other entity, mirroring Java. */
-PUBLIC boolean mob_blocks(Mob* this, Entity* entity) {
+PUBLIC OVERRIDE boolean mob_blocks(Mob* this, Entity* entity) {
     /* Java: Mob.blocks(e) { return e.isBlockableBy(this); } */
     return entity->is_blockable_by(entity, this);
 }
 
 
 /*
- * Tries one random spawn position (Java: Mob.findStartPos): it rejects
- * spots within 80 pixels of the player and spots whose neighbourhood,
- * monsterDensity tiles around, already holds entities, then requires the
- * tile itself to let this mob pass. Returns success; whoever spawns
- * retries until it succeeds.
+ * Tries one random spawn position (Java: Mob.findStartPos). It rejects spots
+ * within 80 pixels of the player and spots whose neighbourhood, monsterDensity
+ * tiles around, already holds entities, then requires the tile itself to let this
+ * mob pass. Returns success; the caller retries until it succeeds.
  */
 PUBLIC boolean mob_find_start_pos(Mob* this, Level* level) {
     Random* random = &this->entity.random;
@@ -162,17 +152,16 @@ PUBLIC boolean mob_find_start_pos(Mob* this, Level* level) {
     int yy = y * 16 + 8;
 
     /*
-     * Java: `if (level.player != null)`; a Level carries its own player
-     * reference, which is null for every level the player is not on. This
-     * port has no such field, so "the player is standing on this level"
-     * is spelled `game_player->mob.entity.level == level`.
+     * Java: `if (level.player != null)`. A Level carries its own player
+     * reference, null for every level the player is not on. This port has no such
+     * field, so "the player is standing on this level" is spelled
+     * `game_player->mob.entity.level == level`.
      *
-     * Note it must be compared against `level`, the argument, and not
-     * against `this->entity.level`: find_start_pos() runs *before*
-     * level_add(), so the candidate mob has no level yet and its field is
-     * still null. Comparing it against the mob's own (null) level made
-     * the test always false, silently disabling this guard and allowing
-     * mobs to spawn right on top of the player.
+     * It must compare against `level`, the argument, and not against
+     * `this->entity.level`: find_start_pos() runs before level_add(), so the
+     * candidate mob has no level yet and its field is still null. Comparing
+     * against the mob's own level made the test always false, which silently
+     * disabled this guard and let mobs spawn on top of the player.
      */
     if (game_player && game_player->mob.entity.level == level) {
         int xd = game_player->mob.entity.x - xx;
@@ -211,7 +200,7 @@ PUBLIC boolean mob_find_start_pos(Mob* this, Level* level) {
 
 /* Base death: it only removes the entity; Player and AirWizard override
  * it to drop loot, play sounds or end the game. */
-PUBLIC void mob_die(Mob* this) {
+PUBLIC OVERRIDE void mob_die(Mob* this) {
     entity_remove(&this->entity);
 }
 
@@ -221,12 +210,12 @@ PUBLIC void mob_die(Mob* this) {
  * mob hurts it, zero or less health triggers the virtual die(), and the
  * hurt invulnerability cooldown decays.
  */
-PUBLIC void mob_tick(Mob* this) {
+PUBLIC OVERRIDE void mob_tick(Mob* this) {
     ++this->tickTime;
 
     Tile* under = this->entity.level->get_tile(this->entity.level, this->entity.x >> 4, this->entity.y >> 4);
 
-    if (under == tiles[LAVA]) {
+    if (under == tile_tiles[TILE_LAVA]) {
         mob_hurt(this, this, 4, this->dir ^ 1);
     }
 
@@ -242,10 +231,10 @@ PUBLIC void mob_tick(Mob* this) {
 
 
 /* Swimming test: the tile under the mob's centre is water or lava. */
-PUBLIC boolean mob_is_swimming(Mob* this) {
+PUBLIC OVERRIDE boolean mob_is_swimming(Mob* this) {
     Tile* tile = this->entity.level->get_tile(this->entity.level, this->entity.x >> 4, this->entity.y >> 4);
 
-    return tile == tiles[WATER] || tile == tiles[LAVA];
+    return tile == tile_tiles[TILE_WATER] || tile == tile_tiles[TILE_LAVA];
 }
 
 
@@ -256,13 +245,11 @@ PUBLIC void mob_heal(Mob* this, int heal) {
         return;
     }
 
-    String text = new_array(char, 16);
-
-    sprintf(text, "%d", heal);
+    String text = string_value_of(heal);
 
     TextParticle* text_particle = new(TextParticle);
 
-    textparticle_create(text_particle, text, this->entity.x, this->entity.y, get_color4(-1, 50, 50, 50));
+    textparticle_create(text_particle, text, this->entity.x, this->entity.y, color_get4(-1, 50, 50, 50));
     this->entity.level->add(this->entity.level, &text_particle->entity);
 
     this->health += heal;
@@ -274,11 +261,10 @@ PUBLIC void mob_heal(Mob* this, int heal) {
 
 
 /*
- * Mob movement (Java: Mob.move): swimming halves the effective speed,
- * since every other tick is skipped, pending knockback is applied one
- * pixel at a time, hurt mobs cannot walk, and the walking direction and
- * the animation counter update from the requested velocity before the
- * collision work is delegated to entity_move().
+ * Mob movement (Java: Mob.move). Swimming halves the effective speed because
+ * every other tick is skipped, pending knockback is applied one pixel at a time,
+ * hurt mobs cannot walk, and the walking direction and animation counter update
+ * from the requested velocity before the collision work goes to entity_move().
  */
 PUBLIC boolean mob_move(Mob* this, int xa, int ya) {
     if (this->entity.is_swimming(&this->entity)) {

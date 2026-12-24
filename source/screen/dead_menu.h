@@ -25,12 +25,12 @@ extern DeadMenu deadmenu;
 PUBLIC void deadmenu_create(DeadMenu* this);
 
 /* Java: DeadMenu.tick() */
-PUBLIC void deadmenu_tick(Menu* this);
+PUBLIC OVERRIDE void deadmenu_tick(Menu* this);
 
 /* Java: DeadMenu.init() */
 PUBLIC void deadmenu_init(Menu* this);
 
 /* Java: DeadMenu.render(Screen) */
-PUBLIC void deadmenu_render(Menu* this, Screen* screen);
+PUBLIC OVERRIDE void deadmenu_render(Menu* this, Screen* screen);
 
 #endif /* SCREEN_DEAD_MENU_H_ */

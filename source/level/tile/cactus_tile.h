@@ -15,21 +15,21 @@
 #include "../../entity/mob.h"
 
 /* Constructor */
-PUBLIC void cactustile_init(Tile* this, TileID id);
+PUBLIC void cactustile_init(Tile* this, TileId id);
 
 /* Java: CactusTile.render(Screen, Level, int, int) */
-PUBLIC void cactustile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void cactustile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: CactusTile.hurt(Level, int, int, Mob, int, int) */
-PUBLIC void cactustile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
+PUBLIC OVERRIDE void cactustile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir);
 
 /* Java: CactusTile.tick(Level, int, int) */
-PUBLIC void cactustile_tick(Tile* this, Level* level, int xt, int yt);
+PUBLIC OVERRIDE void cactustile_tick(Tile* this, Level* level, int xt, int yt);
 
 /* Java: CactusTile.bumpedInto(Level, int, int, Entity) */
-PUBLIC void cactustile_bumped_into(Tile* this, Level* level, int xt, int yt, Entity* entity);
+PUBLIC OVERRIDE void cactustile_bumped_into(Tile* this, Level* level, int xt, int yt, Entity* entity);
 
 /* Java: CactusTile.mayPass(Level, int, int, Entity) */
-PUBLIC boolean cactustile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
+PUBLIC OVERRIDE boolean cactustile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
 
 #endif /* LEVEL_TILE_CACTUS_TILE_H_ */

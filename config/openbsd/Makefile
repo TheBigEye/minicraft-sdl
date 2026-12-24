@@ -3,10 +3,10 @@
 #
 #   gmake -C config/openbsd            build the host variant + its zip
 #   gmake -C config/openbsd run        run the variant for this host
-#   gmake -C config/openbsd clean      wipe the platform's build/ and dist/ bits
+#   gmake -C config/openbsd clean      remove the platform's build/ and dist/ output
 #
 # Run build.py first: it resolves the toolchain and SDL3 and writes
-# local/env-openbsd.mk (this Makefile refuses to run without it).
+# local/env-openbsd.mk which this Makefile requires.
 # =============================================================================
 
 PLAT := openbsd

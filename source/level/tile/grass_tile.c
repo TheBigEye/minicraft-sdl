@@ -10,34 +10,32 @@
 
 #include <stdlib.h>
 
-#include "../../entity/itementity.h"
+#include "../../entity/item_entity.h"
 #include "../../gfx/color.h"
 #include "../../item/item.h"
-#include "../../item/resourceitem.h"
+#include "../../item/resource_item.h"
 #include "../../sound/sound.h"
 
 
 /* Constructor: grass blends with itself along its edges. */
-PUBLIC void grasstile_init(Tile* this, TileID id) {
+PUBLIC void grasstile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = grasstile_render;
-    this->tick     = grasstile_tick;
-    this->interact = grasstile_interact;
+    override_all(this, grasstile, render, tick, interact);
 
     this->connects_to_grass = true;
 }
 
 
 /* Shovel -> dirt; hoe -> farmland. Both may drop seeds, 1 in 5. */
-PUBLIC boolean grasstile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
+PUBLIC OVERRIDE boolean grasstile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
     (void) attackDir;
 
-    if (item->id == TOOL) {
-        if (item->add.tool.type == SHOVEL) {
+    if (item->id == ITEM_TOOL) {
+        if (item->add.tool.type == TOOL_SHOVEL) {
             if (player_pay_stamina(player, 4 - item->add.tool.level)) {
-                level->set_tile(level, xt, yt, tiles[DIRT], 0);
-                sound_play(SND_MONSTERHURT);
+                level->set_tile(level, xt, yt, tile_tiles[TILE_DIRT], 0);
+                sound_play(SOUND_MONSTERHURT);
 
                 Random* random = &this->random;
 
@@ -45,7 +43,7 @@ PUBLIC boolean grasstile_interact(Tile* this, Level* level, int xt, int yt, Play
                     Item drop;
                     ItemEntity* item_entity = new(ItemEntity);
 
-                    resourceitem_create(&drop, &seeds);
+                    resourceitem_create(&drop, &resource_seeds);
 
                     itementity_create(item_entity, drop,
                             xt * 16 + random->next_int(random, 10) + 3,
@@ -56,9 +54,9 @@ PUBLIC boolean grasstile_interact(Tile* this, Level* level, int xt, int yt, Play
             }
         }
 
-        if (item->add.tool.type == HOE) {
+        if (item->add.tool.type == TOOL_HOE) {
             if (player_pay_stamina(player, 4 - item->add.tool.level)) {
-                sound_play(SND_MONSTERHURT);
+                sound_play(SOUND_MONSTERHURT);
 
                 Random* random = &this->random;
 
@@ -66,7 +64,7 @@ PUBLIC boolean grasstile_interact(Tile* this, Level* level, int xt, int yt, Play
                     Item drop;
                     ItemEntity* item_entity = new(ItemEntity);
 
-                    resourceitem_create(&drop, &seeds);
+                    resourceitem_create(&drop, &resource_seeds);
 
                     itementity_create(item_entity, drop,
                             xt * 16 + random->next_int(random, 10) + 3,
@@ -75,7 +73,7 @@ PUBLIC boolean grasstile_interact(Tile* this, Level* level, int xt, int yt, Play
                     return true;
                 }
 
-                level->set_tile(level, xt, yt, tiles[FARMLAND], 0);
+                level->set_tile(level, xt, yt, tile_tiles[TILE_FARMLAND], 0);
                 return true;
             }
         }
@@ -86,11 +84,11 @@ PUBLIC boolean grasstile_interact(Tile* this, Level* level, int xt, int yt, Play
 
 
 /* Draws the four quadrants, with an edge where the neighbour is not grass. */
-PUBLIC void grasstile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+PUBLIC OVERRIDE void grasstile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
     (void) this;
 
-    int col = get_color4(level->grassColor, level->grassColor, level->grassColor + 111, level->grassColor + 111);
-    int transitionColor = get_color4(level->grassColor - 111, level->grassColor, level->grassColor + 111, level->dirtColor);
+    int col = color_get4(level->grassColor, level->grassColor, level->grassColor + 111, level->grassColor + 111);
+    int transitionColor = color_get4(level->grassColor - 111, level->grassColor, level->grassColor + 111, level->dirtColor);
 
     boolean u = !level->get_tile(level, x, y - 1)->connects_to_grass;
     boolean d = !level->get_tile(level, x, y + 1)->connects_to_grass;
@@ -98,33 +96,33 @@ PUBLIC void grasstile_render(Tile* this, Screen* screen, Level* level, int x, in
     boolean r = !level->get_tile(level, x + 1, y)->connects_to_grass;
 
     if (!u && !l) {
-        screen->render(screen, x * 16 + 0, y * 16 + 0, 0, col, 0);
+        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(0, 6), col, 0);
     } else {
-        screen->render(screen, x * 16 + 0, y * 16 + 0, (l ? 11 : 12) + (u ? 0 : 1) * 32, transitionColor, 0);
+        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(l ? 19 : 20, u ? 6 : 7), transitionColor, 0);
     }
 
     if (!u && !r) {
-        screen->render(screen, x * 16 + 8, y * 16 + 0, 1, col, 0);
+        screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 6), col, 0);
     } else {
-        screen->render(screen, x * 16 + 8, y * 16 + 0, (r ? 13 : 12) + (u ? 0 : 1) * 32, transitionColor, 0);
+        screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(r ? 21 : 20, u ? 6 : 7), transitionColor, 0);
     }
 
     if (!d && !l) {
-        screen->render(screen, x * 16 + 0, y * 16 + 8, 2, col, 0);
+        screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(2, 6), col, 0);
     } else {
-        screen->render(screen, x * 16 + 0, y * 16 + 8, (l ? 11 : 12) + (d ? 2 : 1) * 32, transitionColor, 0);
+        screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(l ? 19 : 20, d ? 8 : 7), transitionColor, 0);
     }
 
     if (!d && !r) {
-        screen->render(screen, x * 16 + 8, y * 16 + 8, 3, col, 0);
+        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 6), col, 0);
     } else {
-        screen->render(screen, x * 16 + 8, y * 16 + 8, (r ? 13 : 12) + (d ? 2 : 1) * 32, transitionColor, 0);
+        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(r ? 21 : 20, d ? 8 : 7), transitionColor, 0);
     }
 }
 
 
 /* 1 in 40 per tick: spreads the grass onto a random neighbouring dirt. */
-PUBLIC void grasstile_tick(Tile* this, Level* level, int xt, int yt) {
+PUBLIC OVERRIDE void grasstile_tick(Tile* this, Level* level, int xt, int yt) {
     Random* random = &this->random;
 
     if (random->next_int(random, 40)) return;
@@ -138,7 +136,7 @@ PUBLIC void grasstile_tick(Tile* this, Level* level, int xt, int yt) {
         yn += random->next_int(random, 2) * 2 - 1;
     }
 
-    if (level->get_tile(level, xn, yn) == tiles[DIRT]) {
+    if (level->get_tile(level, xn, yn) == tile_tiles[TILE_DIRT]) {
         level->set_tile(level, xn, yn, this, 0);
     }
 }

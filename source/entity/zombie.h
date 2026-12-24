@@ -2,8 +2,8 @@
  * zombie.h - The Zombie: a walking undead that drops cloth
  *            (Java: com.mojang.ld22.entity.Zombie).
  */
-#ifndef ZOMBIE_H
-#define ZOMBIE_H 1
+#ifndef ENTITY_ZOMBIE_H_
+#define ENTITY_ZOMBIE_H_ 1
 
 #include "mob.h"
 
@@ -26,15 +26,15 @@ struct Zombie {
 PUBLIC void zombie_create(Zombie* this, int lvl);
 
 /* Java: Zombie.tick() */
-PUBLIC void zombie_tick(Zombie* this);
+PUBLIC OVERRIDE void zombie_tick(Zombie* this);
 
 /* Java: Zombie.render(Screen) */
-PUBLIC void zombie_render(Zombie* this, Screen* screen);
+PUBLIC OVERRIDE void zombie_render(Zombie* this, Screen* screen);
 
 /* Java: Zombie.touchedBy(Entity) */
-PUBLIC void zombie_touched_by(Zombie* this, Entity* entity);
+PUBLIC OVERRIDE void zombie_touched_by(Zombie* this, Entity* entity);
 
 /* Java: Zombie.die() */
-PUBLIC void zombie_die(Zombie* this);
+PUBLIC OVERRIDE void zombie_die(Zombie* this);
 
-#endif /* ZOMBIE_H */
+#endif /* ENTITY_ZOMBIE_H_ */

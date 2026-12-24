@@ -22,18 +22,15 @@
  * crafting stations.
  */
 PUBLIC void oven_create(Oven* this) {
-    /* XXX ew: the name has to outlive this call, so it is heap-allocated. */
-    String name = new_array(char, strlen("Oven") + 1);
-
-    strcpy(name, "Oven");
-
-    furniture_create(this, name);
+    /* The name has to outlive this call: Furniture owns a heap copy of it
+     * (Java: `super("Oven")`). */
+    furniture_create(this, string_new("Oven"));
 
     /* Java: class Oven extends Furniture */
-    this->entity.use = (entity_use_fn) oven_use;
+    override_all(this->entity, oven, use);
 
-    this->entity.type = OVEN;
-    this->col = get_color4(-1, 000, 332, 442);
+    this->entity.type = ENTITY_OVEN;
+    this->col = color_get4(-1, 000, 332, 442);
     this->sprite = 2;
     this->entity.xr = 3;
     this->entity.yr = 2;
@@ -41,13 +38,13 @@ PUBLIC void oven_create(Oven* this) {
 
 
 /* Opens the crafting menu on the oven recipe list; it always succeeds. */
-PUBLIC boolean oven_use(Oven* this, struct Player* player, int attackDir) {
+PUBLIC OVERRIDE boolean oven_use(Oven* this, struct Player* player, int attackDir) {
     (void) this;
     (void) player;
     (void) attackDir;
 
-    crmenu_recipes = &ovenRecipes;
-    game_set_menu(mid_CRAFTING);
+    craftingmenu_recipes = &crafting_ovenRecipes;
+    game_set_menu(MENU_CRAFTING);
 
     return true;
 }

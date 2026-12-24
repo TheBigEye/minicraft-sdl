@@ -3,8 +3,8 @@
  *               (Java: com.mojang.ld22.entity.Furniture): the crafting
  *               stations, the chests and the lanterns.
  */
-#ifndef FURNITURE_H
-#define FURNITURE_H 1
+#ifndef ENTITY_FURNITURE_H_
+#define ENTITY_FURNITURE_H_ 1
 
 #include "entity.h"
 
@@ -20,7 +20,7 @@ struct Furniture {
     /* Ticks left before it can be pushed again, and the direction of the
      * push. Java: `protected int pushTime` and pushDir. */
     int pushTime, pushDir;
-    /* Packed colour and sprite index it is drawn with. */
+    /* Packed colour it is drawn with, and which of the six furniture sprites it is (0..5). */
     int col, sprite;
     /* Display name; the furniture owns it. Java: `protected String name` */
     String name;
@@ -37,22 +37,22 @@ struct Furniture {
 PUBLIC void furniture_create(Furniture* this, String name);
 
 /* Java: Furniture.tick() */
-PUBLIC void furniture_tick(Furniture* this);
+PUBLIC OVERRIDE void furniture_tick(Furniture* this);
 
 /* Java: Furniture.render(Screen) */
-PUBLIC void furniture_render(Furniture* this, Screen* screen);
+PUBLIC OVERRIDE void furniture_render(Furniture* this, Screen* screen);
 
 /* Java: Furniture.touchedBy(Entity) */
-PUBLIC void furniture_touched_by(Furniture* this, Entity* entity);
+PUBLIC OVERRIDE void furniture_touched_by(Furniture* this, Entity* entity);
 
 /* Hands the furniture to the player, for the power glove. Java: take(Player) */
 PUBLIC void furniture_take(Furniture* this, struct Player* player);
 
 /* Releases the display name. C-only: a Java String needs no freeing. */
-PUBLIC void furniture_free(Furniture* this);
+PUBLIC OVERRIDE void furniture_free(Furniture* this);
 
 /* Furniture always blocks other entities. Java: blocks(Entity) { return true; } */
-PUBLIC boolean furniture_blocks(Furniture* this, Entity* other);
+PUBLIC OVERRIDE boolean furniture_blocks(Furniture* this, Entity* other);
 
 /* The C counterpart of Java's `e instanceof Furniture`. */
 PUBLIC boolean entity_is_furniture(Entity* entity);
@@ -67,4 +67,4 @@ PUBLIC Furniture* entity_create_furniture(EntityId id);
  */
 PUBLIC Furniture* furniture_create_copy(Furniture* old);
 
-#endif /* FURNITURE_H */
+#endif /* ENTITY_FURNITURE_H_ */

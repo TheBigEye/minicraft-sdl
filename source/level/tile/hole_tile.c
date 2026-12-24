@@ -11,11 +11,10 @@
 
 
 /* Constructor: connects to sand and to both liquids. */
-PUBLIC void holetile_init(Tile* this, TileID id) {
+PUBLIC void holetile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = holetile_render;
-    this->may_pass = holetile_may_pass;
+    override_all(this, holetile, render, may_pass);
 
     this->connects_to_sand  = true;
     this->connects_to_water = true;
@@ -24,7 +23,7 @@ PUBLIC void holetile_init(Tile* this, TileID id) {
 
 
 /* Crossable only by swimming. Java: HoleTile.mayPass() { return e.canSwim(); } */
-PUBLIC boolean holetile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
+PUBLIC OVERRIDE boolean holetile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
     (void) this;
     (void) level;
     (void) x;
@@ -35,12 +34,12 @@ PUBLIC boolean holetile_may_pass(Tile* this, Level* level, int x, int y, Entity*
 
 
 /* Draws the four quadrants, choosing a sand edge or a dirt edge. */
-PUBLIC void holetile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+PUBLIC OVERRIDE void holetile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
     (void) this;
 
-    int col = get_color4(111, 111, 110, 110);
-    int transitionColor1 = get_color4(3, 111, level->dirtColor - 111, level->dirtColor);
-    int transitionColor2 = get_color4(3, 111, level->sandColor - 110, level->sandColor);
+    int col = color_get4(111, 111, 110, 110);
+    int transitionColor1 = color_get4(3, 111, level->dirtColor - 111, level->dirtColor);
+    int transitionColor2 = color_get4(3, 111, level->sandColor - 110, level->sandColor);
 
     Tile* up    = level->get_tile(level, x, y - 1);
     Tile* down  = level->get_tile(level, x, y + 1);
@@ -57,15 +56,15 @@ PUBLIC void holetile_render(Tile* this, Screen* screen, Level* level, int x, int
     boolean sl = l && left->connects_to_sand;
     boolean sr = r && right->connects_to_sand;
 
-    if (!u && !l) screen->render(screen, x * 16 + 0, y * 16 + 0, 0, col, 0);
-    else screen->render(screen, x * 16 + 0, y * 16 + 0, (l ? 14 : 15) + (u ? 0 : 1) * 32, (su || sl) ? transitionColor2 : transitionColor1, 0);
+    if (!u && !l) screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(0, 6), col, 0);
+    else screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(l ? 26 : 27, u ? 6 : 7), (su || sl) ? transitionColor2 : transitionColor1, 0);
 
-    if (!u && !r) screen->render(screen, x * 16 + 8, y * 16 + 0, 1, col, 0);
-    else screen->render(screen, x * 16 + 8, y * 16 + 0, (r ? 16 : 15) + (u ? 0 : 1) * 32, (su || sr) ? transitionColor2 : transitionColor1, 0);
+    if (!u && !r) screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(1, 6), col, 0);
+    else screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(r ? 28 : 27, u ? 6 : 7), (su || sr) ? transitionColor2 : transitionColor1, 0);
 
-    if (!d && !l) screen->render(screen, x * 16 + 0, y * 16 + 8, 2, col, 0);
-    else screen->render(screen, x * 16 + 0, y * 16 + 8, (l ? 14 : 15) + (d ? 2 : 1) * 32, (sd || sl) ? transitionColor2 : transitionColor1, 0);
+    if (!d && !l) screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(2, 6), col, 0);
+    else screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(l ? 26 : 27, d ? 8 : 7), (sd || sl) ? transitionColor2 : transitionColor1, 0);
 
-    if (!d && !r) screen->render(screen, x * 16 + 8, y * 16 + 8, 3, col, 0);
-    else screen->render(screen, x * 16 + 8, y * 16 + 8, (r ? 16 : 15) + (d ? 2 : 1) * 32, (sd || sr) ? transitionColor2 : transitionColor1, 0);
+    if (!d && !r) screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(3, 6), col, 0);
+    else screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(r ? 28 : 27, d ? 8 : 7), (sd || sr) ? transitionColor2 : transitionColor1, 0);
 }

@@ -26,7 +26,7 @@
 
 
 /* Furniture always blocks other entities, as in Java. */
-PUBLIC boolean furniture_blocks(Furniture* this, Entity* other) {
+PUBLIC OVERRIDE boolean furniture_blocks(Furniture* this, Entity* other) {
     /* Java: Furniture.blocks(Entity e) { return true; } */
     (void) this;
     (void) other;
@@ -38,12 +38,12 @@ PUBLIC boolean furniture_blocks(Furniture* this, Entity* other) {
 /* Class-tag test for the six furniture subclasses. */
 PUBLIC boolean entity_is_furniture(Entity* entity) {
     switch (entity->type) {
-        case ANVIL:
-        case CHEST:
-        case FURNACE:
-        case LANTERN:
-        case OVEN:
-        case WORKBENCH:
+        case ENTITY_ANVIL:
+        case ENTITY_CHEST:
+        case ENTITY_FURNACE:
+        case ENTITY_LANTERN:
+        case ENTITY_OVEN:
+        case ENTITY_WORKBENCH:
             return true;
         default:
             return false;
@@ -56,27 +56,27 @@ PUBLIC Furniture* entity_create_furniture(EntityId id) {
     Furniture* furn = null;
 
     switch (id) {
-        case ANVIL:
+        case ENTITY_ANVIL:
             furn = (Furniture*) new(Anvil);
             if (furn) anvil_create((Anvil*) furn);
             break;
-        case CHEST:
+        case ENTITY_CHEST:
             furn = (Furniture*) new(Chest);
             if (furn) chest_create((Chest*) furn);
             break;
-        case FURNACE:
+        case ENTITY_FURNACE:
             furn = (Furniture*) new(Furnace);
             if (furn) furnace_create((Furnace*) furn);
             break;
-        case LANTERN:
+        case ENTITY_LANTERN:
             furn = (Furniture*) new(Lantern);
             if (furn) lantern_create((Lantern*) furn);
             break;
-        case OVEN:
+        case ENTITY_OVEN:
             furn = (Furniture*) new(Oven);
             if (furn) oven_create((Oven*) furn);
             break;
-        case WORKBENCH:
+        case ENTITY_WORKBENCH:
             furn = (Furniture*) new(Workbench);
             if (furn) workbench_create((Workbench*) furn);
             break;
@@ -89,50 +89,95 @@ PUBLIC Furniture* entity_create_furniture(EntityId id) {
 
 
 /*
- * Builds an independent copy of a furniture instance, used when a
- * furniture item is placed back into the world.
+ * Copies an instance so it can leave the level: the power glove picks a piece of
+ * furniture up, and what goes into the item has to be a copy, because the original
+ * is about to be removed and freed by the level.
+ *
+ * The copy is built by hand, not with memcpy(). A flat copy would carry two things
+ * it must not:
+ *
+ *   1. the owned `name`, which furniture_free() deletes and which the original's
+ *      destructor is about to delete as well, so the copy would have to steal it
+ *      and leave the original in a state its own destructor does not expect;
+ *   2. the embedded Inventory of a Chest, whose growing array would then be shared
+ *      by two destructors.
+ *
+ * Everything else is plain data. The defaults come from furniture_create(), then
+ * from each subclass's constructor, and the per-instance fields are copied one by
+ * one, so a field added to Furniture later cannot be silently dropped the way a
+ * memcpy() would silently carry it.
  */
 PUBLIC Furniture* furniture_create_copy(Furniture* old) {
-    size_t size;
+    Furniture* copy;
 
+    /*
+     * One constructor per subclass, because each one installs its own method
+     * table and its own destructor; only Chest also carries extra state.
+     * Every other subclass is a typedef of Furniture, so the pointer comes
+     * straight back.
+     */
     switch (old->entity.type) {
-        case WORKBENCH: size = sizeof(Workbench); break;
-        case LANTERN:   size = sizeof(Lantern);   break;
-        case OVEN:      size = sizeof(Oven);      break;
-        case FURNACE:   size = sizeof(Furnace);   break;
-        case ANVIL:     size = sizeof(Anvil);     break;
-        case CHEST:     size = sizeof(Chest);     break;
+        case ENTITY_WORKBENCH:
+            copy = new(Furniture);
+            workbench_create(copy);
+            break;
+
+        case ENTITY_LANTERN:
+            copy = new(Furniture);
+            lantern_create(copy);
+            break;
+
+        case ENTITY_OVEN:
+            copy = new(Furniture);
+            oven_create(copy);
+            break;
+
+        case ENTITY_FURNACE:
+            copy = new(Furniture);
+            furnace_create(copy);
+            break;
+
+        case ENTITY_ANVIL:
+            copy = new(Furniture);
+            anvil_create(copy);
+            break;
+
+        case ENTITY_CHEST: {
+            Chest* c = new(Chest);
+            chest_create(c);
+            copy = &c->furniture;
+            break;
+        }
 
         default:
             return null;
     }
 
-    Furniture* copy = malloc(size);
-
     if (!copy) return null;
 
-    memcpy(copy, old, size);
+    /* Plain data first. */
+    copy->entity.x          = old->entity.x;
+    copy->entity.y          = old->entity.y;
+    copy->entity.xr         = old->entity.xr;
+    copy->entity.yr         = old->entity.yr;
+    copy->entity.removed    = old->entity.removed;
+    copy->entity.level      = old->entity.level;
+    copy->pushTime          = old->pushTime;
+    copy->pushDir           = old->pushDir;
+    copy->col               = old->col;
+    copy->sprite            = old->sprite;
 
-    /* Ownership of the name moves to the copy, without freeing it. */
-    old->name = null;
+    /* The name is owned, so the copy takes a copy of it. */
+    if (old->name) {
+        delete(copy->name);
 
-    if (old->entity.type == CHEST) {
-        Chest* chest = (Chest*) copy;
-        Chest* oldc = (Chest*) old;
-
-        inventory_create(&chest->inventory);
-
-        for (int e = 0; e < oldc->inventory.items.size; ++e) {
-            Item* itm = oldc->inventory.items.elements[e];
-
-            inventory_add(&chest->inventory, itm);
-
-            if (itm->id == FURNITURE) {
-                itm->add.furniture.furniture = null;
-            }
-        }
+        copy->name = string_new(old->name);
     }
 
+    /*
+     * A picked-up chest is empty: what it held stays with the original, and
+     * its items were already detached from it when it was placed.
+     */
     return copy;
 }
 
@@ -143,11 +188,7 @@ PUBLIC void furniture_create(Furniture* this, String name) {
 
     /* What Furniture overrides from Entity.
      * Java: class Furniture extends Entity */
-    this->entity.tick       = (entity_tick_fn) furniture_tick;
-    this->entity.render     = (entity_render_fn) furniture_render;
-    this->entity.blocks     = (entity_blocks_fn) furniture_blocks;
-    this->entity.touched_by = (entity_touched_by_fn) furniture_touched_by;
-    this->entity.free       = (entity_free_fn) furniture_free;
+    override_all(this->entity, furniture, tick, render, blocks, touched_by, free);
 
     this->pushTime = 0;
     this->pushDir = -1;
@@ -162,18 +203,26 @@ PUBLIC void furniture_create(Furniture* this, String name) {
 
 
 /* Base furniture has no per-tick behaviour of its own. */
-PUBLIC void furniture_tick(Furniture* this) {
+PUBLIC OVERRIDE void furniture_tick(Furniture* this) {
     if (this->shouldTake) {
         Item* item = this->shouldTake->activeItem;
 
-        if (item && item->id == POWERGLOVE) {
-            Furniture* cp = furniture_create_copy(this);   /* XXX ew */
-            entity_remove(&this->entity);
-            inventory_add_no_copy(&this->shouldTake->inventory, 0, item);
+        if (item && item->id == ITEM_POWERGLOVE) {
+            Furniture* cp = furniture_create_copy(this);
 
-            item = new(Item);
-            furnitureitem_create(item, cp);
-            this->shouldTake->activeItem = item;
+            /*
+             * If the copy could not be made, the furniture stays in the
+             * world: removing it here would destroy a chest and its contents
+             * for a failed allocation.
+             */
+            if (cp) {
+                entity_remove(&this->entity);
+                inventory_add_no_copy(&this->shouldTake->inventory, 0, item);
+
+                item = new(Item);
+                furnitureitem_create(item, cp);
+                this->shouldTake->activeItem = item;
+            }
         }
 
         this->shouldTake = null;
@@ -190,23 +239,23 @@ PUBLIC void furniture_tick(Furniture* this) {
 }
 
 
-/* Draws the furniture's single sprite at its position. */
-PUBLIC void furniture_render(Furniture* this, Screen* screen) {
+/* Draws the furniture at its position: one 16x16 sprite, made of four 8x8 tiles. */
+PUBLIC OVERRIDE void furniture_render(Furniture* this, Screen* screen) {
     int x = this->entity.x;
     int y = this->entity.y;
     int sprite = this->sprite;
     int col = this->col;
 
-    screen->render(screen, x - 8, y - 8 - 4, sprite * 2 + 8 * 32, col, 0);
-    screen->render(screen, x - 0, y - 8 - 4, sprite * 2 + 8 * 32 + 1, col, 0);
-    screen->render(screen, x - 8, y - 0 - 4, sprite * 2 + 8 * 32 + 32, col, 0);
-    screen->render(screen, x - 0, y - 0 - 4, sprite * 2 + 8 * 32 + 33, col, 0);
+    screen->render(screen, x - 8, y - 8 - 4, SPRITE(sprite * 2, 13), col, 0);
+    screen->render(screen, x - 0, y - 8 - 4, SPRITE(sprite * 2 + 1, 13), col, 0);
+    screen->render(screen, x - 8, y - 0 - 4, SPRITE(sprite * 2, 14), col, 0);
+    screen->render(screen, x - 0, y - 0 - 4, SPRITE(sprite * 2 + 1, 14), col, 0);
 }
 
 
 /* A player walking into it pushes it, in the direction it is facing. */
-PUBLIC void furniture_touched_by(Furniture* this, Entity* entity) {
-    if (entity->type == PLAYER && this->pushTime == 0) {
+PUBLIC OVERRIDE void furniture_touched_by(Furniture* this, Entity* entity) {
+    if (instanceof(entity, ENTITY_PLAYER) && this->pushTime == 0) {
         this->pushDir = ((Mob*) entity)->dir;
         this->pushTime = 10;
     }
@@ -220,6 +269,6 @@ PUBLIC void furniture_take(Furniture* this, Player* player) {
 
 
 /* Releases the heap-allocated display name. */
-PUBLIC void furniture_free(Furniture* this) {
+PUBLIC OVERRIDE void furniture_free(Furniture* this) {
     delete(this->name);
 }

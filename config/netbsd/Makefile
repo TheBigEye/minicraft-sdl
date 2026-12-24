@@ -3,10 +3,10 @@
 #
 #   gmake -C config/netbsd            build the host variant + its zip
 #   gmake -C config/netbsd run        run the variant for this host
-#   gmake -C config/netbsd clean      wipe the platform's build/ and dist/ bits
+#   gmake -C config/netbsd clean      remove the platform's build/ and dist/ output
 #
 # Run build.py first: it resolves the toolchain and SDL3 and writes
-# local/env-netbsd.mk (this Makefile refuses to run without it).
+# local/env-netbsd.mk which this Makefile requires.
 # =============================================================================
 
 PLAT := netbsd

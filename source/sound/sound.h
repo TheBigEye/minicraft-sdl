@@ -14,9 +14,9 @@
  * The WAV samples are embedded in the binary at compile time by
  * scripts/sound2c.py (see source/extern/sound_data.c).
  *
- * Playback uses a tiny software mixer on top of the SDL audio callback: it
- * works with both SDL 1.2 and SDL2 and needs no SDL_mixer, which keeps it
- * friendly to embedded targets. Define NO_AUDIO=1 to compile audio out.
+ * Playback is a small software mixer on the SDL audio callback: it works with both
+ * SDL 1.2 and SDL2 and needs no SDL_mixer, which keeps it friendly to embedded
+ * targets. Define NO_AUDIO=1 to compile audio out.
  */
 #ifndef SOUND_SOUND_H_
 #define SOUND_SOUND_H_ 1
@@ -30,21 +30,18 @@
  * so it needs no ids.
  */
 typedef enum SoundId {
-    /* Sound.playerHurt  -> playerhurt.wav  */
-    SND_PLAYERHURT = 0,
-    /* Sound.playerDeath -> death.wav       */
-    SND_PLAYERDEATH,
-    /* Sound.monsterHurt -> monsterhurt.wav */
-    SND_MONSTERHURT,
-    /* Sound.test        -> test.wav        */
-    SND_TEST,
-    /* Sound.pickup      -> pickup.wav      */
-    SND_PICKUP,
-    /* Sound.bossdeath   -> bossdeath.wav   */
-    SND_BOSSDEATH,
-    /* Sound.craft       -> craft.wav       */
-    SND_CRAFT,
-    SOUND_COUNT
+    SOUND_PLAYERHURT = 0,    /* Sound.playerHurt  -> playerhurt.wav  */
+    SOUND_PLAYERDEATH,       /* Sound.playerDeath -> death.wav       */
+    SOUND_MONSTERHURT,       /* Sound.monsterHurt -> monsterhurt.wav */
+    SOUND_TEST,              /* Sound.test        -> test.wav        */
+    SOUND_PICKUP,            /* Sound.pickup      -> pickup.wav      */
+    SOUND_BOSSDEATH,         /* Sound.bossdeath   -> bossdeath.wav   */
+    SOUND_CRAFT,             /* Sound.craft       -> craft.wav       */
+
+    SOUND_STAIRS,            /* Sound.stairs       -> stairs.wav     */
+    SOUND_CRUMBLE,           /* Sound.crumble      -> crumble.wav    */
+
+    SOUND_COUNT              /* Number of sounds in the table; used for bounds checking */
 } SoundId;
 
 /* One packed sound effect; the table is generated into sound_data.c. */

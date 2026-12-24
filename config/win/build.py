@@ -2,24 +2,25 @@
 # =============================================================================
 # config/win/build.py -- Windows platform orchestrator (SDL3 only)
 #
-# Mirrors the Windows targets of the release matrix:
+# The Windows targets of the release matrix:
 #
 #   win-x64     x86_64, UCRT runtime, SDL3
 #   win-x86     i686,   classic MinGW (MSYS2 MINGW32), SDL3
 #   win-arm64   ARM64,  CLANGARM64 / llvm-mingw, SDL3
 #
-# Compilers are resolved from the host:
-#   - MSYS2 UCRT64 environment     -> native gcc (x64 UCRT)
-#   - MSYS2 MINGW32 environment    -> native gcc (i686)
-#   - MSYS2 CLANGARM64 environment -> native clang (ARM64)
-#   - Linux                        -> mingw-w64 / llvm-mingw cross compilers
-#     (x86_64-w64-mingw32ucrt-gcc or x86_64-w64-mingw32-gcc,
-#      i686-w64-mingw32-gcc, aarch64-w64-mingw32-clang)
-#   - anything else                -> the affected variants are skipped, with
-#     a hint (install MSYS2 or the cross packages)
+# Compilers come from the host:
 #
-# SDL3 that the toolchain cannot see is built from source into local/ (same
-# pin as CI). Result: dist/minicraft_<v>_win-{x64,x86,arm64}.zip
+#   MSYS2 UCRT64      native gcc, x64 UCRT
+#   MSYS2 MINGW32     native gcc, i686
+#   MSYS2 CLANGARM64  native clang, ARM64
+#   Linux             mingw-w64 or llvm-mingw cross compilers:
+#                     x86_64-w64-mingw32ucrt-gcc or x86_64-w64-mingw32-gcc,
+#                     i686-w64-mingw32-gcc, aarch64-w64-mingw32-clang
+#   anything else     the affected variants are skipped, with a hint to install
+#                     MSYS2 or the cross packages
+#
+# An SDL3 the toolchain cannot see is built from source into local/, with the
+# same pin as CI. Result: dist/minicraft_<v>_win-{x64,x86,arm64}.zip
 # =============================================================================
 
 import os

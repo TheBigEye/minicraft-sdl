@@ -12,9 +12,9 @@
 #include "../gfx/color.h"
 #include "../gfx/screen.h"
 #include "../item/resource/resource.h"
-#include "../item/resourceitem.h"
-#include "../log.h"
-#include "itementity.h"
+#include "../item/resource_item.h"
+#include "../debug_handler.h"
+#include "item_entity.h"
 #include "mob.h"
 
 
@@ -27,14 +27,11 @@ PUBLIC void slime_create(Slime* this, int lvl) {
 
     /* What the Slime class overrides from Mob.
      * Java: class Slime extends Mob */
-    this->mob.entity.tick       = (entity_tick_fn) slime_tick;
-    this->mob.entity.render     = (entity_render_fn) slime_render;
-    this->mob.entity.touched_by = (entity_touched_by_fn) slime_touched_by;
-    this->mob.entity.die        = (entity_die_fn) slime_die;
+    override_all(this->mob.entity, slime, tick, render, touched_by, die);
 
     if (lvl <= 0) LOG_WARN("Slime of level %d: expected > 0", lvl);
 
-    this->mob.entity.type = SLIME;
+    this->mob.entity.type = ENTITY_SLIME;
     this->mob.entity.x = this->mob.entity.random.next_int(&this->mob.entity.random, 64 * 16);
     this->mob.entity.y = this->mob.entity.random.next_int(&this->mob.entity.random, 64 * 16);
     this->mob.health = this->mob.maxHealth = lvl * lvl * 5;
@@ -49,7 +46,7 @@ PUBLIC void slime_create(Slime* this, int lvl) {
  * Hopping AI: it keeps jumping along its current direction and picks a new
  * random one when it is blocked or on a whim, as in Java.
  */
-PUBLIC void slime_tick(Slime* this) {
+PUBLIC OVERRIDE void slime_tick(Slime* this) {
     mob_tick(&this->mob);   /* Java: super.tick() */
 
     Random* random = &this->mob.entity.random;
@@ -87,7 +84,7 @@ PUBLIC void slime_tick(Slime* this) {
 
 /* Drops one or two slime resources around the corpse and awards
  * 25 * lvl score when the player shares the level. */
-PUBLIC void slime_die(Slime* this) {
+PUBLIC OVERRIDE void slime_die(Slime* this) {
     mob_die(&this->mob);   /* Java: super.die() */
 
     Random* random = &this->mob.entity.random;
@@ -103,7 +100,7 @@ PUBLIC void slime_die(Slime* this) {
 
         Item resource;
 
-        resourceitem_create(&resource, &slime);
+        resourceitem_create(&resource, &resource_slime);
 
         itementity_create(item_entity, resource,
                 this->mob.entity.x + random->next_int(random, 11) - 5,
@@ -120,9 +117,9 @@ PUBLIC void slime_die(Slime* this) {
 
 
 /* Draws the slime body, squashed while a jump is in progress. */
-PUBLIC void slime_render(Slime* this, Screen* screen) {
-    int xt = 0;
-    int yt = 18;
+PUBLIC OVERRIDE void slime_render(Slime* this, Screen* screen) {
+    int xt = 20;
+    int yt = 20;
 
     int xo = this->mob.entity.x - 8;
     int yo = this->mob.entity.y - 11;
@@ -132,26 +129,26 @@ PUBLIC void slime_render(Slime* this, Screen* screen) {
         yo -= 4;
     }
 
-    int col = get_color4(-1, 10, 252, 555);
+    int col = color_get4(-1, 10, 252, 555);
 
-    if (this->lvl == 2) col = get_color4(-1, 100, 522, 555);
-    if (this->lvl == 3) col = get_color4(-1, 111, 444, 555);
-    if (this->lvl == 4) col = get_color4(-1, 000, 111, 224);
+    if (this->lvl == 2) col = color_get4(-1, 100, 522, 555);
+    if (this->lvl == 3) col = color_get4(-1, 111, 444, 555);
+    if (this->lvl == 4) col = color_get4(-1, 000, 111, 224);
 
     if (this->mob.hurtTime > 0) {
-        col = get_color4(-1, 555, 555, 555);
+        col = color_get4(-1, 555, 555, 555);
     }
 
-    screen->render(screen, xo + 0, yo + 0, xt + yt * 32, col, 0);
-    screen->render(screen, xo + 8, yo + 0, xt + 1 + yt * 32, col, 0);
-    screen->render(screen, xo + 0, yo + 8, xt + (yt + 1) * 32, col, 0);
-    screen->render(screen, xo + 8, yo + 8, xt + 1 + (yt + 1) * 32, col, 0);
+    screen->render(screen, xo + 0, yo + 0, SPRITE(xt, yt), col, 0);
+    screen->render(screen, xo + 8, yo + 0, SPRITE(xt + 1, yt), col, 0);
+    screen->render(screen, xo + 0, yo + 8, SPRITE(xt, yt + 1), col, 0);
+    screen->render(screen, xo + 8, yo + 8, SPRITE(xt + 1, yt + 1), col, 0);
 }
 
 
 /* Hurts the player on contact, for lvl damage. */
-PUBLIC void slime_touched_by(Slime* this, Entity* entity) {
-    if (entity->type == PLAYER) {
+PUBLIC OVERRIDE void slime_touched_by(Slime* this, Entity* entity) {
+    if (instanceof(entity, ENTITY_PLAYER)) {
         entity->hurt(entity, &this->mob, this->lvl, this->mob.dir);
     }
 }

@@ -3,7 +3,7 @@
 #
 #   make -C config/mac            build every buildable variant + its zip
 #   make -C config/mac run        run the built game (on macOS)
-#   make -C config/mac clean      wipe the platform's build/ and dist/ bits
+#   make -C config/mac clean      remove the platform's build/ and dist/ output
 #
 # Run build.py first: it provisions static SDL3 per architecture into local/
 # and writes local/env-mac.mk.

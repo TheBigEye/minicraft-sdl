@@ -22,18 +22,15 @@
  * the crafting stations.
  */
 PUBLIC void workbench_create(Workbench* this) {
-    /* XXX ew: the name has to outlive this call, so it is heap-allocated. */
-    String name = new_array(char, strlen("Workbench") + 1);
-
-    strcpy(name, "Workbench");
-
-    furniture_create(this, name);
+    /* The name has to outlive this call: Furniture owns a heap copy of it
+     * (Java: `super("Workbench")`). */
+    furniture_create(this, string_new("Workbench"));
 
     /* Java: class Workbench extends Furniture */
-    this->entity.use = (entity_use_fn) workbench_use;
+    override_all(this->entity, workbench, use);
 
-    this->entity.type = WORKBENCH;
-    this->col = get_color4(-1, 100, 321, 431);
+    this->entity.type = ENTITY_WORKBENCH;
+    this->col = color_get4(-1, 100, 321, 431);
     this->sprite = 4;
     this->entity.xr = 3;
     this->entity.yr = 2;
@@ -41,13 +38,13 @@ PUBLIC void workbench_create(Workbench* this) {
 
 
 /* Opens the crafting menu on the workbench recipe list; it always succeeds. */
-PUBLIC boolean workbench_use(Workbench* this, struct Player* player, int attackDir) {
+PUBLIC OVERRIDE boolean workbench_use(Workbench* this, struct Player* player, int attackDir) {
     (void) this;
     (void) player;
     (void) attackDir;
 
-    crmenu_recipes = &workbenchRecipes;
-    game_set_menu(mid_CRAFTING);
+    craftingmenu_recipes = &crafting_workbenchRecipes;
+    game_set_menu(MENU_CRAFTING);
 
     return true;
 }

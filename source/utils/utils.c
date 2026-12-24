@@ -5,7 +5,7 @@
 
 #include <sys/time.h>
 
-#include "../sdlcompat.h"
+#include "../sdl_compat.h"
 
 #if defined(USE_SDL1) && defined(_WIN32)
 #include <windows.h>
@@ -14,12 +14,12 @@
 #endif
 
 /*
- * Clock state. The raw monotonic clock starts at an arbitrary point (boot,
- * on most systems), so on the first call it is anchored once to the wall
- * clock: every later read advances monotonically, while the millisecond
- * values used to seed the RNGs keep their wall-clock spread. Without that
- * anchor, the bootable ISO launches game_init() at nearly the same uptime
- * on every boot and would keep generating the same few worlds.
+ * Clock state. The raw monotonic clock starts at an arbitrary point (boot, on most
+ * systems), so the first call anchors it once to the wall clock: later reads advance
+ * monotonically, while the millisecond values used to seed the RNGs keep their
+ * wall-clock spread. Without that anchor the bootable ISO launches game_init() at
+ * nearly the same uptime on every boot and would keep generating the same few
+ * worlds.
  */
 STATIC boolean clock_initialized = false;
 STATIC unsigned long long start_wall_us = 0;
@@ -101,7 +101,7 @@ PRIVATE unsigned long long monotonic_time_us(void) {
 
 
 /* In-place ASCII upper-casing of the first `size` bytes of `str`. */
-PUBLIC void str_to_upper(char* str, int size) {
+PUBLIC void utils_str_to_upper(char* str, int size) {
     for (int i = 0; i < size; ++i) {
         char c = str[i];
 
@@ -118,7 +118,7 @@ PUBLIC void str_to_upper(char* str, int size) {
  * can no longer underflow `now - lastTime` in the main loop, and the clamp
  * also absorbs small cross-CPU timer jitters on older firmware.
  */
-PUBLIC unsigned long long int get_time_us(void) {
+PUBLIC unsigned long long int utils_get_time_us(void) {
     unsigned long long mono = monotonic_time_us();
 
     if (!clock_initialized) {
@@ -145,13 +145,41 @@ PUBLIC unsigned long long int get_time_us(void) {
 }
 
 
-/* The same timer in milliseconds. */
-PUBLIC unsigned long long int get_time_ms(void) {
-    return get_time_us() / 1000;
+/*
+ * Determinism hook, for tests only.
+ *
+ * Seeding a level from the wall clock is right for a game and useless for a test:
+ * two runs of the same binary generate different worlds, so no frame can be
+ * compared with any other. When MINICRAFT_SEED is set, this returns that constant
+ * instead, which makes every level, entity and tool seed in the process identical
+ * from run to run.
+ *
+ * The variable is read once. Unset, which is the normal case and the only one a
+ * player sees, the wall clock is used as before.
+ */
+PUBLIC unsigned long long int utils_get_time_ms(void) {
+    STATIC boolean checked = false;
+    STATIC boolean fixed = false;
+    STATIC unsigned long long int fixedValue = 0;
+
+    if (!checked) {
+        const char* env = getenv("MINICRAFT_SEED");
+
+        checked = true;
+
+        if (env && *env) {
+            fixed = true;
+            fixedValue = strtoull(env, null, 10);
+        }
+    }
+
+    if (fixed) return fixedValue;
+
+    return utils_get_time_us() / 1000;
 }
 
 
 /* Absolute value of a double, for code that would rather avoid math.h. */
-PUBLIC double dabs(double d) {
+PUBLIC double utils_dabs(double d) {
     return d < 0 ? -d : d;
 }

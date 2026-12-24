@@ -17,10 +17,10 @@
 #ifndef LEVEL_TILE_TILE_H_
 #define LEVEL_TILE_TILE_H_ 1
 
-#include "tileids.h"
+#include "tile_id.h"
 
 #include "../../gfx/screen.h"
-#include "../../utils/javarandom.h"
+#include "../../utils/java_random.h"
 #include "../../utils/javalang.h"
 
 /* Forward declarations: Tile is referenced from all over the tree. */
@@ -32,41 +32,47 @@ struct Item;
 
 typedef struct Tile Tile;
 
-/* Signatures of the Tile methods. */
-typedef void    (*tile_render_fn)            (Tile* this, Screen* screen, struct Level* level, int x, int y);
-typedef boolean (*tile_may_pass_fn)          (Tile* this, struct Level* level, int x, int y, struct Entity* e);
-typedef int     (*tile_get_light_radius_fn)  (Tile* this, struct Level* level, int x, int y);
-typedef void    (*tile_hurt_fn)              (Tile* this, struct Level* level, int x, int y, struct Mob* source, int dmg, int attackDir);
-typedef void    (*tile_bumped_into_fn)       (Tile* this, struct Level* level, int xt, int yt, struct Entity* entity);
-typedef void    (*tile_tick_fn)              (Tile* this, struct Level* level, int xt, int yt);
-typedef void    (*tile_stepped_on_fn)        (Tile* this, struct Level* level, int xt, int yt, struct Entity* entity);
-typedef boolean (*tile_interact_fn)          (Tile* this, struct Level* level, int xt, int yt, struct Player* player, struct Item* item, int attackDir);
-typedef boolean (*tile_use_fn)               (Tile* this, struct Level* level, int xt, int yt, struct Player* player, int attackDir);
-typedef boolean (*tile_connects_to_liquid_fn)(Tile* this);
+/* The methods of Tile, declared once: the slots of the struct below take their
+ * types from these prototypes (see method() in javalang.h). */
+PUBLIC void    tile_render(Tile* this, Screen* screen, struct Level* level, int x, int y);
+PUBLIC boolean tile_may_pass(Tile* this, struct Level* level, int x, int y, struct Entity* e);
+PUBLIC int     tile_get_light_radius(Tile* this, struct Level* level, int x, int y);
+PUBLIC int     tile_get_light_intens_reduce(Tile* this, struct Level* level, int x, int y);
+PUBLIC void    tile_hurt(Tile* this, struct Level* level, int x, int y, struct Mob* source, int dmg, int attackDir);
+PUBLIC void    tile_bumped_into(Tile* this, struct Level* level, int xt, int yt, struct Entity* entity);
+PUBLIC void    tile_tick(Tile* this, struct Level* level, int xt, int yt);
+PUBLIC void    tile_stepped_on(Tile* this, struct Level* level, int xt, int yt, struct Entity* entity);
+PUBLIC boolean tile_interact(Tile* this, struct Level* level, int xt, int yt, struct Player* player, struct Item* item, int attackDir);
+PUBLIC boolean tile_use(Tile* this, struct Level* level, int xt, int yt, struct Player* player, int attackDir);
+PUBLIC boolean tile_connects_to_liquid(Tile* this);
 
 struct Tile {
     /* --- methods: installed by tile_init(), overridden by the subclasses --- */
 
     /* Draws the square. Java: render(Screen, Level, int, int) */
-    tile_render_fn render;
+    method(tile_render) render;
     /* Can it be walked or swum onto? Java: mayPass(Level, int, int, Entity) */
-    tile_may_pass_fn may_pass;
-    /* Light it gives off; lava glows. Java: getLightRadius(Level, int, int) */
-    tile_get_light_radius_fn get_light_radius;
+    method(tile_may_pass) may_pass;
+    /* Light it gives off; lava, ore and the stairs to the surface glow.
+     * Java: getLightRadius(Level, int, int) */
+    method(tile_get_light_radius) get_light_radius;
+    /* How much weaker than full that light is, 0..255.
+     * Java: getLightIntensReduce(Level, int, int) (Minicraft Delux) */
+    method(tile_get_light_intens_reduce) get_light_intens_reduce;
     /* Mining or hitting damage. Java: hurt(Level, int, int, Mob, int, int) */
-    tile_hurt_fn hurt;
+    method(tile_hurt) hurt;
     /* Something walked into the square. Java: bumpedInto(Level, int, int, Entity) */
-    tile_bumped_into_fn bumped_into;
+    method(tile_bumped_into) bumped_into;
     /* Occasional update: growth, spreading. Java: tick(Level, int, int) */
-    tile_tick_fn tick;
+    method(tile_tick) tick;
     /* Something stepped onto the square. Java: steppedOn(Level, int, int, Entity) */
-    tile_stepped_on_fn stepped_on;
+    method(tile_stepped_on) stepped_on;
     /* Using an item on the square: a shovel, a hoe... Java: interact(...) */
-    tile_interact_fn interact;
+    method(tile_interact) interact;
     /* The use key on the square. Java: use(Level, int, int, Player, int) */
-    tile_use_fn use;
+    method(tile_use) use;
     /* Liquid, for edge drawing? Java: connectsToLiquid() */
-    tile_connects_to_liquid_fn connects_to_liquid;
+    method(tile_connects_to_liquid) connects_to_liquid;
 
     /* --- data --- */
 
@@ -77,12 +83,12 @@ struct Tile {
     Random random;
 
     /* Its own id, for the hooks that only receive the Tile. */
-    TileID id;
+    TileId id;
 
     /* Configuration each subclass fixes in its init. */
     union {
         struct { boolean leadsUp; } stairs;
-        struct { TileID onType; TileID growsTo; } sapling;
+        struct { TileId onType; TileId growsTo; } sapling;
         struct { struct Resource* toDrop; int color; } ore;
     } add;
 
@@ -97,27 +103,17 @@ struct Tile {
 
 /*
  * The static tile registry, indexed by id. Java: `public static Tile[] tiles`.
- * tile_init() fills it in, the way `tiles[id] = this` does in Java.
+ * tile_init() fills it in, the way `tile_tiles[id] = this` does in Java.
  */
-extern Tile* tiles[256];
+extern Tile* tile_tiles[256];
 
-/* Creates and installs the 23 tile types. Called once at startup. */
-PUBLIC void init_tiles(void);
+/* Creates and installs the 24 tile types. Called once at startup. */
+PUBLIC void tile_init_all(void);
 
 /* --- Implementations of the base Tile class (Java: the body of Tile) --- */
-PUBLIC void    tile_init(Tile* this, TileID id);
-PUBLIC void    tile_render(Tile* this, Screen* screen, struct Level* level, int x, int y);
-PUBLIC boolean tile_may_pass(Tile* this, struct Level* level, int x, int y, struct Entity* e);
-PUBLIC int     tile_get_light_radius(Tile* this, struct Level* level, int x, int y);
-PUBLIC void    tile_hurt(Tile* this, struct Level* level, int x, int y, struct Mob* source, int dmg, int attackDir);
-PUBLIC void    tile_bumped_into(Tile* this, struct Level* level, int xt, int yt, struct Entity* entity);
-PUBLIC void    tile_tick(Tile* this, struct Level* level, int xt, int yt);
-PUBLIC void    tile_stepped_on(Tile* this, struct Level* level, int xt, int yt, struct Entity* entity);
-PUBLIC boolean tile_interact(Tile* this, struct Level* level, int xt, int yt, struct Player* player, struct Item* item, int attackDir);
-PUBLIC boolean tile_use(Tile* this, struct Level* level, int xt, int yt, struct Player* player, int attackDir);
-PUBLIC boolean tile_connects_to_liquid(Tile* this);
+PUBLIC void    tile_init(Tile* this, TileId id);
 
 /* Global counter pacing the occasional ticks. Java: the static Tile.tickCount */
-extern int tile_tick_count;
+extern int tile_tickCount;
 
 #endif /* LEVEL_TILE_TILE_H_ */

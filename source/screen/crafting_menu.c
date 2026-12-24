@@ -14,13 +14,13 @@
 #include "../game.h"
 #include "../gfx/color.h"
 #include "../gfx/font.h"
-#include "../inputhandler.h"
+#include "../input_handler.h"
 #include "../item/item.h"
 #include "../sound/sound.h"
 #include "menu.h"
 
 
-ArrayList* crmenu_recipes = null;
+ArrayList* craftingmenu_recipes = null;
 
 CraftingMenu craftingmenu;
 
@@ -29,8 +29,7 @@ CraftingMenu craftingmenu;
 PUBLIC void craftingmenu_create(CraftingMenu* this) {
     this->selected = 0;
 
-    this->menu.tick = craftingmenu_tick;
-    this->menu.render = craftingmenu_render;
+    override_all(this->menu, craftingmenu, tick, render);
     this->menu.init = craftingmenu_init;
 }
 
@@ -42,32 +41,32 @@ PUBLIC void craftingmenu_create(CraftingMenu* this) {
  * selected recipe when it is affordable, and then refreshes the
  * availability of the whole list.
  */
-PUBLIC void craftingmenu_tick(Menu* this) {
+PUBLIC OVERRIDE void craftingmenu_tick(Menu* this) {
     CraftingMenu* craft = (CraftingMenu*) this;
 
-    if (menu.clicked) game_set_menu(null);
-    if (up.clicked) --craft->selected;
-    if (down.clicked) ++craft->selected;
+    if (input_menu.clicked) game_set_menu(null);
+    if (input_up.clicked) --craft->selected;
+    if (input_down.clicked) ++craft->selected;
 
-    int len = crmenu_recipes->size;
+    int len = craftingmenu_recipes->size;
 
     if (len == 0) craft->selected = 0;
     if (craft->selected < 0) craft->selected += len;
     if (craft->selected >= len) craft->selected -= len;
 
-    if (attack.clicked && len > 0) {
-        Recipe* r = crmenu_recipes->elements[craft->selected];
+    if (input_attack.clicked && len > 0) {
+        Recipe* r = craftingmenu_recipes->elements[craft->selected];
 
         recipe_check_can_craft(r, game_player);
 
         if (r->canCraft) {
             recipe_deduct_cost(r, game_player);
             recipe_craft(r, game_player);
-            sound_play(SND_CRAFT);   /* Java: Sound.craft.play() */
+            sound_play(SOUND_CRAFT);   /* Java: Sound.craft.play() */
         }
 
-        for (int i = 0; i < crmenu_recipes->size; ++i) {
-            recipe_check_can_craft(crmenu_recipes->elements[i], game_player);
+        for_each(Recipe*, recipe, craftingmenu_recipes) {
+            recipe_check_can_craft(recipe, game_player);
         }
     }
 }
@@ -94,11 +93,11 @@ PRIVATE int craftingmenu_cmp(const void* recipe, const void* recipe2) {
 PUBLIC void craftingmenu_init(Menu* this) {
     ((CraftingMenu*) this)->selected = 0;
 
-    for (int i = 0; i < crmenu_recipes->size; ++i) {
-        recipe_check_can_craft(crmenu_recipes->elements[i], game_player);
+    for_each(Recipe*, recipe, craftingmenu_recipes) {
+        recipe_check_can_craft(recipe, game_player);
     }
 
-    qsort(crmenu_recipes->elements, crmenu_recipes->size, sizeof(*crmenu_recipes->elements), craftingmenu_cmp);
+    qsort(craftingmenu_recipes->elements, craftingmenu_recipes->size, sizeof(*craftingmenu_recipes->elements), craftingmenu_cmp);
 }
 
 
@@ -108,7 +107,7 @@ PUBLIC void craftingmenu_init(Menu* this) {
  * Draws the recipe list plus the "Have" and "Cost" panels; a cost is dimmed
  * while the player is short of that resource.
  */
-PUBLIC void craftingmenu_render(Menu* this, Screen* screen) {
+PUBLIC OVERRIDE void craftingmenu_render(Menu* this, Screen* screen) {
     CraftingMenu* craft = (CraftingMenu*) this;
 
     char s1[] = "Have";
@@ -116,22 +115,22 @@ PUBLIC void craftingmenu_render(Menu* this, Screen* screen) {
     char s3[] = "Crafting";
     char buf[64] = {0};
 
-    font_render_frame(screen, s1, strlen(s1), 14, 1, 21, 3);
-    font_render_frame(screen, s2, strlen(s2), 14, 4, 21, 11);
-    font_render_frame(screen, s3, strlen(s3), 0, 1, 13, 11);
+    font_render_frame(screen, s1, strlen(s1), 16, 1, 23, 3);
+    font_render_frame(screen, s2, strlen(s2), 16, 4, 23, 11);
+    font_render_frame(screen, s3, strlen(s3), 0, 1, 15, 11);
 
-    menu_render_item_list(screen, 0, 1, 13, 11, crmenu_recipes, craft->selected, recipe_render_inventory);
+    menu_render_item_list(screen, 0, 1, 15, 11, craftingmenu_recipes, craft->selected, recipe_render_inventory);
 
-    if (crmenu_recipes->size > 0) {
-        Recipe* recipe = crmenu_recipes->elements[craft->selected];
+    if (craftingmenu_recipes->size > 0) {
+        Recipe* recipe = craftingmenu_recipes->elements[craft->selected];
         Item* result = &recipe->resultTemplate;
         int hasResultItems = inventory_count(&game_player->inventory, result);
-        int xo = 15 * 8;
+        int xo = 17 * 8;
 
         screen->render(screen, xo, 2 * 8, item_get_sprite(result), item_get_color(result), 0);
 
-        sprintf(buf, "%d", hasResultItems);
-        font_draw(buf, strlen(buf), screen, xo + 8, 2 * 8, get_color4(-1, 555, 555, 555));
+        string_format(buf, "%d", hasResultItems);
+        font_draw(buf, strlen(buf), screen, xo + 8, 2 * 8, color_get4(-1, 555, 555, 555));
 
         for (int i = 0; i < recipe->costs.size; ++i) {
             Item* item = recipe->costs.elements[i];
@@ -141,17 +140,17 @@ PUBLIC void craftingmenu_render(Menu* this, Screen* screen) {
 
             int requiredAmt = 1;
 
-            if (item->id == RESOURCE) {
+            if (item->id == ITEM_RESOURCE) {
                 requiredAmt = item->add.resource.count;
             }
 
             int has = inventory_count(&game_player->inventory, item);
-            int color = get_color4(-1, 555, 555, 555);
+            int color = color_get4(-1, 555, 555, 555);
 
-            if (has < requiredAmt) color = get_color4(-1, 222, 222, 222);
+            if (has < requiredAmt) color = color_get4(-1, 222, 222, 222);
             if (has > 99) has = 99;
 
-            sprintf(buf, "%d/%d", requiredAmt, has);
+            string_format(buf, "%d/%d", requiredAmt, has);
             font_draw(buf, strlen(buf), screen, xo + 8, yo, color);
         }
     }

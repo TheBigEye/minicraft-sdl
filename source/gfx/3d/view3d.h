@@ -1,0 +1,188 @@
+/*
+ * view3d.h - FirstPersonView: the F7 renderer, as a class.
+ *
+ * The frame is a software renderer in the spirit of Prelude of the Chambered's
+ * Bitmap3D, adapted to Minicraft's world: rock and ore squares rise as stepped
+ * voxel terraces, water, lava and holes sit in sunken sectors, trees, cacti,
+ * mobs and dropped items are camera-facing billboards, furniture and crops are
+ * crossed quads, and cloud squares on the sky level are puffed cotton volumes.
+ * The picture is a 24-bit RGB viewport 288 by 176, which leaves the bottom 16
+ * rows for the game's own HUD.
+ *
+ * WHY THIS IS A CLASS
+ *
+ * It used to be free functions over one file-scope struct named `v3`: twenty-one
+ * fields, seven of them the camera's, touched directly by forty-odd functions. The
+ * rest of this port is organised differently: Tile, Level, Entity, Mob, Player and
+ * Screen are all structs with method pointers, as in the Java original.
+ *
+ * The methods here follow that convention, so a call reads the way the Java would:
+ *
+ *     view->render(view, level, player, false);
+ *     view->setEnabled(view, true);
+ *     uint32_t c = view->rgbAt(view, x, y);
+ *
+ * What is deliberately not a virtual method is the rasteriser's inner loop. Java's
+ * JIT inlines hot paths and C has no JIT, so an indirect call per pixel would cost
+ * more than the whole optimisation budget. The class boundary sits at the pass
+ * level (one method call per wall face, per floor scanline, per sprite) and
+ * everything inside a pass stays a PRIVATE function the compiler can flatten.
+ *
+ * Nothing here touches the simulation. Turning steers the camera and snaps the
+ * player's facing to the nearest cardinal, so mining, combat, furniture use,
+ * knockback, swimming and the stairs run as they do in two dimensions.
+ */
+#ifndef GFX_3D_VIEW3D_H_
+#define GFX_3D_VIEW3D_H_ 1
+
+#include <stdint.h>
+
+#include "../../utils/javalang.h"
+#include "camera.h"
+#include "framebuffer.h"
+#include "lightgrid.h"
+
+struct Level;
+struct Player;
+struct Entity;
+struct Screen;
+
+/*
+ * Everything one instance of the 3D view owns.
+ *
+ * The struct is visible, as Tile's and Level's are, because the game holds one by
+ * value and the rasterisers in view3d.c take it as `this`. The loose fields are
+ * now three embedded class instances plus the scratch the renderer needs:
+ *
+ *   cam     where the eye is and how it projects  (camera.c)
+ *   fb      the three pixel and depth buffers     (framebuffer.c)
+ *   light   the half-tile light lattice           (lightgrid.c)
+ */
+typedef struct FirstPersonView FirstPersonView;
+
+
+/* Per-frame sprite reference, sorted by depth before drawing. */
+typedef struct ViewSprRef ViewSprRef;
+
+struct FirstPersonView {
+    /* --- methods, installed by view3d_create() --- */
+
+    /* Allocates the buffers and builds the procedural textures. Idempotent. */
+    void (*init)(FirstPersonView* this);
+
+    /* Releases every buffer this object owns. Safe to call more than once. */
+    void (*free)(FirstPersonView* this);
+
+    /* Bytes currently reserved by the renderer's own framebuffers. */
+    size_t (*buffer_bytes)(FirstPersonView* this);
+
+    /* F7 toggle state. 2D rendering is untouched while this is false. */
+    boolean (*enabled)(FirstPersonView* this);
+    void (*set_enabled)(FirstPersonView* this, boolean enabled);
+
+    /*
+     * Drops accumulated sub-pixel movement and turn inertia. Called on
+     * toggle, respawn and level changes so stale input never pushes the
+     * player after a transition. When `snapYaw` is true, aligns the camera
+     * to player->mob.dir.
+     */
+    void (*reset_camera)(FirstPersonView* this, struct Player* player, boolean snapYaw);
+
+    /* Nearest Minicraft cardinal direction (0=S, 1=N, 2=W, 3=E). */
+    int (*facing_dir)(FirstPersonView* this);
+
+    /*
+     * The tile the crosshair is on, if it is close enough to touch: the
+     * answer player_attack(), player_use() and player_interact() use in this
+     * mode instead of vanilla's cardinal probe. False means "nothing aimed
+     * at within reach", and the caller keeps its own rule.
+     */
+    boolean (*aim_tile)(FirstPersonView* this, struct Level* level,
+                        struct Player* player, int* outX, int* outY);
+
+    /*
+     * First-person controller, called once per fixed game tick from
+     * render3d_tick(). Updates yaw with POTC turn inertia, steers
+     * forward/back along the camera, walks the player through mob_move()
+     * on vanilla's even-tick cadence, and restores mob.dir to the camera's
+     * cardinal facing.
+     */
+    void (*player_tick)(FirstPersonView* this, struct Player* player);
+
+    /* Draws one frame into the internal RGB buffer. */
+    void (*render)(FirstPersonView* this, struct Level* level, struct Player* player, boolean dimmed);
+
+    /* Reads back 0x00RRGGBB at (x, y) inside VIEW3D_W x VIEW3D_H. */
+    uint32_t (*rgbAt)(FirstPersonView* this, int x, int y);
+
+    /* Test hooks: the camera's yaw, in radians in / degrees out. */
+    void (*set_yaw)(FirstPersonView* this, double radians);
+    void (*debug_yaw)(FirstPersonView* this, double* out);
+
+    /* --- state --- */
+
+    boolean initialized;
+    boolean isEnabled;
+
+    /* Turn inertia and head bob, the controller's leftovers. */
+    double rota;
+    double turnBob;
+    double bobPhase;
+    double bob;
+    double accX, accZ;
+
+    /* The embedded classes. */
+    Camera cam;
+    Framebuffer fb;
+    LightGrid light;
+
+    /* Depth of the nearest wall per screen column, for the sprite pass. */
+    float zWall[VIEW3D_W];
+
+    /* Per-frame lights, gathered before the lattice is built. */
+    struct M7LightStack* lightStack;
+
+    /* Per-frame sprite references, sorted by depth. */
+    ViewSprRef* refs;
+    int numRefs;
+
+    /* Scratch screen the entity and tile sprites are drawn on. */
+    struct Screen* scratch;
+    boolean scratchReady;
+
+    /* The last level rendered, used to notice a level change. */
+    struct Level* frameLevel;
+
+    /* The bare hand, 8x8, drawn when nothing is held. */
+    uint32_t fistTex[64];
+};
+
+/*
+ * The one instance the game uses. Java: `public static final Bitmap3D game =
+ * new Bitmap3D();` in Prelude's Game class. Defined in view3d.c and
+ * initialised by the static constructor view3d_create().
+ */
+PUBLIC extern FirstPersonView firstPersonView;
+
+/* Java-style static constructor: builds the instance and installs methods. */
+PUBLIC void view3d_create(void);
+
+/* Thin wrappers, so the rest of the tree keeps calling the same names it
+ * always did. Each one forwards to the instance; none of them is a second
+ * implementation. */
+PUBLIC void view3d_init(void);
+PUBLIC size_t view3d_buffer_bytes(void);
+PUBLIC void view3d_free(void);
+PUBLIC boolean view3d_is_enabled(void);
+PUBLIC void view3d_set_enabled(boolean enabled);
+PUBLIC void view3d_reset_camera(struct Player* player, boolean snapYaw);
+PUBLIC int view3d_facing_dir(void);
+PUBLIC boolean view3d_aim_tile(struct Level* level, struct Player* player,
+                               int* outX, int* outY);
+PUBLIC void view3d_player_tick(struct Player* player);
+PUBLIC void view3d_render(struct Level* level, struct Player* player, boolean dimmed);
+PUBLIC uint32_t view3d_rgb_at(int x, int y);
+PUBLIC void view3d_set_yaw(double rad);
+PUBLIC void view3d_debug_yaw(double* out);
+
+#endif /* GFX_3D_VIEW3D_H_ */

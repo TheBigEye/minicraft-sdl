@@ -11,39 +11,40 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "../../entity/itementity.h"
-#include "../../entity/particle/smashparticle.h"
-#include "../../entity/particle/textparticle.h"
+#include "../../entity/item_entity.h"
+#include "../../entity/particle/smash_particle.h"
+#include "../../entity/particle/text_particle.h"
 #include "../../gfx/color.h"
-#include "../../item/resourceitem.h"
+#include "../../item/resource_item.h"
 
 
 /* Constructor: a solid tree, blending with grass and felled with an axe. */
-PUBLIC void treetile_init(Tile* this, TileID id) {
+PUBLIC void treetile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render   = treetile_render;
-    this->may_pass = treetile_may_pass;
-    this->hurt     = treetile_hurt;
-    this->interact = treetile_interact;
-    this->tick     = treetile_tick;
+    override_all(this, treetile, render, may_pass, hurt, interact, tick);
 
     this->connects_to_grass = true;
 }
 
 
-/* The tree is solid. Java: TreeTile.mayPass() { return false; } */
-PUBLIC boolean treetile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
+/*
+ * The tree is solid, except for a glowworm, which drifts through it.
+ * Java: TreeTile.mayPass() { return false; } (Delux: `e instanceof Glowworm` first)
+ */
+PUBLIC OVERRIDE boolean treetile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
     (void) this;
     (void) level;
     (void) x;
     (void) y;
 
-#ifdef GODMODE
-    if (e->type == PLAYER) return true;
-#else
-    (void) e;
-#endif
+    if (instanceof(e, ENTITY_GLOWWORM)) return true;
+
+    #ifdef GODMODE
+        if (instanceof(e, ENTITY_PLAYER)) return true;
+    #else
+        (void) e;
+    #endif
 
     return false;
 }
@@ -63,7 +64,7 @@ PUBLIC void treetile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg) {
         Item res;
         ItemEntity* ent = new(ItemEntity);
 
-        resourceitem_create(&res, &apple);
+        resourceitem_create(&res, &resource_apple);
 
         int xx = x * 16 + random->next_int(random, 10) + 3;
         int yy = y * 16 + random->next_int(random, 10) + 3;
@@ -80,10 +81,8 @@ PUBLIC void treetile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg) {
     level->add(level, &smash->entity);
 
     TextParticle* text = new(TextParticle);
-    String txt = new_array(char, 16);
-
-    sprintf(txt, "%d", dmg);
-    textparticle_create(text, txt, x * 16 + 8, y * 16 + 8, get_color4(-1, 500, 500, 500));
+    String txt = string_value_of(dmg);
+    textparticle_create(text, txt, x * 16 + 8, y * 16 + 8, color_get4(-1, 500, 500, 500));
     level->add(level, &text->entity);
 
     if (damage >= 20) {
@@ -93,7 +92,7 @@ PUBLIC void treetile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg) {
             Item res;
             ItemEntity* ent = new(ItemEntity);
 
-            resourceitem_create(&res, &wood);
+            resourceitem_create(&res, &resource_wood);
 
             int xx = x * 16 + random->next_int(random, 10) + 3;
             int yy = y * 16 + random->next_int(random, 10) + 3;
@@ -108,7 +107,7 @@ PUBLIC void treetile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg) {
             Item res;
             ItemEntity* ent = new(ItemEntity);
 
-            resourceitem_create(&res, &acorn);
+            resourceitem_create(&res, &resource_acorn);
 
             int xx = x * 16 + random->next_int(random, 10) + 3;
             int yy = y * 16 + random->next_int(random, 10) + 3;
@@ -117,7 +116,7 @@ PUBLIC void treetile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg) {
             level->add(level, &ent->entity);
         }
 
-        level->set_tile(level, x, y, tiles[GRASS], 0);
+        level->set_tile(level, x, y, tile_tiles[TILE_GRASS], 0);
 
     } else {
         level->set_data(level, x, y, damage);
@@ -126,7 +125,7 @@ PUBLIC void treetile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg) {
 
 
 /* A mob's damage comes in through the same path as the axe's. */
-PUBLIC void treetile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
+PUBLIC OVERRIDE void treetile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
     (void) source;
     (void) attackDir;
 
@@ -135,10 +134,10 @@ PUBLIC void treetile_hurt(Tile* this, Level* level, int x, int y, Mob* source, i
 
 
 /* Draws the canopy, with bark where the neighbours form the trunk. */
-PUBLIC void treetile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
-    int col = get_color4(10, 30, 151, level->grassColor);
-    int barkCol1 = get_color4(10, 30, 430, level->grassColor);
-    int barkCol2 = get_color4(10, 30, 320, level->grassColor);
+PUBLIC OVERRIDE void treetile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+    int col = color_get4(10, 30, 151, level->grassColor);
+    int barkCol1 = color_get4(10, 30, 430, level->grassColor);
+    int barkCol2 = color_get4(10, 30, 320, level->grassColor);
 
     boolean u = level->get_tile(level, x, y - 1) == this;
     boolean l = level->get_tile(level, x - 1, y) == this;
@@ -151,33 +150,33 @@ PUBLIC void treetile_render(Tile* this, Screen* screen, Level* level, int x, int
     boolean dr = level->get_tile(level, x + 1, y + 1) == this;
 
     if (u && ul && l) {
-        screen->render(screen, x * 16 + 0, y * 16 + 0, 10 + 1 * 32, col, 0);
+        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(7, 7), col, 0);
     } else {
-        screen->render(screen, x * 16 + 0, y * 16 + 0, 9 + 0 * 32, col, 0);
+        screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(6, 6), col, 0);
     }
 
     if (u && ur && r) {
-        screen->render(screen, x * 16 + 8, y * 16 + 0, 10 + 2 * 32, barkCol2, 0);
+        screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(7, 8), barkCol2, 0);
     } else {
-        screen->render(screen, x * 16 + 8, y * 16 + 0, 10 + 0 * 32, col, 0);
+        screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(7, 6), col, 0);
     }
 
     if (d && dl && l) {
-        screen->render(screen, x * 16 + 0, y * 16 + 8, 10 + 2 * 32, barkCol2, 0);
+        screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(7, 8), barkCol2, 0);
     } else {
-        screen->render(screen, x * 16 + 0, y * 16 + 8, 9 + 1 * 32, barkCol1, 0);
+        screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(6, 7), barkCol1, 0);
     }
 
     if (d && dr && r) {
-        screen->render(screen, x * 16 + 8, y * 16 + 8, 10 + 1 * 32, col, 0);
+        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(7, 7), col, 0);
     } else {
-        screen->render(screen, x * 16 + 8, y * 16 + 8, 10 + 3 * 32, barkCol2, 0);
+        screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(7, 9), barkCol2, 0);
     }
 }
 
 
 /* Heals one point of accumulated damage per tick, if any is left. */
-PUBLIC void treetile_tick(Tile* this, Level* level, int xt, int yt) {
+PUBLIC OVERRIDE void treetile_tick(Tile* this, Level* level, int xt, int yt) {
     (void) this;
 
     int damage = level->get_data(level, xt, yt);
@@ -185,7 +184,7 @@ PUBLIC void treetile_tick(Tile* this, Level* level, int xt, int yt) {
     /*
      * Java: `if (damage > 0)`. Not `if (damage)`: the data byte is signed
      * in both versions, so a negative value (a tile whose data was set
-     * past 127) would otherwise keep decreading here, wrapping around
+     * past 127) would otherwise keep decrementing here, wrapping around
      * instead of staying where it is.
      */
     if (damage > 0) {
@@ -195,11 +194,11 @@ PUBLIC void treetile_tick(Tile* this, Level* level, int xt, int yt) {
 
 
 /* The axe fells it: damage proportional to the tool's level. */
-PUBLIC boolean treetile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
+PUBLIC OVERRIDE boolean treetile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
     (void) attackDir;
 
-    if (item->id == TOOL) {
-        if (item->add.tool.type == AXE) {
+    if (item->id == ITEM_TOOL) {
+        if (item->add.tool.type == TOOL_AXE) {
             if (player_pay_stamina(player, 4 - item->add.tool.level)) {
                 int dmg = this->random.next_int(&this->random, 10) + item->add.tool.level * 5 + 10;
 

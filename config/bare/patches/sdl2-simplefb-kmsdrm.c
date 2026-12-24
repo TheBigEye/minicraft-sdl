@@ -19,38 +19,37 @@
   3. This notice may not be removed or altered from any source distribution.
 
   [minicraft-bare]
-  This file REPLACES the upstream src/video/kmsdrm/SDL_kmsdrmvideo.c in the
-  SDL2 source tree that the Minicraft ISO build (config/bare/build.py)
-  compiles. config/bare/build.py deletes the other upstream KMSDRM sources
-  (the EGL/libdrm/gbm/udev machinery) and copies this file in their place;
-  it also patches the generated `configure` so that
-  SDL_VIDEO_DRIVER_KMSDRM is defined unconditionally for this build.
+  This file replaces the upstream src/video/kmsdrm/SDL_kmsdrmvideo.c in the SDL2
+  source tree that the Minicraft ISO build (config/bare/build.py) compiles.
+  config/bare/build.py deletes the other upstream KMSDRM sources (the
+  EGL/libdrm/gbm/udev machinery), copies this file in their place, and patches the
+  generated `configure` so that SDL_VIDEO_DRIVER_KMSDRM is defined unconditionally
+  for this build.
 
-  The ISO boots a minimal Linux kernel (config/bare/kernel.sh) on BIOS or
-  UEFI (i686 or x86_64) that exposes a linear framebuffer as /dev/fb0
-  (via DRM fbdev emulation on simpledrm/bochs/virtio/vbox/vmwgfx, or
-  vesafb/efifb fallback) and PS/2 or USB keyboards through evdev
-  (/dev/input/event*). There is no EGL stack, no libdrm, no gbm, no udev,
-  and no KMS mode-setting needed in userspace.
+  The ISO boots a minimal Linux kernel (config/bare/kernel.sh) on BIOS or UEFI
+  (i686 or x86_64) that exposes a linear framebuffer as /dev/fb0 (DRM fbdev
+  emulation on simpledrm/bochs/virtio/vbox/vmwgfx, or a vesafb/efifb fallback) and
+  PS/2 or USB keyboards through evdev (/dev/input/event*). There is no EGL stack, no
+  libdrm, no gbm, no udev, and no KMS mode-setting needed in userspace.
 
-  The upstream KMSDRM driver cannot work in that environment: it requires
-  an EGL context for every window (which forces OpenGL windows - the game
-  renders with SDL_GetWindowSurface() software pixel writes, so it would
-  not work even with EGL) and it needs a real KMS master.
+  The upstream KMSDRM driver cannot work there: it requires an EGL context for every
+  window, which forces OpenGL windows, and the game writes pixels through
+  SDL_GetWindowSurface(), so it would not work even with EGL; it also needs a real
+  KMS master.
 
-  So this driver keeps the name "KMSDRM" (the initramfs init sets
-  SDL_VIDEODRIVER=KMSDRM and the game sets the same hint - neither may
-  change) but implements it as a Linux framebuffer (/dev/fb0) video driver:
+  So this driver keeps the name KMSDRM (the initramfs init sets
+  SDL_VIDEODRIVER=KMSDRM and the game sets the same hint, and neither may change)
+  but implements it as a /dev/fb0 framebuffer driver:
 
     * the window surface is an ordinary CPU XRGB8888 surface;
-    * on each UpdateWindowFramebuffer it is scaled (nearest-neighbour,
-      aspect ratio preserved, centered) into a RAM back buffer and copied
-      to the mmapped /dev/fb0 (supporting 32-bit, 24-bit and 16-bit modes);
-    * keyboard (and mouse) input comes from SDL's own evdev pump, the same
-      one the dummy driver uses for its "evdev" variant.
+    * UpdateWindowFramebuffer scales it (nearest-neighbour, aspect ratio preserved,
+      centred) into a RAM back buffer and copies that to the mmapped /dev/fb0,
+      supporting 32-bit, 24-bit and 16-bit modes;
+    * keyboard and mouse input come from SDL's own evdev pump, the same one the
+      dummy driver uses for its "evdev" variant.
 
-  The driver is compiled under #ifdef SDL_VIDEO_DRIVER_KMSDRM exactly like
-  the upstream one, and is only enabled by the ISO's patched configure.
+  The driver is compiled under #ifdef SDL_VIDEO_DRIVER_KMSDRM exactly like the
+  upstream one, and is only enabled by the ISO's patched configure.
 */
 #include "../../SDL_internal.h"
 
@@ -353,10 +352,10 @@ static Uint32 SimpleFB_PackPixel(Uint32 xrgb)
 /*
  * Present the game's XRGB8888 window on the display.
  *
- * The window is scaled to FIT the framebuffer -- letterboxed and centered,
- * aspect ratio preserved (no stretching) -- with NEAREST-neighbour sampling
- * so the chunky pixel art stays crisp. Supports 32bpp (fast path for
- * standard XRGB8888), 24bpp and 16bpp framebuffers.
+ * The window is scaled to fit the framebuffer, letterboxed and centred, with the
+ * aspect ratio preserved and nearest-neighbour sampling so the chunky pixel art
+ * stays crisp. Handles 32bpp (a fast path for standard XRGB8888), 24bpp and 16bpp
+ * framebuffers.
  */
 static void SimpleFB_Present(const SDL_Surface *src)
 {

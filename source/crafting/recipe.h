@@ -3,16 +3,16 @@
  *             (Java: com.mojang.ld22.crafting.Recipe): a craftable result
  *             with its resource costs and its per-kind extra data.
  */
-#ifndef RECIPE_H
-#define RECIPE_H 1
+#ifndef CRAFTING_RECIPE_H_
+#define CRAFTING_RECIPE_H_ 1
 
 #include <string.h>
 
 #include "../item/item.h"
 #include "../utils/javalang.h"
-#include "../utils/arraylist.h"
+#include "../utils/array_list.h"
 
-#include "recipeids.h"
+#include "recipe_id.h"
 
 struct Resource;
 struct Player;
@@ -26,7 +26,7 @@ struct Recipe {
      * instanceof over the FurnitureRecipe, ResourceRecipe and ToolRecipe
      * subclasses.
      */
-    RecipeID id;
+    RecipeId id;
     /* Item* resource costs, heap-allocated.
      * Java: `public List<Item> costs` */
     ArrayList costs;
@@ -90,4 +90,4 @@ PUBLIC void recipe_deduct_cost(Recipe* this, struct Player* player);
 /* C-only: releases the cost items. */
 PUBLIC void recipe_free(Recipe* this);
 
-#endif /* RECIPE_H */
+#endif /* CRAFTING_RECIPE_H_ */

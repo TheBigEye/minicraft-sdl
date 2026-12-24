@@ -24,7 +24,7 @@ The build needs **one** of SDL 1.2, SDL2 or SDL3. Which one is picked is describ
 | NetBSD | `pkg_add -uu gmake pkgconf SDL3` (build with `gmake CC=cc SDL=3`, `/usr/pkg/bin` in `PATH`) |
 | macOS (Homebrew) | Xcode command line tools (Apple clang, `make`), then `brew install pkgconf sdl3`. Homebrew does not package SDL 1.2, so SDL3 is the supported flavor on macOS. |
 | Windows x64 (MSYS2 UCRT64) | `mingw-w64-ucrt-x86_64-gcc`, `make`, `mingw-w64-ucrt-x86_64-sdl3` |
-| Windows x86 (MSYS2 MINGW32) | `mingw-w64-i686-gcc`, `make`, `mingw-w64-i686-cmake` (MSYS2 has no 32-bit SDL3 package, so SDL3 on i686 Windows is built from source) |
+| Windows x86 (32-bit) | MSYS2 no longer provides a usable 32-bit toolchain, so the 32-bit release is cross-compiled on Linux: `gcc-mingw-w64-i686-win32`, `g++-mingw-w64-i686-win32`, then `make CC=i686-w64-mingw32-gcc-win32 SDL=3` with a static SDL3 built by CMake for `-DCMAKE_SYSTEM_NAME=Windows` |
 | Windows ARM64 (MSYS2 CLANGARM64) | `mingw-w64-clang-aarch64-clang`, `mingw-w64-clang-aarch64-pkgconf`, `mingw-w64-clang-aarch64-sdl3` (or `llvm-mingw` cross-compiler) |
 | Embedded / cross | any GCC cross toolchain via `CC=...`; add `NO_AUDIO=1` / `FB=1` as needed |
 
@@ -129,10 +129,11 @@ without an operating system installed, it should be able to play Minicraft.
 | `make` / `make all` | Classic single-variant build of the `game` binary |
 | `make run` | Build for this machine (provisioning what is missing) and run |
 | `make linux` / `win` / `mac` | Every target for that platform -> per-target zips (self-provisioning) |
+| `make r36s` | R36S (ArkOS / dArkOS) PortMaster port -> `dist/minicraft_<v>_r36s-arm64.zip`, see [`config/r36s`](config/r36s/README.md) |
 | `make bare` | Bootable multi-arch Linux ISO -> `dist/minicraft_<v>_iso-any.zip` |
 | `make bare-run` | `make bare`, then boot the ISO in QEMU |
 | `make clean` | Remove `build/`, `dist/`, `local/` and stray objects |
-| `make assets` | Force re-packing of `assets/*.png`/`*.wav` into C arrays (needs `python3`) |
+| `make assets` | Force re-packing of `assets/*.png`/`*.wav` and the sine table into C arrays (needs `python3`) |
 | `make vsconfig` | Generate `.vscode/` configuration for this machine |
 
 Platform targets take engine options through `EXTRA`, e.g.
@@ -162,13 +163,13 @@ config/          per-platform build orchestration (see config/README.md)
                    uname(), sets framebuffer/ALSA env and launches the matching
                    static game binary (minicraft-x86_64 or minicraft-i686)
 assets/          original game resources (PNG spritesheet, WAV sounds)
-scripts/         Python 3 asset packers (stdlib only) + the shared build engine
+scripts/         Python 3 asset/table packers (stdlib only) + the shared build engine
                  (minicraft.mk) used by every variant
 docs/            screenshots and documentation
 source/
   game.*           main loop, window creation, game state, win/death logic
-  sdlcompat.h      absorbs the SDL 1.2 / SDL2 / SDL3 differences
-  inputhandler.*   keyboard state (up/down/left/right/attack/menu)
+  sdl_compat.h     absorbs the SDL 1.2 / SDL2 / SDL3 differences
+  input_handler.*  keyboard state (input_up/input_down/input_left/input_right/input_attack/input_menu)
   gfx/             screen buffers, spritesheet, font drawing, light map
   level/           level generation, tiles and tile behavior
   entity/          entity system: vtables, mobs, furniture, items, particles
@@ -176,7 +177,9 @@ source/
   crafting/        crafting recipes
   screen/          menus (title, inventory, crafting, containers, ...)
   sound/           SDL audio-callback mixer
-  extern/          packed assets (icons_data.*, sound_data.c)
+  utils/           javalang.h (the Java vocabulary), ArrayList, java.util.Random, clock,
+                   fastmath (table-driven sin/cos for the 3D view)
+  extern/          packed assets (icons_data.*, sound_data.c, math_data.h)
 ```
 
 ---
@@ -209,8 +212,78 @@ the constructor, and the receiver passed explicitly as `this`:
 Tile* t = level->get_tile(level, x, y);             /* Java: level.getTile(x, y) */
 t->stepped_on(t, level, x, y, entity);              /* Java: t.steppedOn(level, x, y, entity) */
 int n = this->random.next_int(&this->random, 4);    /* Java: random.nextInt(4)   */
-if (current_menu) current_menu->tick(current_menu); /* Java: if (menu != null) menu.tick(); */
+if (game_menu) game_menu->tick(game_menu);           /* Java: if (menu != null) menu.tick(); */
+if (instanceof(e, ENTITY_PLAYER)) { ... }           /* Java: if (e instanceof Player) { ... } */
 ```
+
+`source/utils/javalang.h` is the vocabulary that makes this read like Java, and
+all of it is free at run time (macros and `static inline` functions):
+
+| Java                         | C                                        |
+|------------------------------|------------------------------------------|
+| `public` / `private` / `static` / `final` | `PUBLIC` / `PRIVATE` / `STATIC` / `FINAL` |
+| `@Override`                  | `OVERRIDE`                               |
+| `boolean`, `null`, `byte`, `String` | the same names (`byte` is unsigned, as Minicraft's `& 0xff` expects) |
+| `new T()`, `new T[n]`        | `new(T)`, `new_array(T, n)`              |
+| `x instanceof Player`        | `instanceof(x, ENTITY_PLAYER)`           |
+| `for (Entity e : list)`      | `for_each(Entity*, e, list)`             |
+| `@Override` in a constructor | `override(this->entity, tick, airwizard_tick)` |
+| every `@Override` of a class | `override_all(this->entity, airwizard, tick, render, die)` |
+| `array.length`               | `array_length(array)`                    |
+| `Math.min/max/abs/clamp`     | `math_min` `math_max` `math_abs` `math_clamp` |
+| `String.format` into a buffer | `string_format(buf, fmt, ...)` (bounded by the array's own size) |
+
+### Methods and inheritance
+
+A class declares each method **once**, as the prototype of its base
+implementation, and the struct slot takes its type from that prototype with
+`method()`. There is no `typedef` per method and no cast in the constructors.
+A subclass constructor overrides slots by name, the way Java overrides by name:
+
+```c
+/* entity.h: the slot is typed by the base implementation */
+PUBLIC void entity_tick(Entity* this);
+struct Entity { method(entity_tick) tick; /* ... */ };
+
+/* airwizard.c: installs airwizard_tick, airwizard_render, ... */
+override_all(this->mob.entity, airwizard, tick, render, touched_by, die, do_hurt);
+```
+
+The class that declares the methods does the same in its own constructor with
+`implement_all(this, entity, tick, render, ...)` (same macro, no `@Override`
+implied).
+
+Each name `m` installs `airwizard_m`, so the function is never spelled twice.
+The conversion to the slot's type happens inside `override()`, as the old
+casts did (the signatures of the subclasses' `this` differ from the base's),
+so it is as unchecked as before, but it is written once, in `javalang.h`, and
+`override_all` expands to plain stores: the generated code is identical to
+hand-written assignments.
+
+The VS Code C/C++ extension is not always in GNU mode and then does not know
+`__typeof__` or the `__builtin_*` functions these macros use, so
+`javalang.h` gives it simpler stand-ins behind `#ifdef __INTELLISENSE__`
+(real compilers never see them). `make vsconfig` generates a GNU-mode
+configuration (`gnu11`, a `*-gcc-*` IntelliSense mode).
+
+`for_each` is Java's enhanced `for` over an `ArrayList` (a list or a pointer to
+one); `break`, `continue` and `return` work inside it. A loop that removes
+elements while walking the list keeps its index, as in Java.
+
+### Naming
+
+One rule per kind of name, so any file reads like any other:
+
+- **Types** are PascalCase, as Java classes: `Player`, `TileId`, `MenuId`.
+- **Enum constants** carry the enum's name as a prefix: `TILE_GRASS`,
+  `ENTITY_PLAYER`, `ITEM_TOOL`, `TOOL_AXE`, `MENU_TITLE`, `SOUND_PICKUP`.
+- **Methods** are the lowercase class name, an underscore and the Java name in
+  snake_case: `player_find_start_pos()`; the receiver is always `this`, and a
+  function that replaces a base-class method is marked `OVERRIDE`.
+- **Static fields** are `class_camelCase` (`game_gameTime`, `input_up`,
+  `resource_wood`); static constants are `CLASS_NAME` (`TOOLITEM_MAX_LEVEL`).
+- **Files** are the class name in snake_case (`power_glove_item.c`) and header
+  guards are the path in capitals (`ENTITY_MOB_H_`).
 ---
 
 ## Releases & CI
@@ -249,6 +322,7 @@ minicraft_<v>_serenity-x64.zip  SerenityOS x86_64 (SDL2 Ports, matching OS revis
 minicraft_<v>_riscos-arm32.zip  RISC OS ARM32 (static SDL3)
 minicraft_<v>_freedos-x86.zip   FreeDOS x86 (DJGPP, static SDL3, no audio)
 minicraft_<v>_iso-any.zip       Bootable multi-arch Linux ISO (BIOS+UEFI, i686+x86_64)
+minicraft_<v>_r36s-arm64.zip    R36S PortMaster port (AArch64, system SDL2)
 ```
 
 In **Test build mode**, the `publish` job verifies every `.zip` archive with

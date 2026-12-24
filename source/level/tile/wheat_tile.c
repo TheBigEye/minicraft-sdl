@@ -3,41 +3,40 @@
  *
  * The data byte is the age, which climbs up to 50. Once ripe it is
  * harvested by hitting or stepping on it: it drops seeds and, from age 40
- * onwards, wheat as well, topping out at 50. The shovel just pulls it up.
+ * onwards, wheat as well, topping out at 50. It only ripens by day. The shovel just pulls it up.
  */
 #include "tile.h"
 #include "wheat_tile.h"
 
 #include <stdlib.h>
 
-#include "../../entity/itementity.h"
+#include "../../entity/item_entity.h"
 #include "../../entity/player.h"
+#include "../../game.h"
+#include "../../updater.h"
 #include "../../gfx/color.h"
+#include "../../gfx/daylight.h"
 #include "../../item/item.h"
-#include "../../item/resourceitem.h"
+#include "../../item/resource_item.h"
 
 
 /* Constructor: a crop that is harvested once ripe. */
-PUBLIC void wheat_tile_init(Tile* this, TileID id) {
+PUBLIC void wheat_tile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->render     = wheattile_render;
-    this->tick       = wheattile_tick;
-    this->hurt       = wheattile_hurt;
-    this->stepped_on = wheattile_stepped_on;
-    this->interact   = wheattile_interact;
+    override_all(this, wheattile, render, tick, hurt, stepped_on, interact);
 }
 
 
 /* The shovel pulls the crop up and leaves plain dirt. */
-PUBLIC boolean wheattile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
+PUBLIC OVERRIDE boolean wheattile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
     (void) this;
     (void) attackDir;
 
-    if (item->id == TOOL) {
-        if (item->add.tool.type == SHOVEL) {
+    if (item->id == ITEM_TOOL) {
+        if (item->add.tool.type == TOOL_SHOVEL) {
             if (player_pay_stamina(player, 4 - item->add.tool.level)) {
-                level->set_tile(level, xt, yt, tiles[DIRT], 0);
+                level->set_tile(level, xt, yt, tile_tiles[TILE_DIRT], 0);
                 return true;
             }
         }
@@ -61,7 +60,7 @@ PUBLIC void wheattile_harvest(Tile* this, Level* level, int x, int y) {
         ItemEntity* ent = new(ItemEntity);
         Item res;
 
-        resourceitem_create(&res, &seeds);
+        resourceitem_create(&res, &resource_seeds);
 
         int xx = x * 16 + random->next_int(random, 10) + 3;
         int yy = y * 16 + random->next_int(random, 10) + 3;
@@ -82,7 +81,7 @@ PUBLIC void wheattile_harvest(Tile* this, Level* level, int x, int y) {
         ItemEntity* ent = new(ItemEntity);
         Item res;
 
-        resourceitem_create(&res, &wheat);
+        resourceitem_create(&res, &resource_wheat);
 
         int xx = x * 16 + random->next_int(random, 10) + 3;
         int yy = y * 16 + random->next_int(random, 10) + 3;
@@ -91,12 +90,12 @@ PUBLIC void wheattile_harvest(Tile* this, Level* level, int x, int y) {
         level->add(level, (Entity*) ent);
     }
 
-    level->set_tile(level, x, y, tiles[DIRT], 0);
+    level->set_tile(level, x, y, tile_tiles[TILE_DIRT], 0);
 }
 
 
 /* A hit harvests the wheat. */
-PUBLIC void wheattile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
+PUBLIC OVERRIDE void wheattile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
     (void) source;
     (void) dmg;
     (void) attackDir;
@@ -106,7 +105,7 @@ PUBLIC void wheattile_hurt(Tile* this, Level* level, int x, int y, Mob* source, 
 
 
 /* Stepping on ripe wheat harvests it, 1 in 60 per step. */
-PUBLIC void wheattile_stepped_on(Tile* this, Level* level, int xt, int yt, Entity* entity) {
+PUBLIC OVERRIDE void wheattile_stepped_on(Tile* this, Level* level, int xt, int yt, Entity* entity) {
     (void) entity;
 
     if (this->random.next_int(&this->random, 60) != 0) return;
@@ -117,31 +116,35 @@ PUBLIC void wheattile_stepped_on(Tile* this, Level* level, int xt, int yt, Entit
 
 
 /* Draws the growth stage; golden once it is nearly ready, at age 50. */
-PUBLIC void wheattile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+PUBLIC OVERRIDE void wheattile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
     (void) this;
 
     int age = level->get_data(level, x, y);
-    int col = get_color4(level->dirtColor - 121, level->dirtColor - 11, level->dirtColor, 50);
+    int col = color_get4(level->dirtColor - 121, level->dirtColor - 11, level->dirtColor, 50);
     int icon = age / 10;
 
     if (icon >= 3) {
-        col = get_color4(level->dirtColor - 121, level->dirtColor - 11, 50 + icon * 100, 40 + (icon - 3) * 2 * 100);
+        col = color_get4(level->dirtColor - 121, level->dirtColor - 11, 50 + icon * 100, 40 + (icon - 3) * 2 * 100);
 
-        if (age == 50) col = get_color4(0, 0, 50 + icon * 100, 40 + (icon - 3) * 2 * 100);
+        if (age == 50) col = color_get4(0, 0, 50 + icon * 100, 40 + (icon - 3) * 2 * 100);
 
         icon = 3;
     }
 
-    screen->render(screen, x * 16 + 0, y * 16 + 0, 4 + 3 * 32 + icon, col, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 0, 4 + 3 * 32 + icon, col, 0);
-    screen->render(screen, x * 16 + 0, y * 16 + 8, 4 + 3 * 32 + icon, col, 1);
-    screen->render(screen, x * 16 + 8, y * 16 + 8, 4 + 3 * 32 + icon, col, 1);
+    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(6 + icon, 10), col, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(6 + icon, 10), col, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(6 + icon, 10), col, 1);
+    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(6 + icon, 10), col, 1);
 }
 
 
-/* Grows on half of the ticks, up to age 50. */
-PUBLIC void wheattile_tick(Tile* this, Level* level, int xt, int yt) {
+/*
+ * Grows on half of the ticks, up to age 50, and only by day.
+ * Java: WheatTile.tick() of Minicraft Delux (`level.game.dayTime < 3`)
+ */
+PUBLIC OVERRIDE void wheattile_tick(Tile* this, Level* level, int xt, int yt) {
     if (this->random.next_int(&this->random, 2) == 0) return;
+    if (updater_dayTime >= DAYLIGHT_FIRST_DARK) return;
 
     int age = level->get_data(level, xt, yt);
 

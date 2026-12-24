@@ -2,8 +2,8 @@
  * workbench.h - The Workbench: the main crafting station
  *               (Java: com.mojang.ld22.entity.Workbench).
  */
-#ifndef WORKBENCH_H
-#define WORKBENCH_H 1
+#ifndef ENTITY_WORKBENCH_H_
+#define ENTITY_WORKBENCH_H_ 1
 
 #include "furniture.h"
 
@@ -16,6 +16,6 @@ typedef Furniture Workbench;
 PUBLIC void workbench_create(Workbench* this);
 
 /* Java: Workbench.use(Player, int) */
-PUBLIC boolean workbench_use(Workbench* this, struct Player* player, int attackDir);
+PUBLIC OVERRIDE boolean workbench_use(Workbench* this, struct Player* player, int attackDir);
 
-#endif /* WORKBENCH_H */
+#endif /* ENTITY_WORKBENCH_H_ */

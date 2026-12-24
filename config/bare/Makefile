@@ -9,7 +9,7 @@
 #   make -C config/bare iso          assemble the hybrid Limine ISO
 #   make -C config/bare zip          pack dist/bare into the release zip
 #   make -C config/bare run          boot the ISO in QEMU (BIOS=1, ARCH=i686)
-#   make -C config/bare clean        wipe the platform's build/ and dist/ bits
+#   make -C config/bare clean        remove the platform's build/ and dist/ output
 #
 # Run config/bare/build.py first: it resolves both toolchains (x86_64 + i686),
 # provisions static ALSA + SDL2 for both architectures, Limine and the Linux
@@ -39,7 +39,7 @@ $(error run config/bare/build.py first -- it resolves toolchains and writes loca
 endif
 include $(ROOT)/local/env-bare.mk
 
-# Every .c under source/ (the game itself is untouched; init lives in iso/).
+# Every .c under source/. init.c lives in iso/ and is built separately.
 GAME_SRCS := $(shell find $(SRC) -name '*.c' | sort)
 
 # Resolved by config/bare/build.py into local/env-bare.mk.

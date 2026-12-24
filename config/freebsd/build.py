@@ -2,7 +2,7 @@
 # =============================================================================
 # config/freebsd/build.py -- FreeBSD platform orchestrator (SDL3 only)
 #
-# Mirrors the FreeBSD targets of the release matrix:
+# The FreeBSD targets of the release matrix:
 #
 #   freebsd-x64     FreeBSD x86_64 (amd64), base Clang (cc), SDL3
 #   freebsd-arm64   FreeBSD aarch64 (arm64), base Clang (cc), SDL3

@@ -3,7 +3,8 @@
  *
  * A single implementation for all three ores: the resource it drops, and
  * with it the colour of the vein, is decided when it is built. The pickaxe
- * wears it down until it turns into dirt.
+ * wears it down until it turns into dirt. Veins also glow a little, which
+ * is how they show in a dark cave.
  */
 #include "tile.h"
 #include "ore_tile.h"
@@ -11,49 +12,67 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "../../entity/itementity.h"
-#include "../../entity/particle/smashparticle.h"
-#include "../../entity/particle/textparticle.h"
+#include "../../entity/item_entity.h"
+#include "../../entity/particle/smash_particle.h"
+#include "../../entity/particle/text_particle.h"
 #include "../../gfx/color.h"
 #include "../../item/item.h"
 #include "../../item/resource/resource.h"
-#include "../../item/resourceitem.h"
+#include "../../item/resource_item.h"
 
 
 /* Constructor: stores the resource to drop and derives the vein's colour. */
-PUBLIC void oretile_init(Tile* this, TileID id, Resource* toDrop) {
+PUBLIC void oretile_init(Tile* this, TileId id, Resource* toDrop) {
     tile_init(this, id);
 
-    this->render      = oretile_render;
-    this->may_pass    = oretile_may_pass;
-    this->hurt        = oretile_hurt;
-    this->bumped_into = oretile_bumped_into;
-    this->interact    = oretile_interact;
+    override_all(this, oretile, render, may_pass, hurt, bumped_into, interact, get_light_radius, get_light_intens_reduce);
 
     this->add.ore.toDrop = toDrop;
     this->add.ore.color = toDrop->color & 0xffff00;
 }
 
 
-/* Ore is solid. Java: OreTile.mayPass() { return false; } */
-PUBLIC boolean oretile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
+/* Veins glow faintly, enough to find one in the dark. Java: OreTile.getLightRadius() { return 3; } (Minicraft Delux) */
+PUBLIC OVERRIDE int oretile_get_light_radius(Tile* this, Level* level, int x, int y) {
     (void) this;
     (void) level;
     (void) x;
     (void) y;
 
-#ifdef GODMODE
-    if (e->type == PLAYER) return true;
-#else
-    (void) e;
-#endif
+    return 3;
+}
+
+
+/* The glow is held far back, to a quarter of full. Java: OreTile.getLightIntensReduce() { return 180; } (Minicraft Delux) */
+PUBLIC OVERRIDE int oretile_get_light_intens_reduce(Tile* this, Level* level, int x, int y) {
+    (void) this;
+    (void) level;
+    (void) x;
+    (void) y;
+
+    return 180;
+}
+
+
+/* Ore is solid. Java: OreTile.mayPass() { return false; } */
+PUBLIC OVERRIDE boolean oretile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
+    (void) this;
+    (void) level;
+    (void) x;
+    (void) y;
+
+    #ifdef GODMODE
+        if (instanceof(e, ENTITY_PLAYER)) return true;
+    #else
+        (void) e;
+    #endif
 
     return false;
 }
 
 
 /* Bumping into a vein deals 3 damage. Java: OreTile.bumpedInto() */
-PUBLIC void oretile_bumped_into(Tile* this, Level* level, int xt, int yt, Entity* entity) {
+PUBLIC OVERRIDE void oretile_bumped_into(Tile* this, Level* level, int xt, int yt, Entity* entity) {
     (void) level;
 
     entity->hurt_tile(entity, this->id, xt, yt, 3);
@@ -61,13 +80,13 @@ PUBLIC void oretile_bumped_into(Tile* this, Level* level, int xt, int yt, Entity
 
 
 /* Draws the vein, re-tinted every frame with the resource's colour. */
-PUBLIC void oretile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
-    this->add.ore.color = (this->add.ore.toDrop->color & 0xffffff00) + get_color(level->dirtColor);
+PUBLIC OVERRIDE void oretile_render(Tile* this, Screen* screen, Level* level, int x, int y) {
+    this->add.ore.color = (this->add.ore.toDrop->color & 0xffffff00) + color_get(level->dirtColor);
 
-    screen->render(screen, x * 16 + 0, y * 16 + 0, 17 + 1 * 32, this->add.ore.color, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 0, 18 + 1 * 32, this->add.ore.color, 0);
-    screen->render(screen, x * 16 + 0, y * 16 + 8, 17 + 2 * 32, this->add.ore.color, 0);
-    screen->render(screen, x * 16 + 8, y * 16 + 8, 18 + 2 * 32, this->add.ore.color, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 0, SPRITE(15, 8), this->add.ore.color, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 0, SPRITE(16, 8), this->add.ore.color, 0);
+    screen->render(screen, x * 16 + 0, y * 16 + 8, SPRITE(15, 9), this->add.ore.color, 0);
+    screen->render(screen, x * 16 + 8, y * 16 + 8, SPRITE(16, 9), this->add.ore.color, 0);
 }
 
 
@@ -82,10 +101,8 @@ PUBLIC void oretile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg) {
     level->add(level, &smash->entity);
 
     TextParticle* txt = new(TextParticle);
-    String tx_ = new_array(char, 16);
-
-    sprintf(tx_, "%d", dmg);
-    textparticle_create(txt, tx_, x * 16 + 8, y * 16 + 8, get_color4(-1, 500, 500, 500));
+    String tx_ = string_value_of(dmg);
+    textparticle_create(txt, tx_, x * 16 + 8, y * 16 + 8, color_get4(-1, 500, 500, 500));
     level->add(level, &txt->entity);
 
     Random* random = &this->random;
@@ -94,7 +111,7 @@ PUBLIC void oretile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg) {
         int count = random->next_int(random, 2);
 
         if (damage >= random->next_int(random, 10) + 3) {
-            level->set_tile(level, x, y, tiles[DIRT], 0);
+            level->set_tile(level, x, y, tile_tiles[TILE_DIRT], 0);
             count += 2;
         } else {
             level->set_data(level, x, y, damage);
@@ -116,11 +133,11 @@ PUBLIC void oretile_hurt_dmg(Tile* this, Level* level, int x, int y, int dmg) {
 
 
 /* The pickaxe mines the vein, spending stamina. */
-PUBLIC boolean oretile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
+PUBLIC OVERRIDE boolean oretile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir) {
     (void) attackDir;
 
-    if (item->id == TOOL) {
-        if (item->add.tool.type == PICKAXE) {
+    if (item->id == ITEM_TOOL) {
+        if (item->add.tool.type == TOOL_PICKAXE) {
             if (player_pay_stamina(player, 6 - item->add.tool.level)) {
                 oretile_hurt_dmg(this, level, xt, yt, 1);
                 return true;
@@ -133,7 +150,7 @@ PUBLIC boolean oretile_interact(Tile* this, Level* level, int xt, int yt, Player
 
 
 /* Generic hits do not damage it: they only show the impact. */
-PUBLIC void oretile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
+PUBLIC OVERRIDE void oretile_hurt(Tile* this, Level* level, int x, int y, Mob* source, int dmg, int attackDir) {
     (void) source;
     (void) dmg;
     (void) attackDir;

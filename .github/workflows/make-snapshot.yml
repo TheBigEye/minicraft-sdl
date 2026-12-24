@@ -2,29 +2,30 @@
 #  Make snapshot
 # ============================================================================
 #  Builds every development target from the current HEAD and publishes a
-#  GitHub pre-release (or runs in "Test build mode" to validate builds and zip
-#  packaging without creating a tag or pre-release).
+#  GitHub pre-release. Test build mode validates the builds and the zip
+#  packaging without creating a tag or a pre-release.
 #
 #  Usage:    "Run workflow" > Make snapshot > version = v1.1.2-dev1
-#            (base X.Y.Z must match source/version.h - prepare enforces it;
-#            enable "Test build mode" to test builds/zips safely without
-#            publishing a pre-release or failing on an existing tag).
+#            The base X.Y.Z must match source/version.h, which prepare
+#            enforces. Test build mode tolerates an existing tag or a version
+#            mismatch.
 #
 #  Pipeline:
 #    prepare  validate the tag, generate the changelog of the dev series
-#    build    the target matrix in parallel - one job per <os>-<arch>
-#    publish  verify the packaged zips and publish the pre-release (or upload
-#             them as a workflow artifact in test build mode)
+#    build    the target matrix, one job per <os>-<arch>
+#    publish  verify the zips and publish the pre-release, or upload them as a
+#             workflow artifact in test build mode
 #
 #  Release zips (one per target: minicraft_<v>_<target>.zip):
 #    Windows   minicraft_<v>_win-x64.zip     (UCRT64, SDL3)
-#              minicraft_<v>_win-x86.zip     (MINGW32, SDL3)
+#              minicraft_<v>_win-x86.zip     (mingw-w64 cross, SDL3)
 #              minicraft_<v>_win-arm64.zip   (CLANGARM64, SDL3)
 #    macOS     minicraft_<v>_mac-arm64.zip   (Apple Silicon, static SDL3 .app)
 #              minicraft_<v>_mac-intel.zip   (Intel x86_64,  static SDL3 .app)
 #    Linux     minicraft_<v>_linux-x64.zip     (x86_64,  static SDL3, FB=1)
 #              minicraft_<v>_linux-x86.zip     (i686,    static SDL3, FB=1)
 #              minicraft_<v>_linux-arm64.zip   (aarch64, static SDL3, FB=1)
+#              minicraft_<v>_r36s-arm64.zip    (R36S PortMaster port, SDL2)
 #              minicraft_<v>_linux-armv7.zip   (armv7hf, static SDL3, FB=1)
 #              minicraft_<v>_linux-riscv64.zip (riscv64, static SDL3, FB=1)
 #    FreeBSD   minicraft_<v>_freebsd-x64.zip   (x86_64,  SDL3)
@@ -39,15 +40,13 @@
 #    FreeDOS   minicraft_<v>_freedos-x86.zip   (DJGPP, static SDL3, no sound)
 #    Bare/ISO  minicraft_<v>_iso-any.zip       (Limine BIOS+UEFI, i686+x86_64)
 #
-#  Speed and reuse across runs (details in .github/actions/build-variant):
-#    * the MSYS2 environments and the SDL source builds are cached, so a
-#      re-trigger reuses the previous run's toolchain and compiled SDL
-#      instead of paying the 5-10 minute build again;
-#    * re-dispatching the same version cancels the in-flight run of that
-#      version (concurrency group below).
+#  The MSYS2 environments and the SDL source builds are cached, so a
+#  re-trigger reuses the toolchain and the compiled SDL of the previous run
+#  instead of paying the 5 to 10 minute build again. Dispatching the same
+#  version again cancels the run already in flight (concurrency group below).
 #
-#  The per-variant pipeline itself lives in .github/actions/build-variant,
-#  shared with make-release.yml so the two workflows cannot drift apart.
+#  The per-variant pipeline is in .github/actions/build-variant, shared with
+#  make-release.yml so the two workflows cannot drift apart.
 # ============================================================================
 name: Make snapshot
 
@@ -68,8 +67,8 @@ permissions:
   contents: write
 
 concurrency:
-  # One run per version at a time (separate group for test builds so a test
-  # run never cancels a real snapshot).
+  # One run per version at a time. Test builds use their own group, so a test
+  # run never cancels a real snapshot.
   group: make-snapshot-${{ inputs.test_build && 'test-' || '' }}${{ inputs.version }}
   cancel-in-progress: true
 
@@ -127,9 +126,9 @@ jobs:
           fi
 
           # --- 4. Changelog start point --------------------------------------
-          # Highest existing vX.Y.Z-devM tag with M < N; when there is no
-          # earlier pre-release of this series, fall back to the newest
-          # stable tag (and to the whole history when no stable exists).
+          # Highest existing vX.Y.Z-devM tag with M < N. With no earlier
+          # pre-release of the series it falls back to the newest stable tag,
+          # and to the whole history when there is no stable tag either.
           PREV=""
           for t in $(git tag --list "${BASE}-dev*" | sort -V); do
             n="${t##*-dev}"
@@ -198,19 +197,18 @@ jobs:
     name: Build ${{ matrix.pkg_tag }} (${{ matrix.os_name }})
     needs: prepare
     runs-on: ${{ matrix.os }}
-    # The i686 Windows job compiles SDL3 from source (a no-op once the build
-    # cache is warm); a hard cap keeps a wedged job from holding the workflow.
+    # The i686 Windows row compiles SDL3 from source, which is a no-op once the
+    # cache is warm. The hard cap keeps a wedged job from holding the workflow.
     timeout-minutes: ${{ matrix.kind == 'serenity' && 180 || 60 }}
     strategy:
       fail-fast: false
       matrix:
         include:
           # ---- Windows (SDL3 only, static exe with sound) -------------------
-          # 64-bit x86 uses MSYS2 UCRT64 (packages SDL3). 32-bit x86 uses
-          # MINGW32 and builds SDL3 from source via CMake (cached across runs).
-          # ARM64 runs natively on GitHub's windows-11-arm runner using MSYS2
-          # CLANGARM64 (which ships prebuilt mingw-w64-clang-aarch64-sdl3 with
-          # static libSDL3.a).
+          # 64-bit x86 uses MSYS2 UCRT64, which packages SDL3. 32-bit x86 is
+          # cross-compiled on ubuntu-24.04, see the next row. ARM64 runs
+          # natively on windows-11-arm with MSYS2 CLANGARM64, which ships
+          # mingw-w64-clang-aarch64-sdl3 with a static libSDL3.a.
           - os: windows-latest
             os_name: Windows
             kind: msys2
@@ -219,13 +217,17 @@ jobs:
             packages: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-sdl3
             cc: gcc
             make_args: SDL=3
-          - os: windows-latest
+
+          # ---- win-x86: cross-compiled, MSYS2 has no 32-bit toolchain ------
+          # MSYS2 retired 32-bit Windows on 2026-12-15, so the i686 binary is
+          # cross-compiled on ubuntu-24.04 with mingw-w64. make-release.yml
+          # explains the details on the same row. Keep both rows identical.
+          - os: ubuntu-24.04
             os_name: Windows
-            kind: msys2
+            kind: win-cross
             pkg_tag: win-x86
-            msystem: MINGW32
-            packages: mingw-w64-i686-gcc mingw-w64-i686-cmake
-            cc: gcc
+            apt: gcc-mingw-w64-i686-win32 g++-mingw-w64-i686-win32
+            cc: i686-w64-mingw32-gcc-win32
             make_args: SDL=3
             sdl_source_ref: release-3.4.20
           - os: windows-11-arm
@@ -238,10 +240,10 @@ jobs:
             make_args: SDL=3
 
           # ---- macOS (SDL3 only, static SDL3 built from source, .app) -------
-          # Both Apple Silicon (arm64) and Intel (x86_64) are built on the
-          # Apple Silicon runner (macos-latest) by compiling SDL3 statically
-          # for each architecture (cached across runs). The resulting
-          # Minicraft.app bundles carry zero Homebrew dylib dependencies.
+          # Apple Silicon (arm64) and Intel (x86_64) are both built on the
+          # Apple Silicon runner (macos-latest) by compiling SDL3 statically per
+          # architecture, cached across runs, so Minicraft.app depends on no
+          # Homebrew dylib.
           - os: macos-latest
             os_name: macOS
             kind: macos
@@ -262,14 +264,14 @@ jobs:
             sdl_source_ref: release-3.4.20
 
           # ---- Linux (SDL3 only, static SDL3 built from source, FB=1) -------
-          # Every Linux target compiles static libSDL3.a from source on
-          # Ubuntu 24.04 (glibc 2.39) with runtime dlopen() for X11, Wayland,
-          # KMSDRM/framebuffer, ALSA and PulseAudio (plus PipeWire/udev/D-Bus
-          # on native builds), so the resulting binary runs on modern Linux
-          # distros without needing libSDL3.so installed. x64 and arm64 build
-          # natively (ubuntu-24.04 / ubuntu-24.04-arm); x86 (i686), armv7
-          # (armhf / Raspberry Pi) and riscv64 cross-compile with GCC against
-          # an isolated multimedia header/SONAME sysroot.
+          # Every Linux target compiles a static libSDL3.a from source on
+          # Ubuntu 24.04 (glibc 2.39), with dlopen() at run time for X11,
+          # Wayland, KMSDRM/framebuffer, ALSA and PulseAudio (plus PipeWire,
+          # udev and D-Bus on native builds), so the binary runs on modern
+          # distros without libSDL3.so. x64 and arm64 build natively
+          # (ubuntu-24.04, ubuntu-24.04-arm); x86 (i686), armv7 (armhf,
+          # Raspberry Pi) and riscv64 cross-compile with GCC against an
+          # isolated multimedia header and SONAME sysroot.
           - os: ubuntu-24.04
             os_name: Linux
             kind: linux-native
@@ -314,11 +316,20 @@ jobs:
             make_args: SDL=3 FB=1
             sdl_source_ref: release-3.4.20
 
-          # ---- BSD family (SDL3 only, built in QEMU VMs via vmactions) ------
-          # FreeBSD 15.x, OpenBSD 8.x and NetBSD 11.x run inside real BSD VMs
-          # on ubuntu-24.04 (vmactions recommends the x86_64 Ubuntu runner even
-          # for aarch64 guests). Packages are cached in the prepared VM image
-          # (cache-after-prepare: true) so subsequent runs skip installation.
+          # ---- R36S handheld (PortMaster, SDL2, glibc 2.27) --------------
+          # The linux-arm64 row above needs a newer glibc than ArkOS has.
+          - os: ubuntu-24.04
+            os_name: R36S
+            kind: r36s
+            pkg_tag: r36s-arm64
+            cc: zig cc
+            make_args: SDL=2
+
+          # ---- BSD family (SDL3 only, built in QEMU VMs through vmactions) --
+          # FreeBSD 15.x, OpenBSD 8.x and NetBSD 11.x run in real BSD VMs on
+          # ubuntu-24.04, which vmactions recommends even for aarch64 guests.
+          # The prepared VM image is cached (cache-after-prepare: true), so
+          # later runs skip installing the packages.
           - os: ubuntu-24.04
             os_name: FreeBSD
             kind: freebsd
@@ -389,10 +400,10 @@ jobs:
             make_args: SDL=3 NO_AUDIO=1
 
           # ---- Bare / ISO (hybrid multi-arch Linux ISO) ---------------------
-          # config/bare/build.py builds a hybrid Limine ISO (BIOS + UEFI x64 +
-          # UEFI IA-32, CD + USB) carrying two minimal Linux kernels (x86_64
-          # and i686) and one shared initramfs with a 32-bit static /init plus
-          # both static game binaries (minicraft-x86_64 and minicraft-i686).
+          # config/bare/build.py builds a hybrid Limine ISO (BIOS, UEFI x64,
+          # UEFI IA-32, CD and USB) carrying two minimal kernels (x86_64 and
+          # i686) and one shared initramfs with a 32-bit static /init plus both
+          # static game binaries (minicraft-x86_64 and minicraft-i686).
           - os: ubuntu-24.04
             os_name: Linux
             kind: bare
@@ -401,9 +412,9 @@ jobs:
             cc: gcc
             make_args: ""
     steps:
-      # The composite action below is resolved from the workspace, so the
-      # source must be checked out in THIS job: every job starts on an empty
-      # runner and prepare's checkout does not carry over to it.
+      # The composite action comes from the workspace, so every job needs its
+      # own checkout: each job starts on an empty runner and prepare's checkout
+      # does not carry over.
       - name: Check out repository
         uses: actions/checkout@v4
 

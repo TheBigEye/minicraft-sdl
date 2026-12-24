@@ -22,18 +22,15 @@
  * box of the crafting stations.
  */
 PUBLIC void furnace_create(Furnace* this) {
-    /* XXX ew: the name has to outlive this call, so it is heap-allocated. */
-    String name = new_array(char, strlen("Furnace") + 1);
-
-    strcpy(name, "Furnace");
-
-    furniture_create(this, name);
+    /* The name has to outlive this call: Furniture owns a heap copy of it
+     * (Java: `super("Furnace")`). */
+    furniture_create(this, string_new("Furnace"));
 
     /* Java: class Furnace extends Furniture */
-    this->entity.use = (entity_use_fn) furnace_use;
+    override_all(this->entity, furnace, use);
 
-    this->entity.type = FURNACE;
-    this->col = get_color4(-1, 000, 222, 333);
+    this->entity.type = ENTITY_FURNACE;
+    this->col = color_get4(-1, 000, 222, 333);
     this->sprite = 3;
     this->entity.xr = 3;
     this->entity.yr = 2;
@@ -41,13 +38,13 @@ PUBLIC void furnace_create(Furnace* this) {
 
 
 /* Opens the crafting menu on the furnace recipe list; it always succeeds. */
-PUBLIC boolean furnace_use(Furnace* this, struct Player* player, int attackDir) {
+PUBLIC OVERRIDE boolean furnace_use(Furnace* this, struct Player* player, int attackDir) {
     (void) this;
     (void) player;
     (void) attackDir;
 
-    crmenu_recipes = &furnaceRecipes;
-    game_set_menu(mid_CRAFTING);
+    craftingmenu_recipes = &crafting_furnaceRecipes;
+    game_set_menu(MENU_CRAFTING);
 
     return true;
 }

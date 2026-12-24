@@ -10,7 +10,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 
 FROM dependencies AS sdk
 # Upstream checks for sudo even on the unprivileged install and Ports paths.
-# Do not grant ubuntu sudo access or carry sudo into the runtime stage.
+# ubuntu gets no sudo, and none is carried into the runtime stage.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sudo \
     && rm -rf /var/lib/apt/lists/*
 USER ubuntu

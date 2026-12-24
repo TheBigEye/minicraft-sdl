@@ -9,7 +9,7 @@
 #include "../game.h"
 #include "../gfx/color.h"
 #include "../gfx/font.h"
-#include "../inputhandler.h"
+#include "../input_handler.h"
 #include "menu.h"
 
 
@@ -28,17 +28,16 @@ AboutMenu aboutmenu;
 
 /* Java: new AboutMenu(). Installs the methods. */
 PUBLIC void aboutmenu_create(AboutMenu* this) {
-    this->menu.tick = aboutmenu_tick;
-    this->menu.render = aboutmenu_render;
+    override_all(this->menu, aboutmenu, tick, render);
     this->menu.init = aboutmenu_init;
 }
 
 
 /* Java: AboutMenu.tick(). Any confirm returns to the parent menu. */
-PUBLIC void aboutmenu_tick(Menu* this) {
+PUBLIC OVERRIDE void aboutmenu_tick(Menu* this) {
     (void) this;
 
-    if (attack.clicked || menu.clicked) {
+    if (input_attack.clicked || input_menu.clicked) {
         game_set_menu(menu_parent);
     }
 }
@@ -51,14 +50,14 @@ PUBLIC void aboutmenu_init(Menu* this) {
 
 
 /* Java: AboutMenu.render(Screen). Draws the static credits lines. */
-PUBLIC void aboutmenu_render(Menu* this, Screen* screen) {
+PUBLIC OVERRIDE void aboutmenu_render(Menu* this, Screen* screen) {
     (void) this;
 
     screen->clear(screen, 0);
 
-    int col = get_color4(0, 333, 333, 333);
+    int col = color_get4(0, 333, 333, 333);
 
-    font_draw(s1, strlen(s1), screen, 2 * 8 + 4, 1 * 8, get_color4(0, 555, 555, 555));
+    font_draw(s1, strlen(s1), screen, 2 * 8 + 4, 1 * 8, color_get4(0, 555, 555, 555));
 
     font_draw(s2, strlen(s2), screen, 0 * 8 + 4, 3 * 8, col);
     font_draw(s3, strlen(s3), screen, 0 * 8 + 4, 4 * 8, col);

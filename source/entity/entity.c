@@ -12,8 +12,12 @@
 
 #include "../item/item.h"
 #include "../level/tile/tile.h"
-#include "../level/tile/tileids.h"
-#include "../log.h"
+#include "../level/tile/tile_id.h"
+#include "../debug_handler.h"
+
+
+/* C-only: counter mixed into every entity's Random seed, see entity_create(). */
+STATIC unsigned long long int entity_seedUniquifier = 0;
 
 
 /*
@@ -23,30 +27,48 @@
  * collision radius is 6 pixels, as in the original.
  */
 PUBLIC void entity_create(Entity* this) {
-    this->tick             = entity_tick;
-    this->render           = entity_render;
-    this->blocks           = entity_blocks;
-    this->hurt             = entity_hurt;
-    this->hurt_tile        = entity_hurt_tile;
-    this->touched_by       = entity_touched_by;
-    this->is_blockable_by  = entity_is_blockable_by;
-    this->touch_item       = entity_touch_item;
-    this->can_swim         = entity_can_swim;
-    this->use              = entity_use;
-    this->get_light_radius = entity_get_light_radius;
-    this->die              = entity_die;
-    this->do_hurt          = entity_do_hurt;
-    this->is_swimming      = entity_is_swimming;
-    this->free             = entity_free;
+    /* Two calls: implement_all() takes up to sixteen methods and Entity has seventeen. */
+    implement_all(
+        this,
+        entity,
+        tick,
+        render,
+        blocks,
+        hurt,
+        hurt_tile,
+        touched_by,
+        is_blockable_by,
+        touch_item,
+        can_swim,
+        use
+    );
+    implement_all(
+        this,
+        entity,
+        get_light_radius,
+        get_light_intens_reduce,
+        get_light_y_shift,
+        die, do_hurt,
+        is_swimming,
+        free
+    );
 
     this->x = this->y = 0;
     this->xr = this->yr = 6;
+    /* Not in any bucket until level_add() puts it in one. */
+    this->tileX = this->tileY = -1;
     this->removed = false;
     this->level = null;
-    this->type = NONE;
+    this->type = ENTITY_NONE;
 
+    /*
+     * C-only: Java's `new Random()` mixes a counter into every seed, so two
+     * Randoms built in the same instant still differ. The clock alone does not
+     * have that: every entity made within one millisecond got the same seed and
+     * so picked the same spawn spot, which left the worlds almost empty.
+     */
     random_create(&this->random);
-    this->random.set_seed(&this->random, get_time_ms());
+    this->random.set_seed(&this->random, utils_get_time_ms() + (++entity_seedUniquifier) * 7919);
 }
 
 
@@ -59,8 +81,32 @@ PUBLIC boolean entity_interact(Entity* this, Player* player, Item* item, int att
 }
 
 
-/* Marks the entity for removal; the level drops it on the next pass. */
+/*
+ * Marks the entity for removal; the level drops it on the next pass.
+ *
+ * Java does the bucket bookkeeping here, in Entity.remove(): it looks the
+ * entity out of the bucket at (xTileO, zTileO) and then sets `removed`. Doing it
+ * eagerly is what makes the marker idempotent: whoever touches the entity first
+ * (a pickup, a death, an expired lifetime) removes it, and the level's later
+ * pass finds the buckets unchanged.
+ *
+ * That matters because removing the entity from its bucket during the level's
+ * pass would have to reconstruct which bucket it is in, and by then the entity
+ * has usually moved. A chest that gets taken is removed inside its own tick,
+ * before the pass looks at it; an item entity that expires is removed after its
+ * position is integrated. Both would end up in a bucket keyed by a position that
+ * no longer applies.
+ */
 PUBLIC void entity_remove(Entity* this) {
+    if (this->removed) return;
+
+    Level* level = this->level;
+
+    if (level && this->tileX >= 0) {
+        level->remove_entity(level, this->tileX, this->tileY, this);
+        this->tileX = this->tileY = -1;
+    }
+
     this->removed = true;
 }
 
@@ -107,7 +153,7 @@ PUBLIC void entity_hurt(Entity* this, Mob* source, int dmg, int attackDir) {
 
 
 /* Base hurt_tile(): immune to tile damage, mining or hoeing, by default. */
-PUBLIC void entity_hurt_tile(Entity* this, TileID tile, int x, int y, int dmg) {
+PUBLIC void entity_hurt_tile(Entity* this, TileId tile, int x, int y, int dmg) {
     /* public void hurt(Tile tile, int x, int y, int dmg) {} */
     (void) this;
     (void) tile;
@@ -163,12 +209,30 @@ PUBLIC boolean entity_use(Entity* this, Player* player, int attackDir) {
 }
 
 
-/* Base get_light_radius(): emits no light; Lantern overrides with 8. */
+/* Base get_light_radius(): emits no light; the player and the lantern override it. */
 PUBLIC int entity_get_light_radius(Entity* this) {
     /* public int getLightRadius() { return 0; } */
     (void) this;
 
     return 0;
+}
+
+
+/* Base get_light_intens_reduce(): a light at full strength. */
+PUBLIC int entity_get_light_intens_reduce(Entity* this) {
+    /* public int getLightIntensReduce() { return 0; } */
+    (void) this;
+
+    return 0;
+}
+
+
+/* Base get_light_y_shift(): the light sits half a sprite below the position (SpriteSheet.halfSpriteSize). */
+PUBLIC int entity_get_light_y_shift(Entity* this) {
+    /* public int getLightYShift() { return SpriteSheet.halfSpriteSize; } */
+    (void) this;
+
+    return 4;
 }
 
 
@@ -223,13 +287,12 @@ PUBLIC boolean entity_intersects(Entity* this, int x0, int y0, int x1, int y1) {
 /*
  * Single-axis movement with collision: Java's Entity.move2().
  *
- * Coordinates: entities live in pixel space, 2048x2048, while tiles live
- * in tile space, 128x128; each tile is 16x16 pixels, so ">> 4" turns
- * pixels into tiles and the range of tiles touched by the move is swept
- * for blocking ones. The tiles entered are notified through bumpedInto(),
- * then the entities overlapping the destination are asked, through
- * touchedBy() and blocks(), whether they allow the move. On success the
- * position is updated.
+ * Entities live in pixel space, 2048x2048, and tiles in tile space, 128x128,
+ * with 16x16 pixels per tile, so ">> 4" turns pixels into tiles. The range of
+ * tiles touched by the move is swept for blocking ones, the tiles entered are
+ * notified through bumpedInto(), then the entities overlapping the destination
+ * are asked, through touchedBy() and blocks(), whether they allow the move. On
+ * success the position is updated.
  */
 PUBLIC boolean entity_move2(Entity* this, int xa, int ya) {
     if (xa && ya) {
@@ -249,6 +312,19 @@ PUBLIC boolean entity_move2(Entity* this, int xa, int ya) {
     int yt1 = (this->y + ya + this->yr) >> 4;
 
     boolean blocked = false;
+
+    /*
+     * Hard world edge, checked before the tiles.
+     *
+     * level_get_tile() answers TILE_ROCK out of bounds, which blocks a normal
+     * player but not a debug one: -DGODMODE makes rock passable, and then
+     * nothing stops the player walking off the map into the void. The boundary
+     * is a rule of the world and not a property of a tile, so it is enforced
+     * here, where no build flag can punch through it.
+     */
+    if (xt0 < 0 || yt0 < 0 || xt1 >= this->level->w || yt1 >= this->level->h) {
+        return false;
+    }
 
     /* Sweep the destination box; tiles already occupied are skipped. */
     for (int yt = yt0; yt <= yt1; ++yt) {
@@ -289,8 +365,7 @@ PUBLIC boolean entity_move2(Entity* this, int xa, int ya) {
     this->level->get_entities(this->level, &isInside, x + xa - xr, y + ya - yr, x + xa + xr, y + ya + yr);
 
     /* Notify the newly touched entities: item pickup, the Air Wizard... */
-    for (int i = 0; i < isInside.size; ++i) {
-        Entity* e = isInside.elements[i];
+    for_each(Entity*, e, isInside) {
 
         if (e == this) continue;
 
@@ -313,8 +388,7 @@ PUBLIC boolean entity_move2(Entity* this, int xa, int ya) {
     wasInside.free(&wasInside);
 
     /* Any remaining overlapping entity that blocks us stops the move. */
-    for (int i = 0; i < isInside.size; ++i) {
-        Entity* e = isInside.elements[i];
+    for_each(Entity*, e, isInside) {
 
         if (e == this) continue;
 

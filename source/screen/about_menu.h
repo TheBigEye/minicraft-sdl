@@ -22,12 +22,12 @@ extern AboutMenu aboutmenu;
 PUBLIC void aboutmenu_create(AboutMenu* this);
 
 /* Java: AboutMenu.tick() */
-PUBLIC void aboutmenu_tick(Menu* this);
+PUBLIC OVERRIDE void aboutmenu_tick(Menu* this);
 
 /* Java: AboutMenu.init() */
 PUBLIC void aboutmenu_init(Menu* this);
 
 /* Java: AboutMenu.render(Screen) */
-PUBLIC void aboutmenu_render(Menu* this, Screen* screen);
+PUBLIC OVERRIDE void aboutmenu_render(Menu* this, Screen* screen);
 
 #endif /* SCREEN_ABOUT_MENU_H_ */

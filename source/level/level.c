@@ -10,16 +10,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "levelgen/levelgen.h"
+#include "levelgen/level_gen.h"
 #include "tile/tile.h"
 
-#include "../entity/airwizard.h"
+#include "../entity/air_wizard.h"
 #include "../entity/slime.h"
 #include "../entity/zombie.h"
 #include "../gfx/screen.h"
-#include "../log.h"
-#include "../utils/arraylist.h"
-#include "../utils/javarandom.h"
+#include "../debug_handler.h"
+#include "../utils/array_list.h"
+#include "../utils/java_random.h"
 #include "../utils/utils.h"
 
 
@@ -43,13 +43,12 @@ PRIVATE int level_sprite_sorter(const void* a, const void* b) {
 PUBLIC void level_create(Level* this, int w, int h, int depth, Level* parent) {
     /*
      * Both grids are w * h elements, so the dimensions are checked before
-     * anything is allocated. `int * int` is not provably positive, and
-     * casting a negative product to size_t turns it into an astronomical
-     * allocation size, which trips the -Walloc-size-larger-than= that GCC
-     * enables by default (it started firing on this very line with the
-     * sharper value-range analysis of GCC 15). Every caller passes 128;
-     * the two checks are what make that provable instead of merely true,
-     * and the second one also catches an overflowing product.
+     * anything is allocated. `int * int` is not provably positive, and casting a
+     * negative product to size_t gives an astronomical allocation size, which
+     * trips -Walloc-size-larger-than= (on by default in GCC; it started firing on
+     * this line with the sharper value-range analysis of GCC 15). Every caller
+     * passes 128; the two checks make that provable instead of merely true, and
+     * the second also catches an overflowing product.
      */
     if (w <= 0 || h <= 0) {
         LOG_ERROR("level_create: invalid dimensions %dx%d", w, h);
@@ -63,25 +62,28 @@ PUBLIC void level_create(Level* this, int w, int h, int depth, Level* parent) {
         return;
     }
 
-    this->render_background = level_render_background;
-    this->render_sprites    = level_render_sprites;
-    this->render_light      = level_render_light;
-    this->sort_and_render   = level_sort_and_render;
-    this->get_tile          = level_get_tile;
-    this->set_tile          = level_set_tile;
-    this->get_data          = level_get_data;
-    this->set_data          = level_set_data;
-    this->add               = level_add;
-    this->remove            = level_remove;
-    this->insert_entity     = level_insert_entity;
-    this->remove_entity     = level_remove_entity;
-    this->get_entities      = level_get_entities;
-    this->try_spawn         = level_try_spawn;
-    this->tick              = level_tick;
-    this->free              = level_free;
+    implement_all(
+        this,
+        level,
+        render_background,
+        render_sprites,
+        render_light,
+        sort_and_render,
+        get_tile, set_tile,
+        get_data,
+        set_data,
+        add,
+        remove,
+        insert_entity,
+        remove_entity,
+        get_entities,
+        try_spawn,
+        tick,
+        free
+    );
 
     random_create(&this->random);
-    random_set_seed(&this->random, get_time_ms());
+    random_set_seed(&this->random, utils_get_time_ms());
 
     arraylist_create(&this->entities);
 
@@ -95,26 +97,26 @@ PUBLIC void level_create(Level* this, int w, int h, int depth, Level* parent) {
     this->h     = h;
 
     if (depth == 0) {
-        create_and_validate_top_map(&this->tiles, &this->data, w, h);
+        levelgen_create_and_validate_top_map(&this->tiles, &this->data, w, h);
 
     } else if (depth < 0) {
-        create_and_validate_underground_map(&this->tiles, &this->data, w, h, -depth);
+        levelgen_create_and_validate_underground_map(&this->tiles, &this->data, w, h, -depth);
         this->monsterDensity = 4;
 
     } else {
-        create_and_validate_sky_map(&this->tiles, &this->data, w, h);
+        levelgen_create_and_validate_sky_map(&this->tiles, &this->data, w, h);
         this->monsterDensity = 4;
     }
 
     if (parent) {
         for (int y = 0; y < h; ++y) {
             for (int x = 0; x < w; ++x) {
-                if (parent->get_tile(parent, x, y) != tiles[STAIRS_DOWN]) continue;
+                if (parent->get_tile(parent, x, y) != tile_tiles[TILE_STAIRS_DOWN]) continue;
 
-                this->set_tile(this, x, y, tiles[STAIRS_UP], 0);
+                this->set_tile(this, x, y, tile_tiles[TILE_STAIRS_UP], 0);
 
                 /* Safety ring around the stairs. */
-                Tile* ring = depth == 0 ? tiles[HARD_ROCK] : tiles[DIRT];
+                Tile* ring = depth == 0 ? tile_tiles[TILE_HARD_ROCK] : tile_tiles[TILE_DIRT];
 
                 this->set_tile(this, x - 1, y - 1, ring, 0);
                 this->set_tile(this, x + 1, y - 1, ring, 0);
@@ -128,11 +130,8 @@ PUBLIC void level_create(Level* this, int w, int h, int depth, Level* parent) {
         }
     }
 
-    this->entitiesInTiles = new_array(ArrayList, tiles_count);
-
-    for (int i = 0; i < tiles_count; ++i) {
-        arraylist_create(this->entitiesInTiles + i);
-    }
+    /* Buckets are created the first time an entity stands on a tile. */
+    this->entitiesInTiles = new_array(ArrayList*, tiles_count);
 
     /* The Air Wizard lives in the sky. Java: if (level == 1) add(new AirWizard()) */
     if (depth == 1) {
@@ -176,8 +175,7 @@ PUBLIC void level_sort_and_render(Level* this, Screen* screen, ArrayList* list) 
 
     qsort(list->elements, (size_t) list->size, sizeof(void*), level_sprite_sorter);
 
-    for (int i = 0; i < list->size; ++i) {
-        Entity* e = list->elements[i];
+    for_each(Entity*, e, list) {
         e->render(e, screen);
     }
 }
@@ -200,7 +198,9 @@ PUBLIC void level_render_sprites(Level* this, Screen* screen, int xScroll, int y
         for (int x = xo; x <= w + xo; ++x) {
             if (x < 0 || y < 0 || x >= this->w || y >= this->h) continue;
 
-            ArrayList* ents = &this->entitiesInTiles[x + y * this->w];
+            ArrayList* ents = this->entitiesInTiles[x + y * this->w];
+
+            if (!ents) continue;
 
             for (int i = 0; i < ents->size; ++i) {
                 rowSprites.add(&rowSprites, ents->elements[i]);
@@ -220,11 +220,22 @@ PUBLIC void level_render_sprites(Level* this, Screen* screen, int xScroll, int y
 
 
 /*
- * The light pass, which is the fog of war in caves: start from a dark map,
- * add the light radius of every entity and of the tile itself, and dither
- * the result over the finished screen.
+ * The light pass: start from a dark map and add the light of every entity and
+ * of every tile that shines. The caller darkens the finished screen with it
+ * (screen_overlay()): in the caves always, on the surface and in the sky at
+ * night.
+ *
+ * Each light has a radius, a strength that its source may hold back
+ * (get_light_intens_reduce) and a centre that sits a few pixels off the
+ * source's position (get_light_y_shift). `additionalRadius` widens all of them:
+ * the dusk and the dawn make the lights bigger, so the world does not go dark in
+ * one step.
+ *
+ * Above ground the player does not light up the world by themselves: only when
+ * they carry something that shines, which is a radius above their own 2.
+ * Java: Level.renderLight(Screen, int, int, int) of Minicraft Delux.
  */
-PUBLIC void level_render_light(Level* this, Screen* screen, int xScroll, int yScroll) {
+PUBLIC void level_render_light(Level* this, Screen* screen, int xScroll, int yScroll, int additionalRadius) {
     int xo = xScroll >> 4;
     int yo = yScroll >> 4;
 
@@ -238,19 +249,27 @@ PUBLIC void level_render_light(Level* this, Screen* screen, int xScroll, int ySc
         for (int x = xo - r; x <= w + xo + r; ++x) {
             if (x < 0 || y < 0 || x >= this->w || y >= this->h) continue;
 
-            ArrayList* entities = &this->entitiesInTiles[x + y * this->w];
+            ArrayList* entities = this->entitiesInTiles[x + y * this->w];
 
-            for (int i = 0; i < entities->size; ++i) {
-                Entity* e  = entities->elements[i];
-                int     lr = e->get_light_radius(e);
+            if (entities) {
+                for_each(Entity*, e, entities) {
+                    int lr = e->get_light_radius(e);
 
-                if (lr > 0) screen->render_light(screen, e->x - 1, e->y - 4, lr * 8);
+                    if (lr <= 0) continue;
+                    if (this->depth >= 0 && instanceof(e, ENTITY_PLAYER) && lr <= 2) continue;
+
+                    screen->render_light(screen, e->x, e->y + e->get_light_y_shift(e), (lr + additionalRadius) * 8,
+                                         e->get_light_intens_reduce(e));
+                }
             }
 
             Tile* tile = this->get_tile(this, x, y);
             int   lr   = tile->get_light_radius(tile, this, x, y);
 
-            if (lr > 0) screen->render_light(screen, x * 16 + 8, y * 16 + 8, lr * 8);
+            if (lr > 0) {
+                screen->render_light(screen, x * 16 + 8, y * 16 + 8, (lr + additionalRadius) * 8,
+                                     tile->get_light_intens_reduce(tile, this, x, y));
+            }
         }
     }
 
@@ -260,9 +279,9 @@ PUBLIC void level_render_light(Level* this, Screen* screen, int xScroll, int ySc
 
 /* The tile at (x, y); out of range gives rock, as in the original. */
 PUBLIC Tile* level_get_tile(Level* this, int x, int y) {
-    if (x < 0 || y < 0 || x >= this->w || y >= this->h) return tiles[ROCK];
+    if (x < 0 || y < 0 || x >= this->w || y >= this->h) return tile_tiles[TILE_ROCK];
 
-    return tiles[this->tiles[x + y * this->w]];
+    return tile_tiles[this->tiles[x + y * this->w]];
 }
 
 
@@ -270,13 +289,13 @@ PUBLIC Tile* level_get_tile(Level* this, int x, int y) {
 PUBLIC void level_set_tile(Level* this, int x, int y, Tile* t, int dataVal) {
     if (x < 0 || y < 0 || x >= this->w || y >= this->h) return;
 
-    this->tiles[x + y * this->w] = (unsigned char) t->id;
-    this->data[x + y * this->w]  = (unsigned char) dataVal;
+    this->tiles[x + y * this->w] = (byte) t->id;
+    this->data[x + y * this->w]  = (byte) dataVal;
 }
 
 
 /* The per-tile data byte: wheat growth, ore type, and so on. */
-PUBLIC unsigned char level_get_data(Level* this, int x, int y) {
+PUBLIC byte level_get_data(Level* this, int x, int y) {
     if (x < 0 || y < 0 || x >= this->w || y >= this->h) return 0;
 
     return this->data[x + y * this->w];
@@ -287,16 +306,40 @@ PUBLIC unsigned char level_get_data(Level* this, int x, int y) {
 PUBLIC void level_set_data(Level* this, int x, int y, int val) {
     if (x < 0 || y < 0 || x >= this->w || y >= this->h) return;
 
-    this->data[x + y * this->w] = (unsigned char) val;
+    this->data[x + y * this->w] = (byte) val;
 }
 
 
-/* Puts the entity in the bucket of the tile it stands on. */
+/*
+ * Puts the entity in the bucket of the tile it stands on.
+ *
+ * Off the map there is no bucket: a spark the Air Wizard fires towards the edge
+ * keeps flying until its time is up, and so can anything else that gets pushed
+ * out. Such an entity is only in the level's list, and it has to say so:
+ * tileX/tileY is the entity's record of the bucket it is in, and leaving the old
+ * value there makes the next tick try to take it out of a bucket it already left,
+ * once per tick per entity, which floods and stalls the game. Java keeps no such
+ * record: it derives the old tile from the position before the tick, so
+ * out-of-map costs nothing there.
+ */
 PUBLIC void level_insert_entity(Level* this, int x, int y, Entity* entity) {
-    if (x < 0 || y < 0 || x >= this->w || y >= this->h) return;
+    if (x < 0 || y < 0 || x >= this->w || y >= this->h) {
+        entity->tileX = entity->tileY = -1;
+        return;
+    }
 
-    ArrayList* bucket = &this->entitiesInTiles[x + y * this->w];
-    bucket->add(bucket, entity);
+    ArrayList** slot = &this->entitiesInTiles[x + y * this->w];
+
+    if (!*slot) {
+        *slot = new(ArrayList);
+        arraylist_create(*slot);
+    }
+
+    (*slot)->add(*slot, entity);
+
+    /* The entity remembers this: it is how it knows which bucket to leave. */
+    entity->tileX = x;
+    entity->tileY = y;
 }
 
 
@@ -314,14 +357,20 @@ PUBLIC void level_add(Level* this, Entity* entity) {
 }
 
 
-/* Removes the entity from the list and from its bucket. */
+/*
+ * Removes the entity from the list and from its bucket.
+ *
+ * The bucket is taken from the entity's own record of it, not from its position:
+ * the caller may well have moved it, or be about to, and the buckets are keyed by
+ * where it was registered.
+ */
 PUBLIC void level_remove(Level* this, Entity* e) {
     this->entities.remove_element(&this->entities, e);
 
-    int xto = e->x >> 4;
-    int yto = e->y >> 4;
-
-    this->remove_entity(this, xto, yto, e);
+    if (e->tileX >= 0) {
+        this->remove_entity(this, e->tileX, e->tileY, e);
+        e->tileX = e->tileY = -1;
+    }
 }
 
 
@@ -329,8 +378,9 @@ PUBLIC void level_remove(Level* this, Entity* e) {
 PUBLIC void level_remove_entity(Level* this, int x, int y, Entity* entity) {
     if (x < 0 || y < 0 || x >= this->w || y >= this->h) return;
 
-    ArrayList* bucket = &this->entitiesInTiles[x + y * this->w];
-    bucket->remove_element(bucket, entity);
+    ArrayList* bucket = this->entitiesInTiles[x + y * this->w];
+
+    if (bucket) bucket->remove_element(bucket, entity);
 }
 
 
@@ -345,10 +395,11 @@ PUBLIC void level_get_entities(Level* this, ArrayList* list, int x0, int y0, int
         for (int x = xt0; x <= xt1; ++x) {
             if (x < 0 || y < 0 || x >= this->w || y >= this->h) continue;
 
-            ArrayList* entities = &this->entitiesInTiles[x + y * this->w];
+            ArrayList* entities = this->entitiesInTiles[x + y * this->w];
 
-            for (int i = 0; i < entities->size; ++i) {
-                Entity* e = entities->elements[i];
+            if (!entities) continue;
+
+            for_each(Entity*, e, entities) {
 
                 if (entity_intersects(e, x0, y0, x1, y1)) {
                     list->add(list, e);
@@ -382,16 +433,22 @@ PUBLIC void level_tick(Level* this) {
     for (int i = 0; i < this->entities.size; ++i) {
         Entity* e = this->entities.elements[i];
 
-        int xto = e->x >> 4;
-        int yto = e->y >> 4;
-
         e->tick(e);
 
         if (e->removed) {
             this->entities.remove_at(&this->entities, i--);
-            this->remove_entity(this, xto, yto, e);
 
-            if (e->type != PLAYER) {
+            /*
+             * The bucket was already cleared by entity_remove(), at the
+             * tile the entity recorded when it was put in. Nothing to undo
+             * here now, so this is where the old code went wrong: it
+             * removed from the bucket of the position the entity had
+             * *before* its last tick, which is not the bucket it is in if
+             * the entity moved and was removed in the same tick.
+             */
+            e->tileX = e->tileY = -1;
+
+            if (!instanceof(e, ENTITY_PLAYER)) {
                 e->free(e);
                 delete(e);
             }
@@ -400,8 +457,8 @@ PUBLIC void level_tick(Level* this) {
             int xt = e->x >> 4;
             int yt = e->y >> 4;
 
-            if (xto != xt || yto != yt) {
-                this->remove_entity(this, xto, yto, e);
+            if (e->tileX != xt || e->tileY != yt) {
+                if (e->tileX >= 0) this->remove_entity(this, e->tileX, e->tileY, e);
                 this->insert_entity(this, xt, yt, e);
             }
         }
@@ -462,20 +519,31 @@ PUBLIC void level_free(Level* this) {
 
     if (this->entitiesInTiles) {
         for (int i = 0; i < this->w * this->h; ++i) {
-            ArrayList* list = this->entitiesInTiles + i;
+            ArrayList* list = this->entitiesInTiles[i];
 
-            for (int j = 0; j < list->size; ++j) {
-                Entity* e = list->elements[j];
+            if (!list) continue;
 
-                if (e->type != PLAYER) {
+            for_each(Entity*, e, list) {
+
+                if (!instanceof(e, ENTITY_PLAYER)) {
                     e->free(e);
                     delete(e);
                 }
             }
 
             list->free(list);
+            delete(list);
         }
 
         delete(this->entitiesInTiles);
     }
+
+    /*
+     * Clear the methods, so that `free` doubles as the liveness flag it is
+     * already tested as. world_reset_game() and the shutdown path both call this
+     * through `if (levels[i].free)`, which only works if a freed level stops
+     * looking alive: a second call would otherwise walk the buckets that
+     * were just deleted and free them again.
+     */
+    memset(this, 0, sizeof(*this));
 }

@@ -28,9 +28,9 @@ PUBLIC void wonmenu_create(WonMenu* this);
 PUBLIC void wonmenu_init(Menu* this);
 
 /* Java: WonMenu.render(Screen) */
-PUBLIC void wonmenu_render(Menu* this, Screen* screen);
+PUBLIC OVERRIDE void wonmenu_render(Menu* this, Screen* screen);
 
 /* Java: WonMenu.tick() */
-PUBLIC void wonmenu_tick(Menu* this);
+PUBLIC OVERRIDE void wonmenu_tick(Menu* this);
 
 #endif /* SCREEN_WON_MENU_H_ */

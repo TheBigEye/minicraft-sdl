@@ -22,12 +22,12 @@ extern InstructionsMenu instructionsmenu;
 PUBLIC void instructionsmenu_create(InstructionsMenu* this);
 
 /* Java: InstructionsMenu.tick() */
-PUBLIC void instructionsmenu_tick(Menu* this);
+PUBLIC OVERRIDE void instructionsmenu_tick(Menu* this);
 
 /* Java: InstructionsMenu.init() */
 PUBLIC void instructionsmenu_init(Menu* this);
 
 /* Java: InstructionsMenu.render(Screen) */
-PUBLIC void instructionsmenu_render(Menu* this, Screen* screen);
+PUBLIC OVERRIDE void instructionsmenu_render(Menu* this, Screen* screen);
 
 #endif /* SCREEN_INSTRUCTIONS_MENU_H_ */

@@ -8,10 +8,11 @@
  * and PlantableResource subclasses.
  */
 #ifndef ITEM_RESOURCE_RESOURCE_H_
-#define ITEM_RESOURCE_RESOURCE_H_
+#define ITEM_RESOURCE_RESOURCE_H_ 1
 
+#include "../../gfx/sprite.h"
 #include "../../utils/javalang.h"
-#include "../../level/tile/tileids.h"
+#include "../../level/tile/tile_id.h"
 #include "food_resource.h"
 #include "plantable_resource.h"
 
@@ -23,37 +24,38 @@ typedef struct Resource Resource;
 struct Resource {
     /*
      * Fixed buffer, not a String: the singletons are static and their
-     * names are set once. Java: `public final String name`, and the
-     * constructor rejects anything longer than six characters.
+     * names are set once. Java: `public final String name`, whose
+     * constructor rejects anything longer than six characters; this port
+     * allows 12 (see resource_init()).
      */
-    char name[7];
-    /* Item-row sprite index. Java: `public final int sprite` */
-    int sprite;
+    char name[13];
+    /* Where the icon is on the sheet. Java: `public final int sprite`, an `x + y * 32` int */
+    SpritePx sprite;
     /* Sprite palette. Java: `public final int color` */
     int color;
     union {
         /* Healing and stamina values for edibles. Java: FoodResource */
-        res_food food;
+        FoodResource food;
         /* Planting rules for plantables. Java: PlantableResource */
-        res_plantable plantable;
+        PlantableResource plantable;
     } add;
 };
 
 /* The singletons, one per material. Java: `public static Resource wood`, ... */
-extern Resource wood, stone, flower, acorn, dirt, sand, cactusFlower, seeds, wheat, bread, apple;
-extern Resource coal, ironOre, goldOre, ironIngot, goldIngot;
-extern Resource slime, glass, cloth, cloud, gem;
+extern Resource resource_wood, resource_stone, resource_flower, resource_acorn, resource_dirt, resource_sand, resource_cactusFlower, resource_seeds, resource_wheat, resource_bread, resource_apple;
+extern Resource resource_coal, resource_ironOre, resource_goldOre, resource_ironIngot, resource_goldIngot;
+extern Resource resource_slime, resource_glass, resource_cloth, resource_cloud, resource_gem;
 
 /* Constructor: Java: Resource(String name, int sprite, int color) */
-PUBLIC void init_resource(Resource* this, const char* name, int sprite, int color);
+PUBLIC void resource_init(Resource* this, const char* name, SpritePx sprite, int color);
 
 /* Initializes every resource singleton; call once at startup. */
-PUBLIC void init_resources(void);
+PUBLIC void resource_init_all(void);
 
 /*
  * Uses the resource on a tile: planting or eating, depending on the kind.
  * Java: Resource.interactOn(Tile, Level, int, int, Player, int)
  */
-PUBLIC boolean resource_interact_on(Resource* this, TileID tile, struct Level* level, int xt, int yt, struct Player* player, int attackDir);
+PUBLIC boolean resource_interact_on(Resource* this, TileId tile, struct Level* level, int xt, int yt, struct Player* player, int attackDir);
 
 #endif /* ITEM_RESOURCE_RESOURCE_H_ */

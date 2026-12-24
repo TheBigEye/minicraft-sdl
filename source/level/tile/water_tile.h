@@ -13,15 +13,15 @@
 #include "../../entity/entity.h"
 
 /* Constructor */
-PUBLIC void watertile_init(Tile* this, TileID id);
+PUBLIC void watertile_init(Tile* this, TileId id);
 
 /* Java: WaterTile.render(Screen, Level, int, int) */
-PUBLIC void watertile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void watertile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: WaterTile.tick(Level, int, int) */
-PUBLIC void watertile_tick(Tile* this, Level* level, int xt, int yt);
+PUBLIC OVERRIDE void watertile_tick(Tile* this, Level* level, int xt, int yt);
 
 /* Java: WaterTile.mayPass(Level, int, int, Entity) */
-PUBLIC boolean watertile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
+PUBLIC OVERRIDE boolean watertile_may_pass(Tile* this, Level* level, int x, int y, Entity* e);
 
 #endif /* LEVEL_TILE_WATER_TILE_H_ */

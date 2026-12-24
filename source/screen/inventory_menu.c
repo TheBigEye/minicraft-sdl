@@ -10,9 +10,9 @@
 #include "../entity/player.h"
 #include "../game.h"
 #include "../gfx/font.h"
-#include "../inputhandler.h"
+#include "../input_handler.h"
 #include "../item/item.h"
-#include "../utils/arraylist.h"
+#include "../utils/array_list.h"
 #include "menu.h"
 
 
@@ -23,8 +23,7 @@ InventoryMenu inventorymenu;
 PUBLIC void inventorymenu_create(InventoryMenu* this) {
     this->selected = 0;
 
-    this->menu.tick = inventorymenu_tick;
-    this->menu.render = inventorymenu_render;
+    override_all(this->menu, inventorymenu, tick, render);
     this->menu.init = inventorymenu_init;
 }
 
@@ -35,13 +34,13 @@ PUBLIC void inventorymenu_create(InventoryMenu* this) {
  * Up and down cycle the items, wrapping around; confirming equips the
  * selected item as the active one and closes the menu.
  */
-PUBLIC void inventorymenu_tick(Menu* this) {
+PUBLIC OVERRIDE void inventorymenu_tick(Menu* this) {
     InventoryMenu* inv = (InventoryMenu*) this;
 
-    if (menu.clicked) game_set_menu(null);
+    if (input_menu.clicked) game_set_menu(null);
 
-    if (up.clicked) --inv->selected;
-    if (down.clicked) ++inv->selected;
+    if (input_up.clicked) --inv->selected;
+    if (input_down.clicked) ++inv->selected;
 
     int len = game_player->inventory.items.size;
 
@@ -49,7 +48,7 @@ PUBLIC void inventorymenu_tick(Menu* this) {
     if (inv->selected < 0) inv->selected += len;
     if (inv->selected >= len) inv->selected -= len;
 
-    if (attack.clicked && len > 0) {
+    if (input_attack.clicked && len > 0) {
         Item* item = game_player->inventory.items.remove_at(&game_player->inventory.items, inv->selected);
 
         game_player->activeItem = item;
@@ -76,11 +75,11 @@ PUBLIC void inventorymenu_init(Menu* this) {
 
 /* Java: InventoryMenu.render(Screen). Draws the framed item list with the
  * selection cursor. */
-PUBLIC void inventorymenu_render(Menu* this, Screen* screen) {
+PUBLIC OVERRIDE void inventorymenu_render(Menu* this, Screen* screen) {
     InventoryMenu* inv = (InventoryMenu*) this;
 
     char invLabel[] = "inventory";
 
-    font_render_frame(screen, invLabel, strlen(invLabel), 1, 1, 14, 11);
-    menu_render_item_list(screen, 1, 1, 14, 11, &game_player->inventory.items, inv->selected, item_render_inventory);
+    font_render_frame(screen, invLabel, strlen(invLabel), 1, 1, 16, 11);
+    menu_render_item_list(screen, 1, 1, 16, 11, &game_player->inventory.items, inv->selected, item_render_inventory);
 }

@@ -8,7 +8,7 @@
 
 #include "../gfx/screen.h"
 #include "../utils/javalang.h"
-#include "../utils/arraylist.h"
+#include "../utils/array_list.h"
 
 typedef struct Menu Menu;
 
@@ -31,19 +31,21 @@ struct Menu {
  * Identifies each screen. C-only: Java hands menu objects around by
  * reference, so it needs no ids at all.
  */
-typedef enum menu_id {
+typedef enum MenuId {
     /* No menu: back to gameplay. Java: game.setMenu(null) */
-    mid_NONE = 0,
-    mid_TITLE = 1,
-    mid_ABOUT,
-    mid_CONTAINER,
-    mid_CRAFTING,
-    mid_DEAD,
-    mid_INSTRUCTIONS,
-    mid_LEVEL_TRANSITION,
-    mid_WON,
-    mid_INVENTORY
-} menu_id;
+    MENU_NONE = 0,
+    MENU_TITLE = 1,
+    MENU_ABOUT,
+    MENU_CONTAINER,
+    MENU_CRAFTING,
+    MENU_DEAD,
+    MENU_INSTRUCTIONS,
+    MENU_LEVEL_TRANSITION,
+    MENU_WON,
+    MENU_INVENTORY,
+    /* The HUD: game_hud, never game_menu. */
+    MENU_STATUS
+} MenuId;
 
 /*
  * Menu to return to when a child screen is dismissed.
@@ -53,16 +55,16 @@ typedef enum menu_id {
 extern Menu* menu_parent;
 
 /* Builds every screen and registers it under its id; call once. */
-PUBLIC void init_menus(void);
+PUBLIC void menu_init_all(void);
 
 /*
- * Looks a screen up by id; mid_NONE gives null.
+ * Looks a screen up by id; MENU_NONE gives null.
  *
  * C-only: Java passes Menu references around, so it never resolves one.
  * The port needs it because `game_set_menu()` takes an id while the menus
- * are singletons built once by `init_menus()`.
+ * are singletons built once by `menu_init_all()`.
  */
-PUBLIC Menu* get_menu(menu_id id);
+PUBLIC Menu* menu_get(MenuId id);
 
 /*
  * Draws a scrollable list of items with a selection cursor; used by the

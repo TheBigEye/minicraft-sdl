@@ -11,12 +11,12 @@
 #include "../../item/item.h"
 
 /* Constructor */
-PUBLIC void dirttile_init(Tile* this, TileID id);
+PUBLIC void dirttile_init(Tile* this, TileId id);
 
 /* Java: DirtTile.render(Screen, Level, int, int) */
-PUBLIC void dirttile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void dirttile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: DirtTile.interact(Level, int, int, Player, Item, int) */
-PUBLIC boolean dirttile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
+PUBLIC OVERRIDE boolean dirttile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
 
 #endif /* LEVEL_TILE_DIRT_TILE_H_ */

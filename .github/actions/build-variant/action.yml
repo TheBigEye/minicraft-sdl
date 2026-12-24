@@ -1,28 +1,29 @@
 # ---------------------------------------------------------------------------
 # Build variant
 # ---------------------------------------------------------------------------
-# The complete pipeline for one matrix row: checkout, toolchain, SDL (from
-# package or cached source build), the game build, per-target release zip
-# packaging and artifact upload. Shared by make-release.yml and
-# make-snapshot.yml so the two workflows cannot drift apart.
+# The whole pipeline for one matrix row. The caller has already checked the
+# repository out; this runs the toolchain steps, SDL (from a package or a
+# cached source build), the game build, the release zip and the upload.
+# Shared by make-release.yml and make-snapshot.yml, so the two cannot drift.
 #
-# Output:
-#   Every row produces ONE ready-to-publish release zip:
-#     minicraft_<file_version>_<pkg_tag>.zip
-#   containing a single versioned top folder (minicraft_<file_version>_<pkg_tag>/)
-#   with the target binary / .app / .iso plus LICENSE.
+# Output: one ready-to-publish zip per row,
+#   minicraft_<file_version>_<pkg_tag>.zip
+# holding a single versioned folder (minicraft_<file_version>_<pkg_tag>/) with
+# the target binary, .app or .iso, plus LICENSE.
 #
-# Reuse across runs (this is what makes re-triggers fast):
-#   * msys2/setup-msys2 caches the whole MSYS2 environment itself
-#     (msystem + package list as key) - gcc and co. are restored, not
-#     reinstalled, whenever a previous run used the same combination.
+# Caching, which is what makes a re-trigger fast:
+#   * msys2/setup-msys2 caches the MSYS2 environment itself, keyed by msystem
+#     and package list, so gcc and friends are restored instead of reinstalled.
 #   * The SDL source builds are cached here:
-#       path  sdl          (SDL3 clone + CMake build, MSYS2 MINGW32)
-#       path  sdl12        (SDL 1.2 tarball + configure build, MSYS2)
-#       path  sdl-install  (static libSDL3.a + headers + sdl3.pc, macOS & Linux)
-#     Keys omit the release tag so every run reuses the previous SDL build.
-#   * BSD VM builds (FreeBSD, OpenBSD, NetBSD via vmactions/*-vm@v1) set
-#     cache-after-prepare: true so the prepared VM image with gmake and SDL3
+#       path  sdl          SDL3 clone and CMake build, MSYS2
+#       path  sdl12        SDL 1.2 tarball and configure build, MSYS2
+#       path  sdl-install  static libSDL3.a, headers and sdl3.pc for macOS,
+#                          Linux and the i686 Windows cross build. Rows never
+#                          share a runner, so the shared path is safe and the
+#                          cache key carries the target.
+#     Keys leave out the release tag, so every run reuses the previous build.
+#   * The BSD VM builds (FreeBSD, OpenBSD, NetBSD through vmactions/*-vm@v1)
+#     set cache-after-prepare: true, so the prepared image with gmake and SDL3
 #     already installed is reused across runs.
 # ---------------------------------------------------------------------------
 name: Build variant
@@ -30,7 +31,7 @@ description: Checkout, toolchain, SDL, game build, per-target zip packaging and 
 
 inputs:
   kind:
-    description: Toolchain kind - msys2, linux-native, linux-cross, macos, freebsd, openbsd, netbsd, haiku-native, haiku-cross, serenity, riscos, freedos or bare (bootable Linux ISO).
+    description: Toolchain kind - msys2, linux-native, linux-cross, win-cross, macos, freebsd, openbsd, netbsd, haiku-native, haiku-cross, serenity, riscos, freedos or bare (bootable Linux ISO).
     required: true
   pkg_tag:
     description: Release zip target tag (e.g. win-x64, mac-arm64, linux-x64, freebsd-x64, openbsd-x64, netbsd-x64, iso-any).
@@ -85,7 +86,13 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v4
+    # ======================================================================
+    # No checkout here. Every caller (make-release.yml, make-snapshot.yml)
+    # checks the repository out before invoking this action, and a second
+    # checkout in the same job resets the working tree: on rows that need a
+    # release tag or a submodule ref it can even bring back state the first one
+    # had cleaned.
+    # ======================================================================
 
     # ======================================================================
     # Toolchain
@@ -95,21 +102,80 @@ runs:
       uses: msys2/setup-msys2@v2
       with:
         msystem: ${{ inputs.msystem }}
-        update: true
-        # The action caches the MSYS2 environment itself (keyed by msystem
-        # and package list), so a warm re-trigger skips the whole pacman
-        # install. git and curl are listed here, not in the row's package
-        # list, because the SDL-from-source steps need them and the minimal
-        # MSYS2 base image ships neither.
+        #
+        # update: false, on purpose. update: true runs a full pacman -Syu
+        # first, and on MSYS2 that can replace the runtime mid-job, which needs
+        # a second pass and sometimes a shell restart. When it happens the step
+        # ends in a bare exit 1 with nothing in the log that points at a cause,
+        # which is what the win-x86 row did: 1m42s and then "Process completed
+        # with exit code 1".
+        #
+        # The setup action ships a recent tarball and the row's packages are
+        # installed with --needed against its database, so the environment is
+        # coherent without a system upgrade. That is also what the MSYS2
+        # maintainers recommend: update only when a newer core package is
+        # actually needed.
+        update: false
+        # Only the three tools every row needs. The action caches the
+        # environment by msystem and package list, so a warm re-trigger skips
+        # the whole install, and git and curl are here because the
+        # SDL-from-source steps need them and the minimal MSYS2 base has
+        # neither. The row's own packages are installed by the next step, which
+        # can retry, explain itself and treat a missing SDL3 package as "build
+        # it from source"; a renamed package in this list would fail the whole
+        # job with a bare exit code, which is how win-x86 kept dying.
         install: >-
           make
           git
           curl
-          ${{ inputs.packages }}
+
+    # The row's packages, installed here so the log says which one failed.
+    #
+    # pacman -S --needed against the environment setup-msys2 just unpacked is
+    # enough on a healthy day. When it is not (a mirror hiccup, a package
+    # renamed between runs, the 32-bit repository trimmed), the loop below
+    # refreshes the database and tries again, and the final report names every
+    # package that is still missing.
+    - name: Install packages (MSYS2)
+      if: inputs.kind == 'msys2' && inputs.packages != ''
+      shell: msys2 {0}
+      env:
+        MSYS2_PACKAGES: ${{ inputs.packages }}
+      run: |
+        set -uo pipefail
+        read -r -a pkgs <<< "${MSYS2_PACKAGES}"
+        echo "requested packages: ${pkgs[*]}"
+
+        for attempt in 1 2 3; do
+          echo "--- pacman -S (attempt ${attempt}/3) ---"
+          if pacman -S --needed --noconfirm --disable-download-timeout "${pkgs[@]}"; then
+            break
+          fi
+          rc=$?
+          echo "::warning::pacman failed on attempt ${attempt}/3 (exit ${rc})"
+          if [ "${attempt}" -lt 3 ]; then
+            # A stale database makes pacman ask for files the mirror has
+            # already rotated out, and -Syy re-reads it.
+            pacman -Syy --noconfirm || true
+            sleep $((attempt * 5))
+          fi
+        done
+
+        missing=()
+        for p in "${pkgs[@]}"; do
+          pacman -Q "${p}" >/dev/null 2>&1 || missing+=("${p}")
+        done
+        if [ "${#missing[@]}" -gt 0 ]; then
+          echo "::error::MSYS2 does not provide: ${missing[*]}"
+          echo "These names are no longer installable. Either they were renamed"
+          echo "(update the matrix row) or the repository dropped them."
+          exit 1
+        fi
+        echo "all ${#pkgs[@]} packages present"
 
     # ======================================================================
-    # SDL3 static cache lookup - Linux (checked before apt-get so a cache
-    # hit skips installing the ~20 SDL3 multimedia -dev packages)
+    # SDL3 static cache lookup, Linux. It runs before apt-get, so a cache hit
+    # skips installing the ~20 SDL3 multimedia -dev packages.
     # ======================================================================
     - name: Restore SDL3 static cache (Linux)
       id: linux-sdl-cache
@@ -120,7 +186,7 @@ runs:
         key: sdl-linux-${{ inputs.pkg_tag }}-${{ inputs.sdl_source_ref }}-v1
 
     # Native Linux rows (x64 on ubuntu-24.04, arm64 on ubuntu-24.04-arm)
-    # compile static libSDL3.a with runtime dlopen() for X11, Wayland,
+    # compile a static libSDL3.a with dlopen() at run time for X11, Wayland,
     # KMSDRM/framebuffer, ALSA, PulseAudio, PipeWire, udev and D-Bus.
     - name: Install dependencies (Linux native)
       if: inputs.kind == 'linux-native'
@@ -149,10 +215,10 @@ runs:
         fi
 
     # Cross-compiled Linux rows (i686, armv7, riscv64 on ubuntu-24.04) always
-    # need their target GCC toolchain; on a cache miss they also install the
-    # host multimedia -dev packages so their arch-independent headers and
-    # SONAMEs can be copied into an isolated cross-sysroot (avoiding fragile
-    # dpkg multi-arch mutations on GitHub's Ubuntu runners).
+    # need their target GCC. On a cache miss they also install the host
+    # multimedia -dev packages, so their arch-independent headers and SONAMEs
+    # can go into an isolated cross sysroot; that avoids dpkg multi-arch
+    # mutations on GitHub's Ubuntu runners.
     - name: Install dependencies (Linux cross)
       if: inputs.kind == 'linux-cross'
       shell: bash
@@ -160,7 +226,23 @@ runs:
         CACHE_HIT: ${{ steps.linux-sdl-cache.outputs.cache-hit }}
       run: |
         set -euo pipefail
-        sudo apt-get update
+
+        #
+        # apt-get exits 100 when it cannot satisfy the request, and on a hosted
+        # runner that happens for reasons that have nothing to do with this
+        # repository: a mirror that has not synced, a renamed package, a
+        # transient "Failed to fetch". A bare 100 is then indistinguishable from
+        # a real packaging bug, which is why the armv7 and riscv64 rows kept
+        # failing in ~25 seconds with nothing to read.
+        #
+        # So APT_ARGS retries the network side, and a failed batch is retried
+        # package by package, so the log names the one apt refuses instead of
+        # one opaque 100.
+        #
+        APT_ARGS="-o Acquire::Retries=5 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60"
+
+        sudo apt-get $APT_ARGS update
+
         PKGS="pkg-config ${{ inputs.apt }}"
         if [ "$CACHE_HIT" != "true" ]; then
           PKGS="${PKGS} cmake ninja-build \
@@ -171,13 +253,25 @@ runs:
             libasound2-dev libpulse-dev \
             libgl-dev libgles-dev libegl-dev"
         fi
-        # shellcheck disable=SC2086
-        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ${PKGS}
 
-    # macOS compiles SDL3 statically from source (both arm64 and x86_64 on
-    # Apple Silicon runners) so Minicraft.app is completely self-contained
-    # with zero Homebrew dylib dependencies. Only cmake and pkg-config are
-    # needed on the host.
+        # shellcheck disable=SC2086
+        if ! sudo DEBIAN_FRONTEND=noninteractive apt-get $APT_ARGS install -y ${PKGS}; then
+          echo "::warning::apt-get could not install the full set; retrying one by one to name the culprit"
+          FAILED=""
+          for pkg in ${PKGS}; do
+            if ! sudo DEBIAN_FRONTEND=noninteractive apt-get $APT_ARGS install -y "$pkg"; then
+              FAILED="${FAILED} ${pkg}"
+            fi
+          done
+          if [ -n "$FAILED" ]; then
+            echo "::error::apt-get could not install:${FAILED}"
+            exit 1
+          fi
+        fi
+
+    # macOS compiles SDL3 statically from source, arm64 and x86_64 both on
+    # Apple Silicon runners, so Minicraft.app is self-contained and depends on
+    # no Homebrew dylib. Only cmake and pkg-config are needed on the host.
     - name: Install dependencies (macOS)
       if: inputs.kind == 'macos'
       shell: bash
@@ -186,12 +280,11 @@ runs:
         command -v cmake >/dev/null 2>&1 || brew install cmake
         command -v pkg-config >/dev/null 2>&1 || brew install pkgconf
 
-    # The bare platform (bootable multi-arch Linux ISO) has its own
-    # self-provisioning build (config/bare/build.py): it downloads + builds
-    # static ALSA and static SDL2 (framebuffer + ALSA) for both x86_64 and
-    # i686, Limine's prebuilt boot images (BIOS + UEFI x64 + UEFI IA-32)
-    # and two minimal Linux kernels, then packs a single shared initramfs
-    # (32-bit /init + both game binaries) and assembles the hybrid ISO.
+    # The bare platform (bootable multi-arch Linux ISO) provisions itself in
+    # config/bare/build.py: static ALSA and static SDL2 (framebuffer and ALSA)
+    # for x86_64 and i686, Limine's prebuilt BIOS and UEFI images, and two
+    # minimal Linux kernels. It then packs the shared initramfs (32-bit /init
+    # plus both game binaries) and assembles the hybrid ISO.
     - name: Install dependencies (bare / ISO)
       if: inputs.kind == 'bare'
       shell: bash
@@ -200,13 +293,13 @@ runs:
         sudo apt-get install -y ${{ inputs.apt }}
 
     # ======================================================================
-    # SDL3 static from source - Linux (cached across runs)
+    # SDL3 static from source, Linux (cached across runs)
     # ======================================================================
-    # Building SDL3 with -DSDL_SHARED=OFF -DSDL_STATIC=ON and SDL_*_SHARED=ON
-    # embeds libSDL3.a directly in the game binary while dlopen()-ing X11,
-    # Wayland, KMSDRM, ALSA, PulseAudio (and PipeWire/udev/D-Bus on native
-    # builds) at runtime. The resulting binary links only against glibc/libm
-    # and runs on modern Linux distros without requiring libSDL3.so.
+    # -DSDL_SHARED=OFF -DSDL_STATIC=ON with SDL_*_SHARED=ON puts libSDL3.a
+    # inside the game binary while X11, Wayland, KMSDRM, ALSA and PulseAudio
+    # (and PipeWire, udev, D-Bus on native builds) are dlopen()ed at run time.
+    # The result links only against glibc and libm, so it runs on modern distros
+    # without libSDL3.so.
     - name: Build SDL3 static from source (Linux native)
       if: inputs.kind == 'linux-native' && steps.linux-sdl-cache.outputs.cache-hit != 'true'
       shell: bash
@@ -254,7 +347,8 @@ runs:
         rm -rf "$SYSROOT"
         mkdir -p "$SYSROOT/include" "$SYSROOT/lib/pkgconfig" "$SYSROOT/bin" "$SYSROOT/share"
 
-        # Copy ONLY arch-independent multimedia headers (never host libc/bits/gnu!)
+        # Copy only arch-independent multimedia headers, never the host libc,
+        # bits or gnu headers.
         for entry in X11 xcb drm libdrm xf86drm.h xf86drmMode.h gbm.h alsa pulse xkbcommon EGL KHR GL GLES GLES2 GLES3; do
           if [ -e "/usr/include/${entry}" ]; then
             cp -a "/usr/include/${entry}" "$SYSROOT/include/"
@@ -266,15 +360,15 @@ runs:
         [ -e /usr/bin/wayland-scanner ] && ln -sf /usr/bin/wayland-scanner "$SYSROOT/bin/wayland-scanner"
         [ -d /usr/share/wayland-protocols ] && ln -s /usr/share/wayland-protocols "$SYSROOT/share/wayland-protocols"
 
-        # Symlink host shared libraries so FindLibraryAndSONAME resolves the
-        # canonical runtime SONAMEs (e.g. libX11.so.6, libasound.so.2). Because
-        # SDL_*_SHARED=ON uses dlopen(), none of these .so files are ever linked.
+        # Symlink the host shared libraries, so FindLibraryAndSONAME resolves
+        # the canonical SONAMEs (libX11.so.6, libasound.so.2). SDL_*_SHARED=ON
+        # uses dlopen(), so none of these .so files is ever linked.
         HOST_LIBDIR="/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
         for f in "${HOST_LIBDIR}"/lib*.so*; do
           [ -e "$f" ] && ln -sf "$f" "$SYSROOT/lib/$(basename "$f")"
         done
 
-        # Rewrite pkg-config metadata to point inside $SYSROOT.
+        # Rewrite the pkg-config metadata to point inside $SYSROOT.
         for pcdir in "${HOST_LIBDIR}/pkgconfig" /usr/share/pkgconfig; do
           [ -d "$pcdir" ] || continue
           for pc in "${pcdir}"/*.pc; do
@@ -290,7 +384,37 @@ runs:
           done
         done
 
-        # Split TARGET_CC into compiler executable + extra flags (e.g. "gcc -m32").
+        #
+        # Sanity check the sysroot before the expensive part starts. The SDL3
+        # configure below is a multi-minute cmake and ninja run, and a sysroot
+        # that is subtly wrong fails deep inside a compiler error that says
+        # nothing about the cause. Three cheap tests cover it: the cross
+        # compiler runs, the multimedia headers landed in the sysroot, and the
+        # rewritten pkg-config files no longer point at host paths, which is
+        # what a shallow sed leaves behind.
+        #
+        # Failing here, with the list, saves twenty minutes of decoding a linker
+        # error about the wrong architecture.
+        #
+        if ! "${TARGET_CC%% *}" --version >/dev/null 2>&1; then
+          echo "::error::Cross compiler '${TARGET_CC%% *}' is not runnable; the apt step that installs it must have failed"
+          exit 1
+        fi
+
+        if [ ! -d "$SYSROOT/include/X11" ] && [ ! -d "$SYSROOT/include/alsa" ]; then
+          echo "::error::Cross sysroot is empty (no X11 and no ALSA headers under $SYSROOT/include); the host -dev packages did not install"
+          exit 1
+        fi
+
+        STALE="$(grep -rlE '^(prefix|libdir|includedir)=/usr' "$SYSROOT/lib/pkgconfig" 2>/dev/null || true)"
+        if [ -n "$STALE" ]; then
+          echo "::error::Cross pkg-config files still point at host paths:"
+          printf '%s\n' "$STALE"
+          printf '%s\n' "$STALE" | while read -r f; do echo "--- $f"; head -20 "$f"; done
+          exit 1
+        fi
+
+        # Split TARGET_CC into the compiler and its extra flags, e.g. "gcc -m32".
         read -r -a CC_ARR <<< "$TARGET_CC"
         CC_BIN="${CC_ARR[0]}"
         CC_FLAGS=""
@@ -351,48 +475,117 @@ runs:
         key: sdl-linux-${{ inputs.pkg_tag }}-${{ inputs.sdl_source_ref }}-v1
 
     # ======================================================================
-    # SDL from source - MSYS2 (cached across runs)
+    # SDL3 static from source, Windows i686 cross build (cached across runs)
     # ======================================================================
-    # MSYS2 no longer packages SDL3 for MINGW32 (the 32-bit environments
-    # are being phased out), so that row builds the library itself and
-    # installs it into $MINGW_PREFIX, where the Makefile's detection finds
-    # it. SDL_STATIC=ON is mandatory because Windows links with -static.
-    - name: Restore SDL build cache (MSYS2)
-      id: sdl-cache
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != ''
+    # make-release.yml has the long version of why this exists. In short, MSYS2
+    # retired its 32-bit repository, so the 32-bit Windows release is built on a
+    # Linux runner with Ubuntu's mingw-w64 toolchain and no MSYS2 at all.
+    #
+    # Two things differ from the Linux cross rows above:
+    #   * there is no sysroot to assemble. The i686 mingw-w64 headers and the
+    #     Win32 import libraries come with the cross GCC, and SDL's Windows
+    #     backend needs only the system libraries every mingw toolchain has;
+    #   * C++ is not optional, because SDL3 calls enable_language(CXX) under
+    #     WINDOWS (src/core/windows/*.cpp). Without g++-mingw-w64-i686-win32
+    #     the configure dies there, even though the game itself is plain C.
+    - name: Restore SDL3 static cache (Windows cross)
+      id: wincross-sdl-cache
+      if: inputs.kind == 'win-cross'
       uses: actions/cache/restore@v4
       with:
-        path: sdl
-        key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}
+        path: sdl-install
+        key: sdl-wincross-${{ inputs.pkg_tag }}-${{ inputs.sdl_source_ref }}-v1
 
-    - name: Build SDL from source (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
-      shell: msys2 {0}
+    - name: Install dependencies (Windows cross)
+      if: inputs.kind == 'win-cross'
+      shell: bash
       run: |
         set -euo pipefail
-        git clone --depth 1 --branch "${{ inputs.sdl_source_ref }}" https://github.com/libsdl-org/SDL.git sdl
-        cmake -S sdl -B sdl/build \
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          gcc-mingw-w64-i686-win32 \
+          g++-mingw-w64-i686-win32 \
+          binutils-mingw-w64-i686 \
+          ninja-build \
+          ${{ inputs.apt }}
+        echo "=== toolchain ==="
+        i686-w64-mingw32-gcc-win32 --version | head -1
+        i686-w64-mingw32-g++-win32 --version | head -1
+        i686-w64-mingw32-windres --version | head -1
+        #
+        # A C++ driver that exists proves nothing: Debian has shipped a g++
+        # whose cc1plus was a separate package and simply absent. Compile one
+        # trivial unit here, so a broken C++ frontend fails in ten seconds with
+        # a readable message instead of deep inside SDL's configure.
+        #
+        printf 'int main(void) { return 0; }\n' > /tmp/cxxprobe.cpp
+        i686-w64-mingw32-g++-win32 -O2 /tmp/cxxprobe.cpp -o /tmp/cxxprobe.exe
+        file /tmp/cxxprobe.exe
+
+    - name: Build SDL3 static from source (Windows cross)
+      if: inputs.kind == 'win-cross' && steps.wincross-sdl-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        SDL_REF: ${{ inputs.sdl_source_ref }}
+      run: |
+        set -euo pipefail
+        SDL_PREFIX="${GITHUB_WORKSPACE}/sdl-install"
+        git clone --depth 1 --branch "$SDL_REF" https://github.com/libsdl-org/SDL.git sdl
+        cmake -G Ninja -S sdl -B sdl/build \
+          -DCMAKE_SYSTEM_NAME=Windows \
+          -DCMAKE_SYSTEM_PROCESSOR=i686 \
+          -DCMAKE_C_COMPILER=i686-w64-mingw32-gcc-win32 \
+          -DCMAKE_CXX_COMPILER=i686-w64-mingw32-g++-win32 \
+          -DCMAKE_RC_COMPILER=i686-w64-mingw32-windres \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_INSTALL_PREFIX="$MINGW_PREFIX" \
-          -DSDL_SHARED=ON -DSDL_STATIC=ON -DSDL_TESTS=OFF
-        cmake --build sdl/build --parallel "$(nproc)"
-
-    - name: Install SDL into the prefix (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != ''
-      shell: msys2 {0}
-      run: |
-        set -euo pipefail
+          -DCMAKE_INSTALL_PREFIX="$SDL_PREFIX" \
+          -DCMAKE_INSTALL_LIBDIR=lib \
+          -DSDL_SHARED=OFF \
+          -DSDL_STATIC=ON \
+          -DSDL_TESTS=OFF \
+          -DSDL_TEST_LIBRARY=OFF \
+          -DSDL_EXAMPLES=OFF \
+          -DSDL_INSTALL_DOCS=OFF \
+          -DSDL_WERROR=OFF 2>&1 | tee sdl-configure.log
+        #
+        # Refuse to continue unless SDL configured itself as a WINDOWS build.
+        #
+        # This is the trap that killed the MSYS2-32 row: a cmake that believes
+        # it runs under MSYS takes the Unix branch, turns the multimedia
+        # backends into "dummy offscreen" and then asks for X11 and Wayland on a
+        # machine that has neither. Checking the backend summary makes it one
+        # readable line.
+        #
+        if ! grep -qiE '^-- +Video drivers:.*windows' sdl-configure.log; then
+          echo "::error::SDL3 did not configure as a Windows build (no windows video driver in the backend summary)"
+          sed -n '/Enabled backends/,$p' sdl-configure.log || true
+          exit 1
+        fi
+        grep -iE '^-- +(Platform|Video drivers|Audio drivers|Joystick drivers):' sdl-configure.log || true
         cmake --build sdl/build --parallel "$(nproc)"
         cmake --install sdl/build
+        #
+        # The archive is about to be cached for a couple of dozen runs, so check
+        # it is the 32-bit Windows one while redoing it is still cheap.
+        #
+        i686-w64-mingw32-objdump -f "${SDL_PREFIX}/lib/libSDL3.a" | grep -m1 'file format'
+        i686-w64-mingw32-objdump -f "${SDL_PREFIX}/lib/libSDL3.a" | grep -q 'pe-i386' || {
+          echo "::error::libSDL3.a is not a pe-i386 archive"
+          exit 1
+        }
+        rm -rf sdl
 
-    - name: Save SDL build cache (MSYS2)
-      if: inputs.kind == 'msys2' && inputs.sdl_source_ref != '' && steps.sdl-cache.outputs.cache-hit != 'true'
+    - name: Save SDL3 static cache (Windows cross)
+      if: inputs.kind == 'win-cross' && steps.wincross-sdl-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:
-        path: sdl
-        key: sdl-src-${{ inputs.msystem }}-${{ inputs.sdl_source_ref }}
+        path: sdl-install
+        key: sdl-wincross-${{ inputs.pkg_tag }}-${{ inputs.sdl_source_ref }}-v1
 
-    # SDL 1.2 from official source tarball (retained for future targets).
+    # The MSYS2 SDL3-from-source steps used to sit here. They existed for the
+    # win-x86 row, which is cross-compiled on Linux now, so nothing sets
+    # sdl_source_ref together with kind=msys2 any more.
+    # SDL 1.2 from the official source tarball, kept for future targets.
     - name: Restore SDL 1.2 build cache (MSYS2)
       id: sdl12-cache
       if: inputs.kind == 'msys2' && inputs.sdl_source_tarball != ''
@@ -430,12 +623,12 @@ runs:
         key: sdl12-src-${{ inputs.msystem }}-${{ inputs.sdl_source_tarball }}
 
     # ======================================================================
-    # SDL3 static from source - macOS (cached across runs)
+    # SDL3 static from source, macOS (cached across runs)
     # ======================================================================
-    # Building SDL3 with -DSDL_SHARED=OFF -DSDL_STATIC=ON emits an sdl3.pc
-    # whose Libs: line directly includes every required macOS system
-    # framework (-Wl,-framework,Cocoa ...), so scripts/minicraft.mk links
-    # libSDL3.a statically into Minicraft.app with zero Homebrew dylibs.
+    # -DSDL_SHARED=OFF -DSDL_STATIC=ON emits an sdl3.pc whose Libs: line lists
+    # every macOS framework it needs (-Wl,-framework,Cocoa ...), so
+    # scripts/minicraft.mk links libSDL3.a into Minicraft.app with no Homebrew
+    # dylib.
     - name: Restore SDL3 static cache (macOS)
       id: macos-sdl-cache
       if: inputs.kind == 'macos'
@@ -479,8 +672,8 @@ runs:
     # ======================================================================
     # The game
     # ======================================================================
-    # PKG_CONFIG_LIBDIR isolates pkg-config to our statically built SDL3
-    # prefix so system packages can never leak into the build.
+    # PKG_CONFIG_LIBDIR isolates pkg-config to our static SDL3 prefix, so a
+    # system package can never leak into the build.
     - name: Build (Linux)
       if: inputs.kind == 'linux-native' || inputs.kind == 'linux-cross'
       shell: bash
@@ -493,8 +686,8 @@ runs:
         echo "sdl3.pc libs: $(pkg-config --libs sdl3)"
         make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
 
-    # Verify the ELF architecture matches the requested target and that SDL3
-    # was linked statically (zero libSDL3.so / desktop shared library deps).
+    # Check that the ELF architecture matches the target and that SDL3 went in
+    # statically, with no libSDL3.so or desktop library dependency.
     - name: Verify Linux binary
       if: inputs.kind == 'linux-native' || inputs.kind == 'linux-cross'
       shell: bash
@@ -533,22 +726,99 @@ runs:
           exit 1
         fi
 
+    - name: Build (Windows cross)
+      if: inputs.kind == 'win-cross'
+      shell: bash
+      env:
+        TARGET_CC: ${{ inputs.cc }}
+      run: |
+        set -euo pipefail
+        SDL_PREFIX="${GITHUB_WORKSPACE}/sdl-install"
+        sed -i "s|^prefix=.*|prefix=${SDL_PREFIX}|" "${SDL_PREFIX}/lib/pkgconfig/sdl3.pc"
+        export PKG_CONFIG_LIBDIR="${SDL_PREFIX}/lib/pkgconfig"
+        export PKG_CONFIG_PATH="${PKG_CONFIG_LIBDIR}"
+        echo "sdl3.pc libs: $(pkg-config --libs --static sdl3)"
+        # scripts/minicraft.mk detects Windows from "$(CC) -dumpmachine"
+        # containing "mingw", so CC has to be the cross compiler itself and not
+        # gcc with a --target flag bolted on. That is what makes OUT a game.exe
+        # and adds -static -static-libgcc plus the Win32 libraries.
+        make CC="$TARGET_CC" ${{ inputs.make_args }} -j"$(nproc)"
+        ls -l game.exe
+
+    # Check that the PE header says 32-bit x86 and that nothing from the cross
+    # toolchain is imported at run time: the zip ships one bare exe, so a
+    # missing libstdc++-6.dll on the user's machine would be fatal.
+    - name: Verify Windows cross binary
+      if: inputs.kind == 'win-cross'
+      shell: bash
+      run: |
+        set -euo pipefail
+        OBJDUMP=i686-w64-mingw32-objdump
+        file game.exe
+
+        if ! "$OBJDUMP" -f game.exe | grep -q 'pei-i386'; then
+          echo "::error::game.exe is not a pei-i386 image"
+          "$OBJDUMP" -f game.exe
+          exit 1
+        fi
+
+        DEPS="$("$OBJDUMP" -p game.exe | awk -F': ' '/DLL Name/ { print $2 }')"
+        echo "DLL imports:"
+        printf '  %s\n' $DEPS
+        BAD="$(printf '%s\n' "$DEPS" | grep -iE '^lib' || true)"
+        if [ -n "$BAD" ]; then
+          echo "::error::game.exe imports a mingw runtime DLL that the zip does not ship: $BAD"
+          exit 1
+        fi
+
+        "$OBJDUMP" -p game.exe | grep -iE '^(Magic|Subsystem)' || true
+
     - name: Build (MSYS2)
       if: inputs.kind == 'msys2' && runner.arch != 'ARM64'
       shell: msys2 {0}
+      env:
+        MC_CC: ${{ inputs.cc }}
+        MC_ARGS: ${{ inputs.make_args }}
       run: |
         set -euo pipefail
-        make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(nproc)"
 
-    # On windows-11-arm, MSYS2's own /usr/bin tools (bash, make, sh, nproc)
-    # are still x86_64 binaries under emulation; only /clangarm64 is native
-    # ARM64. Under parallel fork+exec (make -j spawning sh.exe, plus the
-    # Makefile's $(shell ...) probes) the emulated runtime intermittently
-    # dies at the OS level with no stderr, surfacing as a silent 4 / 127 /
-    # signal / NTSTATUS (msys2/msys2-runtime#356). Native ARM64 PowerShell
-    # survives those child deaths, so drive msys2.cmd from pwsh and retry
-    # only those transient codes: make resumes from the objects already
-    # compiled. Real build errors (make exit 2) fail immediately.
+        #
+        # Print what the Makefile is about to detect.
+        #
+        # The SDL detection walks pkg-config and then the compiler's own header
+        # search, and takes the newest version it finds. When that is the wrong
+        # one the failure only shows up much later, as dozens of undefined
+        # references to SDL symbols, so one line naming the SDL in use turns it
+        # into a two-second read.
+        #
+        echo "=== toolchain ==="
+        echo "MSYSTEM=${MSYSTEM:-<unset>}  MINGW_PREFIX=${MINGW_PREFIX:-<unset>}"
+        ${MC_CC} --version | head -1
+        echo "=== SDL as the Makefile will see it ==="
+        for v in 3 2 1; do
+          if pkg-config --exists "sdl$v" 2>/dev/null; then
+            echo "  sdl$v: pkg-config OK -> $(pkg-config --modversion "sdl$v")  libs: $(pkg-config --libs "sdl$v")"
+          else
+            echo "  sdl$v: not in pkg-config"
+          fi
+        done
+        if [ -f "${MINGW_PREFIX:-}/include/SDL3/SDL.h" ]; then
+          echo "  headers: ${MINGW_PREFIX}/include/SDL3/SDL.h present"
+        else
+          echo "  headers: ${MINGW_PREFIX:-<no prefix>}/include/SDL3/SDL.h MISSING"
+        fi
+
+        make CC="${MC_CC}" ${MC_ARGS} -j"$(nproc)"
+
+    # On windows-11-arm the MSYS2 /usr/bin tools (bash, make, sh, nproc) are
+    # still x86_64 binaries under emulation; only /clangarm64 is native ARM64.
+    # Under parallel fork+exec (make -j spawning sh.exe, plus the Makefile's
+    # $(shell ...) probes) the emulated runtime sometimes dies at the OS level
+    # with no stderr, as 4, 127, a signal or an NTSTATUS
+    # (msys2/msys2-runtime#356). Native ARM64 PowerShell survives those child
+    # deaths, so msys2.cmd is driven from pwsh and only those transient codes
+    # are retried; make resumes from the objects already compiled. A real build
+    # error (make exit 2) fails immediately.
     - name: Build (MSYS2 ARM64, retry emulated-runtime crashes)
       if: inputs.kind == 'msys2' && runner.arch == 'ARM64'
       shell: pwsh
@@ -561,13 +831,14 @@ runs:
         $cmd = "set -euo pipefail; make CC='$env:MC_CC' $env:MC_MAKE_ARGS -j$jobs"
 
         function Test-TransientMsysDeath([int]$code) {
-            # 4: low byte of 0x40010004; 127: unmapped NTSTATUS via the Cygwin
-            # exit stub (not bash's "command not found", which prints stderr);
-            # 132/134/139: 128 + SIGILL/SIGABRT/SIGSEGV; 2816: 11 << 8 (SIGSEGV).
+            # 4 is the low byte of 0x40010004. 127 is an unmapped NTSTATUS
+            # through the Cygwin exit stub, not bash's "command not found",
+            # which prints to stderr. 132/134/139 are 128 + SIGILL, SIGABRT and
+            # SIGSEGV, and 2816 is 11 << 8, SIGSEGV again.
             if (@(4, 127, 132, 134, 139, 2816, 1073807364) -contains $code) { return $true }
-            # Raw NTSTATUS 0xC0000000..0xC0000FFF as signed Int32: access
-            # violation (0xC0000005), DLL init failed (0xC0000142), stack
-            # overflow (0xC00000FD), fail-fast (0xC0000409), ...
+            # A raw NTSTATUS in 0xC0000000..0xC0000FFF arrives as a negative
+            # Int32: 0xC0000005 access violation, 0xC0000142 DLL init failed,
+            # 0xC00000FD stack overflow, 0xC0000409 fail-fast.
             return ($code -ge -1073741824 -and $code -le -1073737729)
         }
 
@@ -587,8 +858,8 @@ runs:
             Start-Sleep -Seconds 2
         }
 
-    # PKG_CONFIG_LIBDIR isolates pkg-config to our statically built SDL3
-    # prefix so Homebrew packages can never leak into the build.
+    # PKG_CONFIG_LIBDIR isolates pkg-config to our static SDL3 prefix, so a
+    # Homebrew package cannot leak into the build.
     - name: Build (macOS)
       if: inputs.kind == 'macos'
       shell: bash
@@ -601,23 +872,33 @@ runs:
         echo "sdl3.pc libs: $(pkg-config --libs sdl3)"
         make CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(sysctl -n hw.ncpu)"
 
-    # The bare build drives config/bare/build.py: it provisions static ALSA
-    # and SDL2 (framebuffer + ALSA) for both x86_64 and i686, prebuilt Limine
-    # and the Linux kernel source, compiles both kernels and both static game
-    # binaries into a shared initramfs, and assembles the hybrid ISO.
+    # The bare build runs config/bare/build.py: static ALSA and SDL2
+    # (framebuffer and ALSA) for both architectures, Limine and the kernel
+    # source, both kernels and both static game binaries in a shared initramfs,
+    # then the hybrid ISO.
     - name: Build (bare - bootable multi-arch Linux ISO)
       if: inputs.kind == 'bare'
       shell: bash
       run: python3 config/bare/build.py --no-zip
 
     # ======================================================================
-    # BSD family builds (FreeBSD, OpenBSD, NetBSD via QEMU VMs)
+    # R36S (PortMaster port)
     # ======================================================================
-    # Each VM boots on ubuntu-24.04 (recommended by vmactions even for aarch64
-    # guests), installs gmake + SDL3 in `prepare` (cached across runs via
-    # cache-after-prepare: true), builds `./game` with `gmake`, cleans the
-    # intermediate `build/` objects before copyback, and copies `./game` back
-    # to the host runner for ELF verification and zip packaging.
+    # config/r36s/build.py fetches zig to cross-compile for an old glibc,
+    # so the runner's own glibc does not matter, and writes the port zip.
+    - name: Build (R36S PortMaster port)
+      if: inputs.kind == 'r36s'
+      shell: bash
+      run: python3 config/r36s/build.py
+
+    # ======================================================================
+    # BSD family builds (FreeBSD, OpenBSD, NetBSD, through QEMU VMs)
+    # ======================================================================
+    # Each VM boots on ubuntu-24.04, which vmactions recommends even for
+    # aarch64 guests, and installs gmake and SDL3 in prepare, cached across
+    # runs through cache-after-prepare: true. The build runs gmake, drops the
+    # intermediate build/ objects before the copyback, and copies ./game back to
+    # the host for the ELF checks and the zip.
     - name: Build (FreeBSD VM)
       if: inputs.kind == 'freebsd'
       uses: vmactions/freebsd-vm@v1
@@ -666,8 +947,8 @@ runs:
         cache-after-prepare: true
         prepare: |
           set -eu
-          # vmactions' minimal NetBSD image omits the X11R7 base sets required
-          # by pkgsrc's SDL3 / libxkbcommon packages (/usr/X11R7/lib/*).
+          # vmactions' minimal NetBSD image leaves out the X11R7 base sets that
+          # pkgsrc's SDL3 and libxkbcommon need (/usr/X11R7/lib/*).
           SETS_URL="https://cdn.netbsd.org/pub/NetBSD/NetBSD-$(uname -r)/$(uname -m)/binary/sets"
           for s in xbase xcomp; do
             ftp -o "/tmp/${s}.tar.xz" "${SETS_URL}/${s}.tar.xz"
@@ -684,8 +965,8 @@ runs:
           gmake CC="${{ inputs.cc }}" ${{ inputs.make_args }} -j"$(sysctl -n hw.ncpu)"
           rm -rf build
 
-    # Verify the ELF architecture, OS identification and SDL3 linkage on the
-    # host runner after the BSD VM copies `./game` back.
+    # Check the ELF architecture, the OS identification and the SDL3 linkage on
+    # the host, after the VM copies ./game back.
     - name: Verify BSD binary
       if: inputs.kind == 'freebsd' || inputs.kind == 'openbsd' || inputs.kind == 'netbsd'
       shell: bash
@@ -814,14 +1095,59 @@ runs:
       shell: bash
       run: bash config/riscos/build.sh
 
-    - name: Build (FreeDOS DJGPP)
+    #
+    # FreeDOS is the one row whose toolchain comes from third-party hosts at
+    # build time: the DJGPP cross compiler, the SDL commit with the native DOS
+    # backend, and CWSDPMI, whose canonical home www.delorie.com stopped
+    # resolving and failed the job on its own.
+    #
+    # So the fetches are a phase of their own, in front of the build:
+    #
+    #   1. restore .dl-cache/freedos from the Actions cache;
+    #   2. run build.sh --download-only, which verifies every pinned SHA-256 and
+    #      walks the mirror list only for what the cache could not supply;
+    #   3. save the cache before the build starts, so the next run needs no host
+    #      at all;
+    #   4. build.
+    #
+    # A dead host now fails in seconds with the list of URLs it tried, instead
+    # of after a five minute CMake run.
+    - name: Restore FreeDOS toolchain cache
+      id: freedos-dl
+      if: inputs.kind == 'freedos'
+      uses: actions/cache/restore@v4
+      with:
+        path: .dl-cache/freedos
+        key: freedos-downloads-v1
+
+    - name: Install DOS build dependencies
       if: inputs.kind == 'freedos'
       shell: bash
       run: |
         set -euo pipefail
-        sudo apt-get update
-        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y libfl2
-        bash config/freedos/build.sh
+        sudo apt-get -o Acquire::Retries=3 update
+        sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y libfl2
+
+    - name: Fetch FreeDOS toolchain (cache, then mirrors)
+      if: inputs.kind == 'freedos'
+      shell: bash
+      env:
+        MINICRAFT_DL_CACHE: ${{ github.workspace }}/.dl-cache/freedos
+      run: bash config/freedos/build.sh --download-only
+
+    - name: Save FreeDOS toolchain cache
+      if: inputs.kind == 'freedos' && steps.freedos-dl.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: .dl-cache/freedos
+        key: freedos-downloads-v1
+
+    - name: Build (FreeDOS DJGPP)
+      if: inputs.kind == 'freedos'
+      shell: bash
+      env:
+        MINICRAFT_DL_CACHE: ${{ github.workspace }}/.dl-cache/freedos
+      run: bash config/freedos/build.sh
 
     - name: Verify alternative system binary
       if: inputs.kind == 'haiku-native' || inputs.kind == 'haiku-cross' || inputs.kind == 'serenity' || inputs.kind == 'riscos' || inputs.kind == 'freedos'
@@ -831,12 +1157,11 @@ runs:
       run: bash config/verify-alternative.sh "$TARGET"
 
     # ======================================================================
-    # Packaging (one zip per target: minicraft_<v>_<pkg_tag>.zip)
+    # Packaging, one zip per target: minicraft_<v>_<pkg_tag>.zip
     # ======================================================================
-    # Wrap the bare Mach-O in a minimal .app bundle, verify its CPU slice
-    # and that it links only macOS system frameworks/libraries (no Homebrew
-    # dylibs), and apply an ad-hoc signature so it runs on Apple Silicon and
-    # Intel Macs alike.
+    # Wrap the Mach-O binary in a minimal .app, check its CPU slice and that it
+    # links only macOS system libraries and frameworks, and sign it ad hoc so it
+    # runs on Apple Silicon and Intel Macs alike.
     - name: Assemble macOS .app bundle
       if: inputs.kind == 'macos'
       shell: bash
@@ -917,6 +1242,11 @@ runs:
         TARGET: ${{ inputs.pkg_tag }}
       run: |
         set -euo pipefail
+        # The R36S zip is already laid out for the console: only rename it.
+        if [ "$KIND" = "r36s" ]; then
+          cp dist/minicraft_*_r36s-arm64.zip "${PKG_NAME}.zip"
+          exit 0
+        fi
         mkdir -p "$PKG_NAME"
         cp LICENSE "$PKG_NAME/LICENSE"
         if [ "$KIND" = "macos" ]; then
@@ -932,6 +1262,9 @@ runs:
           fi
           cp "${isos[0]}" "$PKG_NAME/minicraft-${FILE_VERSION}-linux.iso"
           zip -r -q "${PKG_NAME}.zip" "$PKG_NAME"
+        elif [ "$KIND" = "win-cross" ]; then
+          cp game.exe "$PKG_NAME/minicraft.exe"
+          zip -r -q -X "${PKG_NAME}.zip" "$PKG_NAME"
         elif [[ "$KIND" == haiku-* || "$KIND" == serenity || "$KIND" == riscos || "$KIND" == freedos ]]; then
           PLATFORM="${TARGET%-*}"
           cp -a "dist/$PLATFORM/$TARGET/." "$PKG_NAME/"

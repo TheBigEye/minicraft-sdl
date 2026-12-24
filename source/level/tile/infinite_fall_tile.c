@@ -10,23 +10,23 @@
 
 
 /* Constructor: a bottomless gap. */
-PUBLIC void infinitefalltile_init(Tile* this, TileID id) {
+PUBLIC void infinitefalltile_init(Tile* this, TileId id) {
     tile_init(this, id);
 
-    this->may_pass = infinitefalltile_may_pass;
+    override_all(this, infinitefalltile, may_pass);
 }
 
 
 /* Only the Air Wizard can fly. Java: InfiniteFallTile.mayPass() */
-PUBLIC boolean infinitefalltile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
+PUBLIC OVERRIDE boolean infinitefalltile_may_pass(Tile* this, Level* level, int x, int y, Entity* e) {
     (void) this;
     (void) level;
     (void) x;
     (void) y;
 
-#ifdef GODMODE
-    if (e->type == PLAYER) return true;
-#endif
+    #ifdef GODMODE
+        if (instanceof(e, ENTITY_PLAYER)) return true;
+    #endif
 
-    return e->type == AIRWIZARD;
+    return instanceof(e, ENTITY_AIRWIZARD);
 }

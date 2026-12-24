@@ -14,12 +14,12 @@
 #include "../../item/item.h"
 
 /* Constructor */
-PUBLIC void cloudtile_init(Tile* this, TileID id);
+PUBLIC void cloudtile_init(Tile* this, TileId id);
 
 /* Java: CloudTile.render(Screen, Level, int, int) */
-PUBLIC void cloudtile_render(Tile* this, Screen* screen, Level* level, int x, int y);
+PUBLIC OVERRIDE void cloudtile_render(Tile* this, Screen* screen, Level* level, int x, int y);
 
 /* Java: CloudTile.interact(Level, int, int, Player, Item, int) */
-PUBLIC boolean cloudtile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
+PUBLIC OVERRIDE boolean cloudtile_interact(Tile* this, Level* level, int xt, int yt, Player* player, Item* item, int attackDir);
 
 #endif /* LEVEL_TILE_CLOUD_TILE_H_ */
