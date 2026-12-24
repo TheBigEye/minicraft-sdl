@@ -19,7 +19,9 @@
 #  Pipeline:
 #    relaunch dispatch the named run (only when "label" is empty)
 #    cleanup  delete the run that did the dispatching
-#    prepare  validate the tag, generate the cumulative changelog
+#    prepare  validate the tag, generate the cumulative changelog. If the commit
+#             being released is the one that merged a pull request, and its
+#             description has a "## Changelog" section, that text is used instead.
 #    build    the target matrix, one job per <os>-<arch>
 #    publish  verify the zips and publish the release, or upload them as a
 #             workflow artifact in test build mode
@@ -154,6 +156,9 @@ jobs:
     if: ${{ inputs.label }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read   # to read the changelog of a just-merged PR
     outputs:
       file_version: ${{ steps.meta.outputs.file_version }}
     steps:
@@ -168,6 +173,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           TEST_BUILD: ${{ inputs.test_build }}
           LABEL: ${{ inputs.label }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -273,6 +279,41 @@ jobs:
               echo "Commits since \`$PREV\` - [compare](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${PREV}...${VERSION})"
             fi
           } > changelog.md
+
+          # --- 6. A just-merged pull request brings its own changelog --------
+          # Only when HEAD is the very commit that merged it (merge, squash or
+          # rebase). Anything pushed afterwards keeps the generated list above.
+          SOURCE="commit subjects"
+          MERGED="[.[] | select(.merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\")][0] // {}"
+          if gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "$MERGED" > pr.json; then
+            PR_NUMBER="$(jq -r '.number // empty' pr.json)"
+            # From "## Changelog" up to the next "#" or "##" heading.
+            jq -r '.body // ""' pr.json | tr -d '\r' \
+              | awk '/^##[ \t]+Changelog[ \t]*$/ { on = 1; next } on && /^##?[ \t]/ { exit } on' \
+              > pr_changelog.md
+            if [ -n "$PR_NUMBER" ] && grep -q '[^[:space:]]' pr_changelog.md; then
+              SOURCE="pull request #$PR_NUMBER"
+              {
+                echo "## Changelog"
+                cat pr_changelog.md
+                echo
+                echo "---"
+                echo "Stable release of the \`$VERSION\` series, from #$PR_NUMBER."
+                if [ -n "$PREV" ]; then
+                  echo
+                  echo "Commits since \`$PREV\` - [compare](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${PREV}...${VERSION})"
+                fi
+              } > changelog.md
+            fi
+          else
+            echo "::warning::Could not look up the pull request of $GITHUB_SHA: using the generated changelog"
+          fi
+          echo "Changelog source: $SOURCE" >> "$GITHUB_STEP_SUMMARY"
+
+          # A test build publishes nothing, so show what the release would say.
+          if [ "$TEST_BUILD" = "true" ]; then
+            cat changelog.md >> "$GITHUB_STEP_SUMMARY"
+          fi
 
           echo "file_version=${VERSION#v}" >> "$GITHUB_OUTPUT"
           if [ "$TEST_BUILD" = "true" ]; then
