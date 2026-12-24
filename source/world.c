@@ -10,6 +10,7 @@
 #include "gfx/3d/vignette.h"
 #include "level/level.h"
 #include "updater.h"
+#include "sound/sound.h"
 
 
 int world_playerDeadTime = 0;
@@ -63,6 +64,8 @@ PUBLIC void world_change_level(int dir) {
     game_player->mob.entity.y = (game_player->mob.entity.y >> 4) * 16 + 8;
 
     game_level->add(game_level, &game_player->mob.entity);
+
+    sound_play(SOUND_STAIRS);   /* Java: Sound.stairs.play() */
 }
 
 
