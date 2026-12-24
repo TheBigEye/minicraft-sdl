@@ -10,7 +10,15 @@
 #            enforces. Test build mode tolerates an existing tag or a version
 #            mismatch.
 #
+#  Run title: "Make [test] release (<branch>, X.Y.Z, <short commit>)".
+#  GitHub fixes the title when a run is dispatched and its expressions cannot
+#  shorten a SHA, so the run you start only computes the title, dispatches this
+#  workflow again with it and is then deleted by the second run. Leave the
+#  "label" and "launcher" fields empty.
+#
 #  Pipeline:
+#    relaunch dispatch the named run (only when "label" is empty)
+#    cleanup  delete the run that did the dispatching
 #    prepare  validate the tag, generate the cumulative changelog
 #    build    the target matrix, one job per <os>-<arch>
 #    publish  verify the zips and publish the release, or upload them as a
@@ -49,6 +57,9 @@
 #  make-snapshot.yml so the two workflows cannot drift apart.
 # ============================================================================
 name: Make release
+run-name: >-
+  ${{ inputs.test_build && 'Make test release' || 'Make release' }}
+  (${{ inputs.label || format('{0}, launching', github.ref_name) }})
 
 on:
   workflow_dispatch:
@@ -62,19 +73,85 @@ on:
         required: false
         default: false
         type: boolean
+      label:
+        description: "Filled in automatically: leave empty"
+        required: false
+        type: string
+      launcher:
+        description: "Filled in automatically: leave empty"
+        required: false
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
   # One run per version at a time. Test builds use their own group, so a test
-  # run never cancels a real release.
-  group: make-release-${{ inputs.test_build && 'test-' || '' }}${{ inputs.version }}
+  # run never cancels a real release. A launching run gets a group of its own,
+  # or the run it dispatches would cancel it halfway.
+  group: make-release-${{ !inputs.label && format('launch-{0}-', github.run_id) || '' }}${{ inputs.test_build && 'test-' || '' }}${{ inputs.version }}
   cancel-in-progress: true
 
 jobs:
+  relaunch:
+    name: Name the run
+    if: ${{ !inputs.label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write   # to dispatch this workflow again
+    steps:
+      - name: Dispatch the named run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          TEST_BUILD: ${{ inputs.test_build }}
+        run: |
+          set -euo pipefail
+          gh workflow run make-release.yml \
+            --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f version="$VERSION" \
+            -f test_build="$TEST_BUILD" \
+            -f label="$GITHUB_REF_NAME, ${VERSION#v}, ${GITHUB_SHA::7}" \
+            -f launcher="$GITHUB_RUN_ID"
+
+  cleanup:
+    name: Remove the launching run
+    if: ${{ inputs.launcher }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true   # cosmetic: never fails a release
+    permissions:
+      actions: write   # to delete a run
+    steps:
+      - name: Delete the launching run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAUNCHER: ${{ inputs.launcher }}
+        run: |
+          set -euo pipefail
+          [[ "$LAUNCHER" =~ ^[0-9]+$ ]]
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$LAUNCHER"
+
+          for _ in $(seq 30); do
+            [ "$(gh api "$run" --jq .status)" = "completed" ] && break
+            sleep 4
+          done
+
+          # Delete nothing but a successful launching run of this workflow.
+          found="$(gh api "$run" --jq '[.status, .conclusion, .path, .display_title] | join("|")')"
+          case "$found" in
+            "completed|success|.github/workflows/make-release.yml"*", launching)")
+              gh api --method DELETE "$run" ;;
+            *)
+              echo "::warning::Run $LAUNCHER was left in place: $found" ;;
+          esac
+
   prepare:
     name: Validate version & changelog
+    if: ${{ inputs.label }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -90,8 +167,15 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           TEST_BUILD: ${{ inputs.test_build }}
+          LABEL: ${{ inputs.label }}
         run: |
           set -euo pipefail
+
+          # --- 0. The run title must describe what is being built -------------
+          if [ "$LABEL" != "$GITHUB_REF_NAME, ${VERSION#v}, ${GITHUB_SHA::7}" ]; then
+            echo "::error::The title '$LABEL' does not match this commit (the branch moved, or 'label' was typed by hand): run again with it empty"
+            exit 1
+          fi
 
           # --- 1. Format: vX.Y.Z ----------------------------------------------
           if ! printf '%s\n' "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
