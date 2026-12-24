@@ -11,6 +11,7 @@
 #include "../world.h"
 #include "../gfx/color.h"
 #include "../gfx/font.h"
+#include "../gfx/sprite_sheet.h"
 #include "../input_handler.h"
 #include "../utils/javalang.h"
 #include "../debug_handler.h"
@@ -20,20 +21,10 @@
 #include "menu.h"
 
 
-/* Java: `private static final String[] options` */
-PRIVATE char start_game[] = "Start game";
-PRIVATE char how_to_play[] = "How to play";
-PRIVATE char about[] = "About";
-
-/* The same three options, bracketed, for the highlighted row. */
-PRIVATE char s_start_game[] = "> Start Game <";
-PRIVATE char s_how_to_play[] = "> How to play <";
-PRIVATE char s_about[] = "> About <";
+/* Java: `private static final String[] options`. Arrays, not literals: font_draw() uppercases them in place. */
+PRIVATE char options[][16] = {"Start game", "How to play", "About"};
 
 PRIVATE char small_help_msg[] = "(Arrow keys, X and C)";
-
-PRIVATE char* titlemenu_options[] = {start_game, how_to_play, about};
-PRIVATE char* s_titlemenu_options[] = {s_start_game, s_how_to_play, s_about};
 
 TitleMenu titlemenu;
 
@@ -58,8 +49,8 @@ PUBLIC void titlemenu_init(Menu* this) {
 /*
  * Java: TitleMenu.render(Screen).
  *
- * Draws the logo band, the three options (highlighted pair on the
- * selection) and the controls hint.
+ * Draws the logo band, the options in a frame (a sword marks the selection)
+ * and the controls hint.
  */
 PUBLIC OVERRIDE void titlemenu_render(Menu* this, Screen* screen) {
     TitleMenu* title = (TitleMenu*) this;
@@ -86,18 +77,46 @@ PUBLIC OVERRIDE void titlemenu_render(Menu* this, Screen* screen) {
         }
     }
 
-    for (int i = 0; i < 3; ++i) {
-        char* option = titlemenu_options[i];
-        int col = color_get4(0, 222, 222, 222);
+    int count = (int) (sizeof(options) / sizeof(options[0]));
+
+    /* The frame of the inventory with a white border, placed by pixel and one row taller per option. */
+    int columns = 16;
+    int rows = count + 2;
+    int frameX = (screen->w - columns * 8) / 2;
+    int frameY = 67;
+
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < columns; ++x) {
+            boolean side = x == 0 || x == columns - 1;
+            boolean edge = y == 0 || y == rows - 1;
+
+            SpritePx sprite = side && edge ? SPRITE(2, 3) : edge ? SPRITE(3, 3) : SPRITE(4, 3);
+            int col = side || edge ? color_get4(-1, 1, 5, 555) : color_get4(5, 5, 5, 5);
+            int flip = (x == columns - 1 ? 1 : 0) | (y == rows - 1 ? 2 : 0);
+
+            screen->render(screen, frameX + x * 8, frameY + y * 8, sprite, col, flip);
+        }
+    }
+
+    for (int i = 0; i < count; ++i) {
+        int length = (int) strlen(options[i]);
+        int x = (screen->w - length * 8) / 2;
+        int y = frameY + 8 + i * 8;
+
+        int col = color_get4(-1, 222, 222, 222);
+        int shadow = color_get4(-1, 2, 2, 2);
 
         if (i == title->selected) {
-            col = color_get4(0, 555, 555, 555);
-            option = s_titlemenu_options[i];
+            col = color_get4(-1, 555, 555, 555);
+            shadow = color_get4(-1, 3, 3, 3);
+
+            /* The sword (the tool sprite, in blue) sits against the selected name. */
+            screen->render(screen, x - 8, y, SPRITE(2, 18), color_get4(-1, 100, 321, 45), 0);
         }
 
-        int optionLength = strlen(option);
-
-        font_draw(option, optionLength, screen, (screen->w - optionLength * 8) / 2, (8 + i) * 8, col);
+        /* The shadow is the same text, one pixel down and right, underneath. */
+        font_draw(options[i], length, screen, x + 1, y + 1, shadow);
+        font_draw(options[i], length, screen, x, y, col);
     }
 
     font_draw(small_help_msg, strlen(small_help_msg), screen, 0, screen->h - 8, color_get4(0, 111, 111, 111));
@@ -120,8 +139,8 @@ PUBLIC OVERRIDE void titlemenu_tick(Menu* this) {
     if (input_down.clicked) ++title->selected;
 
     if (title->selected < 0) title->selected = 0;
-    /* TODO: dynamic size maybe? */
-    if (title->selected > 2) title->selected = 2;
+    int last = (int) (sizeof(options) / sizeof(options[0])) - 1;
+    if (title->selected > last) title->selected = last;
 
     if (input_attack.clicked || input_menu.clicked) {
         if (title->selected == 0) {
